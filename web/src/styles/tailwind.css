@@ -1,0 +1,27 @@
+/* Tailwind v4, with the design's tokens exposed as utilities (bg-accent, text-muted, border-line, ...).
+   Preflight is left out so the design's own base styles in parley.css stay exactly as approved. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@theme {
+  --color-accent: #F26B4A;
+  --color-accent-2: #FF9270;
+  --color-accent-deep: #D9532F;
+  --color-accent-soft: #FFE0D3;
+  --color-accent-tint: #FFF1EA;
+  --color-brown: #4E413B;
+  --color-brown-2: #3B312C;
+  --color-brown-3: #6B5B53;
+  --color-brown-4: #8A786E;
+  --color-cream: #FFEED0;
+  --color-cream-2: #FFF8EC;
+  --color-cream-3: #F6DFBB;
+  --color-paper: #FFFCF6;
+  --color-ink: #2E2622;
+  --color-muted: #8A786E;
+  --color-line: #EED9B8;
+  --color-ok: #3FA56B;
+  --color-danger: #D9412B;
+  --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
+}

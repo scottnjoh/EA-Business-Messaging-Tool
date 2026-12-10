@@ -10,27 +10,76 @@ An internal, Slack-like business messaging app for the team.
 - **Screen sharing** from computers
 - **Groups / channels**
 
-## Planned stack
+## Stack
 
 | Piece | Choice |
 |---|---|
-| App code (written once) | React + TypeScript |
-| Windows desktop app | Tauri |
-| iOS and Android apps | Capacitor |
+| Web app | React + TypeScript + Vite, Tailwind mapped to the design tokens (`web/`) |
+| Database, sign-in, live updates | Supabase (PostgreSQL, Auth, Realtime) (`supabase/`) |
+| File storage | Cloudflare R2 (module 4) |
+| STUN / TURN | Cloudflare Realtime (module 5) |
+| Group calls and screen share (SFU) | LiveKit (modules 5 and 6) |
 | Web hosting | Cloudflare Pages |
-| Database, login, live chat | Supabase (PostgreSQL) |
-| File storage | Cloudflare R2 |
-| STUN / TURN | Cloudflare Realtime |
-| Group calls and screen share (SFU) | LiveKit |
-| Real-time media | WebRTC |
+| Later | Tauri (Windows), Capacitor (iOS / Android) |
 
-The full reasoning and cost breakdown is in the project plan PDF
-(*EA Messaging App: Hosting, WebRTC and Cost Plan*, December 2026).
+The design source of truth is `demo-ui/parley-demo.html` and `Parley-Demo-Interface.pdf`
+in the project files. `web/src/styles/parley.css` is that design's CSS, copied verbatim.
 
-## Status
+## Run it
 
-Design phase. The spec, screens and mockups must be approved before any
-feature work starts. This repository is a scaffold only.
+Needs Node 20 or newer.
+
+```powershell
+cd web
+npm install
+npm run dev
+```
+
+Open http://localhost:5173. With no Supabase keys the app runs in **demo mode**:
+everything stays in your browser. Sign in as `scotty@acme.com` with password
+`parley-demo1` (also amara@, daniel@, lea@, kofi@, priya@acme.com).
+
+Other commands (in `web/`): `npm test` (unit and UI flow tests), `npm run typecheck`,
+`npm run build` (static site in `web/dist`).
+
+### With a real Supabase project (free tier)
+
+1. Create a project at supabase.com.
+2. In the SQL editor, run the files in `supabase/migrations/` in order.
+3. Authentication -> Sign In / Providers: turn **off** "Allow new users to sign up"
+   (Parley is invite-only). Authentication -> URL Configuration: add your site URL.
+4. Copy `web/.env.example` to `web/.env.local` and fill in `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_ANON_KEY` (Project Settings -> API).
+5. Optional demo people: set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `DEMO_PASSWORD`
+   in your shell and run `npm run seed`. Never put the service-role key in a `VITE_` variable.
+6. Invite real people from Authentication -> Users -> Invite. The email link opens
+   Parley's "Join your team" screen, where they set their name and password.
+
+## Modules
+
+| # | Module | Status |
+|---|---|---|
+| 1 | Sign-in, profiles, presence (online / away / offline) | Done |
+| 2 | Chat: DMs, channels, typing, receipts, edit/delete, reactions, threads, search | Next |
+| 3 | Groups: create/join/leave, admins, permissions | |
+| 4 | Files: upload, preview, download, limits, safe handling | |
+| 5 | Audio calls (1:1 and group), call screen with notes | |
+| 6 | Screen sharing | |
+
+### Screens added beyond the design (same visual style)
+
+- Reset password: "Forgot password?" request screen and "Choose a new password" screen.
+- "Join your team": where an invited person sets their name and password.
+- Profile panel (right-hand panel) to view anyone's profile and edit your own.
+- Status menu on your card at the bottom of the sidebar (Active / Away / Profile / Sign out).
+- Empty states for areas later modules fill.
+- Mobile layout uses the design's mobile Chats list and tab bar.
+
+### Design changes (to confirm)
+
+- "Protected by end-to-end encryption" reads "Encrypted in transit", which is accurate.
+- "Continue with company SSO" is hidden until SSO is set up.
+- Light theme only, as in the design.
 
 ## Branches
 

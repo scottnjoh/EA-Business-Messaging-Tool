@@ -1,0 +1,92 @@
+# Nightly backup of the Supabase database to Cloudflare R2.
+#
+# Supabase's Free plan has no automatic backups, so this makes one every night:
+# roles, schema and data (the three-file dump Supabase documents), packed into one
+# archive, encrypted with BACKUP_PASSPHRASE, uploaded to R2, and copies older than
+# RETENTION_DAYS deleted. Setup and restore steps: docs/BACKUPS.md
+name: Database backup
+
+on:
+  schedule:
+    - cron: '0 2 * * *' # every day at 02:00 UTC
+  workflow_dispatch: {} # "Run workflow" button for a backup on demand
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  RETENTION_DAYS: 30
+  # R2 is S3-compatible; ask the AWS CLI not to add checksums R2 may not accept.
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+    steps:
+      - name: Check secrets are set
+        run: |
+          missing=""
+          for v in SUPABASE_DB_URL BACKUP_PASSPHRASE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY R2_BUCKET; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets for:$missing (see docs/BACKUPS.md)"
+            exit 1
+          fi
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump roles, schema and data
+        run: |
+          mkdir -p dump
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/roles.sql --role-only
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/data.sql --use-copy --data-only
+          # Refuse to upload an empty or broken dump.
+          for f in roles schema data; do
+            test -s "dump/$f.sql" || { echo "::error::dump/$f.sql is empty"; exit 1; }
+          done
+          ls -la dump
+
+      - name: Pack and encrypt
+        run: |
+          NAME="parley-db-$(date -u +%Y-%m-%dT%H%MZ).tar.gz.gpg"
+          echo "NAME=$NAME" >> "$GITHUB_ENV"
+          tar -czf - -C dump . \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 \
+                  --passphrase-fd 3 --pinentry-mode loopback \
+                  -o "$NAME" 3<<<"$BACKUP_PASSPHRASE"
+          ls -la "$NAME"
+
+      - name: Upload to R2
+        run: aws s3 cp "$NAME" "s3://$R2_BUCKET/db/$NAME" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+
+      - name: Delete backups older than ${{ env.RETENTION_DAYS }} days
+        run: |
+          cutoff=$(date -u -d "-$RETENTION_DAYS days" +%Y-%m-%d)
+          aws s3 ls "s3://$R2_BUCKET/db/" --endpoint-url "$R2_ENDPOINT" | while read -r day time size key; do
+            [ -n "$key" ] || continue
+            if [[ "$day" < "$cutoff" ]]; then
+              echo "Deleting $key (from $day)"
+              aws s3 rm "s3://$R2_BUCKET/db/$key" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+            fi
+          done
+
+      - name: Summary
+        run: echo "Backup saved as \`db/$NAME\` in R2 bucket \`$R2_BUCKET\`." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,80 @@
+# Restore a nightly backup into a Supabase database.
+#
+# Run it from GitHub: Actions -> "Database restore" -> Run workflow.
+# It restores into the database in the RESTORE_DB_URL secret, which should be a
+# NEW, empty Supabase project (the safe path Supabase documents). Then point the
+# app at that project. Full steps: docs/BACKUPS.md
+name: Database restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup:
+        description: 'Backup file name from R2 (leave as "latest" for the newest)'
+        required: true
+        default: latest
+      confirm:
+        description: 'Type RESTORE to confirm'
+        required: true
+
+concurrency:
+  group: db-restore
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+      R2_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+      BACKUP: ${{ inputs.backup }}
+    steps:
+      - name: Check confirmation and secrets
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [ "$CONFIRM" = "RESTORE" ] || { echo "::error::Type RESTORE in the confirm box to run a restore."; exit 1; }
+          [ -n "$RESTORE_DB_URL" ] || { echo "::error::Set the RESTORE_DB_URL secret to the database to restore into (see docs/BACKUPS.md)."; exit 1; }
+          # Only allow plain file names, so the input can't reach outside the backups folder.
+          [[ "$BACKUP" == "latest" || "$BACKUP" =~ ^parley-db-[0-9TZ:-]+\.tar\.gz\.gpg$ ]] || { echo "::error::Unexpected backup name."; exit 1; }
+
+      - name: Pick the backup
+        run: |
+          if [ "$BACKUP" = "latest" ]; then
+            BACKUP=$(aws s3 ls "s3://$R2_BUCKET/db/" --endpoint-url "$R2_ENDPOINT" | awk '{print $4}' | grep '^parley-db-' | sort | tail -n 1)
+          fi
+          [ -n "$BACKUP" ] || { echo "::error::No backups found."; exit 1; }
+          echo "Restoring $BACKUP"
+          echo "BACKUP=$BACKUP" >> "$GITHUB_ENV"
+
+      - name: Download and decrypt
+        run: |
+          aws s3 cp "s3://$R2_BUCKET/db/$BACKUP" backup.tar.gz.gpg --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          mkdir dump
+          gpg --batch --decrypt --passphrase-fd 3 --pinentry-mode loopback backup.tar.gz.gpg 3<<<"$BACKUP_PASSPHRASE" | tar -xzf - -C dump
+          ls -la dump
+
+      - name: Restore (one transaction; nothing changes if any step fails)
+        run: |
+          psql --single-transaction --variable ON_ERROR_STOP=1 \
+            --file dump/roles.sql \
+            --file dump/schema.sql \
+            --command 'SET session_replication_role = replica' \
+            --file dump/data.sql \
+            --dbname "$RESTORE_DB_URL"
+
+      - name: Summary
+        run: echo "Restored \`$BACKUP\` into the RESTORE_DB_URL database." >> "$GITHUB_STEP_SUMMARY"

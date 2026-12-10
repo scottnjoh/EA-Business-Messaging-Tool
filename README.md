@@ -55,6 +55,11 @@ Other commands (in `web/`): `npm test` (unit and UI flow tests), `npm run typech
 6. Invite real people from Authentication -> Users -> Invite. The email link opens
    Parley's "Join your team" screen, where they set their name and password.
 
+## Backups
+
+The database is backed up every night to Cloudflare R2 and kept for 30 days, with a
+one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS.md).
+
 ## Modules
 
 | # | Module | Status |

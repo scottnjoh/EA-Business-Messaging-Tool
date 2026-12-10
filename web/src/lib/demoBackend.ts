@@ -1,3 +1,4 @@
+import { createDemoChat } from './demoChat';
 import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
 
 /**
@@ -138,6 +139,9 @@ export function createDemoBackend(): Backend {
           bc?.close();
         },
       };
+    },
+    chat(userId) {
+      return createDemoChat(userId);
     },
   };
 }

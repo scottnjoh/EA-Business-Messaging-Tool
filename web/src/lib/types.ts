@@ -54,4 +54,63 @@ export interface Backend {
     setStatus(s: PresenceStatus): void;
     leave(): void;
   };
+  /** Chat for the signed-in user. Only valid while signed in. */
+  chat(userId: string): ChatApi;
+}
+
+// ---------------------------------------------------------------- Chat (module 2)
+
+export interface Conversation {
+  id: string;
+  kind: 'channel' | 'dm';
+  /** Channel name without "#". Empty for DMs (the UI shows the other person's name). */
+  name: string;
+  topic: string | null;
+  isPrivate: boolean;
+  memberIds: string[];
+  /** userId -> ISO time they last read this conversation (read receipts, unread counts). */
+  lastReadAt: Record<string, string>;
+  pinnedMessageId: string | null;
+}
+
+export interface Message {
+  id: string;
+  conversationId: string;
+  authorId: string;
+  /** Set for thread replies: the id of the message replied to. */
+  parentId: string | null;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  deletedAt: string | null;
+  /** emoji -> userIds who reacted with it. */
+  reactions: Record<string, string[]>;
+}
+
+export interface SearchHit {
+  message: Message;
+  conversationId: string;
+}
+
+export type ChatEvent =
+  | { type: 'message'; message: Message } // new or changed (edit, delete, reaction)
+  | { type: 'read'; conversationId: string; userId: string; at: string }
+  | { type: 'conversation'; conversation: Conversation }
+  | { type: 'typing'; conversationId: string; userId: string };
+
+/** Chat operations. Every call is checked server-side: you only see and write conversations you belong to. */
+export interface ChatApi {
+  listConversations(): Promise<Conversation[]>;
+  /** Finds or creates the 1:1 conversation with another person. */
+  openDm(otherUserId: string): Promise<Conversation>;
+  listMessages(conversationId: string): Promise<Message[]>;
+  sendMessage(conversationId: string, body: string, parentId?: string | null): Promise<Message>;
+  editMessage(messageId: string, body: string): Promise<void>;
+  deleteMessage(messageId: string): Promise<void>;
+  toggleReaction(messageId: string, emoji: string): Promise<void>;
+  markRead(conversationId: string): Promise<void>;
+  sendTyping(conversationId: string): void;
+  search(query: string): Promise<SearchHit[]>;
+  /** Live updates for every conversation you belong to. Returns an unsubscribe function. */
+  subscribe(onEvent: (e: ChatEvent) => void): () => void;
 }

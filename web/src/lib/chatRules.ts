@@ -1,0 +1,87 @@
+import type { Conversation, Message, Profile } from './types';
+
+/** Same limit as the database check constraint. */
+export const MAX_MESSAGE_LENGTH = 4000;
+
+/** Emoji offered in the reaction picker. */
+export const QUICK_EMOJI = ['👍', '❤️', '😂', '🎉', '🔥', '🙌', '👀', '✅'];
+
+/** Trims outer whitespace and collapses runs of 3+ blank lines. */
+export function normaliseBody(body: string): string {
+  return body.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/** Display name of a conversation: "#name" for channels, the other person's name for DMs. */
+export function conversationTitle(c: Conversation, meId: string, people: Profile[]): string {
+  if (c.kind === 'channel') return c.name;
+  const other = people.find((p) => p.id === (c.memberIds.find((m) => m !== meId) ?? meId));
+  return other?.fullName ?? 'Direct message';
+}
+
+/** The other person in a DM. */
+export function dmPartner(c: Conversation, meId: string): string | null {
+  return c.kind === 'dm' ? (c.memberIds.find((m) => m !== meId) ?? meId) : null;
+}
+
+/** Top-level messages newer than your last read, not written by you. Thread replies don't count. */
+export function unreadCount(c: Conversation, messages: Message[] | undefined, meId: string, lastMessageAt?: string): number {
+  const read = c.lastReadAt[meId] ?? '';
+  if (!messages) return lastMessageAt && lastMessageAt > read ? 1 : 0;
+  return messages.filter((m) => !m.parentId && !m.deletedAt && m.authorId !== meId && m.createdAt > read).length;
+}
+
+/** People (other than the author) whose last read is at or after the message. */
+export function seenBy(c: Conversation, m: Message): string[] {
+  return Object.entries(c.lastReadAt)
+    .filter(([uid, at]) => uid !== m.authorId && at >= m.createdAt)
+    .map(([uid]) => uid);
+}
+
+/** Groups thread replies under their parent. */
+export function threadIndex(messages: Message[]): Map<string, Message[]> {
+  const map = new Map<string, Message[]>();
+  for (const m of messages) {
+    if (!m.parentId) continue;
+    const list = map.get(m.parentId) ?? [];
+    list.push(m);
+    map.set(m.parentId, list);
+  }
+  return map;
+}
+
+/** "Today", "Yesterday" or "Monday 7 December" for day dividers. */
+export function dayLabel(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(now) - start(d)) / 864e5);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+export function timeLabel(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+/** Short time for lists: "9:12" today, "Wed" this week, else "7 Dec". */
+export function listTime(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const days = (now.getTime() - d.getTime()) / 864e5;
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (days < 6) return d.toLocaleDateString(undefined, { weekday: 'short' });
+  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+/** "2 min ago", "3 h ago". */
+export function relative(iso: string, now = Date.now()): string {
+  const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
+
+/** Plain-text preview of a message body for lists (markdown marks removed). */
+export function preview(body: string): string {
+  return body.replace(/\*\*(.+?)\*\*/g, '$1').replace(/_(.+?)_/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\s+/g, ' ').trim();
+}

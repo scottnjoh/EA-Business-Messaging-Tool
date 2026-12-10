@@ -52,4 +52,29 @@ for (const [local, fullName, title, department, color, role = 'member'] of peopl
   const { error } = await sb.from('profiles').update({ full_name: fullName, title, department, color, role }).eq('id', user.id);
   if (error) throw error;
 }
+// ---- Channels (module 2). Everyone joins the public ones; private ones get a few members.
+const { data: profiles, error: pErr } = await sb.from('profiles').select('id,email');
+if (pErr) throw pErr;
+const idOf = (local) => profiles.find((p) => p.email === `${local}@${domain}`)?.id;
+const everyone = people.map(([l]) => idOf(l)).filter(Boolean);
+const channels = [
+  ['general', 'Company-wide announcements and chat.', false, everyone],
+  ['product-launch', 'Everything for the Q1 launch: assets, timelines and daily check-ins.', false, everyone],
+  ['client-success', 'Client questions, escalations and wins.', false, everyone],
+  ['design-review', 'Design critiques. Private to the design group.', true, ['scotty', 'amara', 'lea'].map(idOf)],
+  ['finance-ops', 'Budgets, invoices and pricing.', true, ['scotty', 'daniel'].map(idOf)],
+];
+for (const [name, topic, isPrivate, members] of channels) {
+  let { data: conv } = await sb.from('conversations').select('id').eq('kind', 'channel').eq('name', name).maybeSingle();
+  if (!conv) {
+    const res = await sb.from('conversations').insert({ kind: 'channel', name, topic, is_private: isPrivate, created_by: idOf('scotty') }).select('id').single();
+    if (res.error) throw res.error;
+    conv = res.data;
+    console.log('created #' + name);
+  }
+  const rows = members.filter(Boolean).map((user_id) => ({ conversation_id: conv.id, user_id }));
+  const { error } = await sb.from('conversation_members').upsert(rows, { onConflict: 'conversation_id,user_id', ignoreDuplicates: true });
+  if (error) throw error;
+}
+
 console.log('Done. Sign in with any of the emails above and DEMO_PASSWORD.');

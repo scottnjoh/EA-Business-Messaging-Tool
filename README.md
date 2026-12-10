@@ -45,7 +45,7 @@ Other commands (in `web/`): `npm test` (unit and UI flow tests), `npm run typech
 ### With a real Supabase project (free tier)
 
 1. Create a project at supabase.com.
-2. In the SQL editor, run the files in `supabase/migrations/` in order.
+2. In the SQL editor, run each file in `supabase/migrations/` in order (oldest first).
 3. Authentication -> Sign In / Providers: turn **off** "Allow new users to sign up"
    (Parley is invite-only). Authentication -> URL Configuration: add your site URL.
 4. Copy `web/.env.example` to `web/.env.local` and fill in `VITE_SUPABASE_URL` and
@@ -65,7 +65,7 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 | # | Module | Status |
 |---|---|---|
 | 1 | Sign-in, profiles, presence (online / away / offline) | Done |
-| 2 | Chat: DMs, channels, typing, receipts, edit/delete, reactions, threads, search | Next |
+| 2 | Chat: DMs, channels, typing, receipts, edit/delete, reactions, threads, search | Done |
 | 3 | Groups: create/join/leave, admins, permissions | |
 | 4 | Files: upload, preview, download, limits, safe handling | |
 | 5 | Audio calls (1:1 and group), call screen with notes | |
@@ -78,6 +78,9 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 - Profile panel (right-hand panel) to view anyone's profile and edit your own.
 - Status menu on your card at the bottom of the sidebar (Active / Away / Profile / Sign out).
 - Empty states for areas later modules fill.
+- Thread panel (right-hand panel) for replies.
+- Search window (Ctrl/⌘+K or "Search everything"), in the design's modal style.
+- Message hover actions (react, reply, edit, delete) and a delete confirmation.
 - Mobile layout uses the design's mobile Chats list and tab bar.
 
 ### Design changes (to confirm)

@@ -38,9 +38,9 @@ describe('sign in', () => {
 
   it('signs in, shows the directory with presence, and signs out', async () => {
     const user = await signIn();
-    expect(await screen.findByText('Welcome, Scotty 👋', {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(await screen.findByRole('main', { name: '#product-launch' }, { timeout: 2000 })).toBeInTheDocument();
     const dms = screen.getAllByRole('navigation', { name: 'Direct messages' })[0];
-    expect(within(dms).getByRole('button', { name: 'Amara Okafor, Active' })).toBeInTheDocument();
+    expect(within(dms).getByRole('button', { name: 'Amara Okafor, Active, 2 unread' })).toBeInTheDocument();
     expect(within(dms).getByRole('button', { name: 'Léa Fontaine, Away' })).toBeInTheDocument();
     expect(within(dms).getByRole('button', { name: 'Priya Nair, Offline' })).toBeInTheDocument();
 
@@ -53,7 +53,7 @@ describe('sign in', () => {
 describe('profile and status', () => {
   it('lets you set yourself away and edit your profile', async () => {
     const user = await signIn();
-    await screen.findByText('Welcome, Scotty 👋', {}, { timeout: 2000 });
+    await screen.findByRole('main', { name: '#product-launch' }, { timeout: 2000 });
 
     await user.click(screen.getByRole('button', { name: 'Status and account menu' }));
     await user.click(screen.getByRole('menuitemradio', { name: /Away/ }));
@@ -72,7 +72,7 @@ describe('profile and status', () => {
 
   it('rejects an empty name', async () => {
     const user = await signIn();
-    await screen.findByText('Welcome, Scotty 👋', {}, { timeout: 2000 });
+    await screen.findByRole('main', { name: '#product-launch' }, { timeout: 2000 });
     await user.click(screen.getByRole('button', { name: 'Status and account menu' }));
     await user.click(screen.getByRole('menuitem', { name: /Profile/ }));
     const panel = screen.getAllByRole('complementary', { name: 'Scotty N. profile' })[0];

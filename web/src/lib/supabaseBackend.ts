@@ -1,0 +1,136 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
+
+/** Row shape of public.profiles (snake_case, as stored). */
+interface ProfileRow {
+  id: string;
+  email: string;
+  full_name: string;
+  title: string | null;
+  department: string | null;
+  avatar_url: string | null;
+  color: number;
+  status_text: string | null;
+  role: 'member' | 'admin';
+}
+
+const toProfile = (r: ProfileRow): Profile => ({
+  id: r.id,
+  email: r.email,
+  fullName: r.full_name,
+  title: r.title,
+  department: r.department,
+  avatarUrl: r.avatar_url,
+  color: r.color,
+  statusText: r.status_text,
+  role: r.role,
+});
+
+const toRow = (u: ProfileUpdate): Partial<ProfileRow> => {
+  const r: Partial<ProfileRow> = {};
+  if (u.fullName !== undefined) r.full_name = u.fullName.trim();
+  if (u.title !== undefined) r.title = u.title?.trim() || null;
+  if (u.department !== undefined) r.department = u.department?.trim() || null;
+  if (u.statusText !== undefined) r.status_text = u.statusText?.trim() || null;
+  if (u.avatarUrl !== undefined) r.avatar_url = u.avatarUrl;
+  if (u.color !== undefined) r.color = u.color;
+  return r;
+};
+
+/** Where "Keep me signed in" is off, the session lives only until the tab closes. */
+const REMEMBER_KEY = 'parley.remember';
+const rememberStorage = {
+  getItem: (k: string) => (localStorage.getItem(REMEMBER_KEY) === '0' ? sessionStorage : localStorage).getItem(k),
+  setItem: (k: string, v: string) => (localStorage.getItem(REMEMBER_KEY) === '0' ? sessionStorage : localStorage).setItem(k, v),
+  removeItem: (k: string) => {
+    localStorage.removeItem(k);
+    sessionStorage.removeItem(k);
+  },
+};
+
+const PROFILE_COLUMNS = 'id,email,full_name,title,department,avatar_url,color,status_text,role';
+
+export function createSupabaseBackend(url: string, anonKey: string): Backend {
+  // Supabase Auth: bcrypt-hashed passwords, short-lived JWT access tokens
+  // and rotating refresh tokens (auto-refreshed by the client).
+  const sb: SupabaseClient = createClient(url, anonKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: rememberStorage },
+  });
+
+  const toSession = (s: { user: { id: string; email?: string } } | null): Session | null =>
+    s ? { userId: s.user.id, email: s.user.email ?? '' } : null;
+
+  const redirect = (route: string) => `${window.location.origin}${window.location.pathname}#${route}`;
+
+  return {
+    mode: 'supabase',
+    async getSession() {
+      const { data } = await sb.auth.getSession();
+      return toSession(data.session);
+    },
+    onAuthChange(cb) {
+      const { data } = sb.auth.onAuthStateChange((_e, s) => cb(toSession(s)));
+      return () => data.subscription.unsubscribe();
+    },
+    async signIn(email, password, remember) {
+      localStorage.setItem(REMEMBER_KEY, remember ? '1' : '0');
+      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
+      if (error) throw new Error(error.status === 400 ? 'Wrong email or password.' : error.message);
+    },
+    async signOut() {
+      await sb.auth.signOut();
+    },
+    async requestPasswordReset(email) {
+      // Errors are swallowed on purpose: the screen says the same thing either way.
+      await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirect('/reset-password') });
+    },
+    async setPassword(password) {
+      const { error } = await sb.auth.updateUser({ password });
+      if (error) throw new Error(error.message);
+    },
+    async listProfiles() {
+      const { data, error } = await sb.from('profiles').select(PROFILE_COLUMNS).order('full_name');
+      if (error) throw new Error(error.message);
+      return (data as ProfileRow[]).map(toProfile);
+    },
+    async updateMyProfile(userId, patch) {
+      const { data, error } = await sb.from('profiles').update(toRow(patch)).eq('id', userId).select(PROFILE_COLUMNS).single();
+      if (error) throw new Error(error.message);
+      return toProfile(data as ProfileRow);
+    },
+    async uploadAvatar(userId, file) {
+      // Storage policy only allows writes inside the folder named after your own user id.
+      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+      const path = `${userId}/avatar-${Date.now()}.${ext}`;
+      const { error } = await sb.storage.from('avatars').upload(path, file, { contentType: file.type, upsert: false });
+      if (error) throw new Error(error.message);
+      return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+    },
+    joinPresence(userId, status, onChange) {
+      // Supabase Realtime Presence: every signed-in tab tracks itself on one channel.
+      // Anyone not tracked is offline; if a person has several tabs, the most active wins.
+      const ch = sb.channel('presence:workspace', { config: { presence: { key: userId } } });
+      const rank = { online: 0, away: 1, offline: 2 } as const;
+      ch.on('presence', { event: 'sync' }, () => {
+        const state = ch.presenceState<{ status: PresenceStatus }>();
+        const map: PresenceMap = {};
+        for (const [uid, metas] of Object.entries(state)) {
+          map[uid] = metas.reduce<PresenceStatus>((best, m) => (rank[m.status] < rank[best] ? m.status : best), 'offline');
+        }
+        onChange(map);
+      });
+      ch.subscribe((s) => {
+        if (s === 'SUBSCRIBED') void ch.track({ status });
+      });
+      return {
+        setStatus(s) {
+          void ch.track({ status: s });
+        },
+        leave() {
+          void ch.untrack();
+          void sb.removeChannel(ch);
+        },
+      };
+    },
+  };
+}

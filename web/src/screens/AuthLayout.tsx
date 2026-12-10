@@ -1,0 +1,97 @@
+import type { ReactNode } from 'react';
+import { Icon } from '../ui/Icon';
+import { Avatar } from '../ui/Avatar';
+import { WORKSPACE } from '../lib/config';
+
+const YEAR = new Date().getFullYear();
+
+/**
+ * Two-pane layout of the design's sign-in screen (d-login): brand story on the
+ * left, form card on the right. Reset-password and accept-invite screens reuse it.
+ */
+export function AuthLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="login">
+      <div className="lpane" aria-hidden="false">
+        <span className="blob login-blob" aria-hidden="true" />
+        <div className="brand">
+          <span className="logo" style={{ margin: 0 }} aria-hidden="true">P</span>Parley
+        </div>
+        <h1>
+          Conversations that <span>move work forward.</span>
+        </h1>
+        <p className="lead">
+          One secure place for your team’s chats, audio calls, screen sharing and files — built on WebRTC for crisp, real-time collaboration.
+        </p>
+        <div className="feats">
+          <div><Icon name="msg" />Channels &amp; groups</div>
+          <div><Icon name="phone" />HD audio calls</div>
+          <div><Icon name="share" />Screen sharing</div>
+          <div><Icon name="clip" />Secure file sharing</div>
+        </div>
+        <div className="floaty" style={{ right: 70, top: 300 }} aria-hidden="true">
+          <Avatar person={{ fullName: 'Amara Okafor', color: 1, avatarUrl: null }} size={34} />
+          <div><b>Amara Okafor</b><small>Launch deck is ready 🔥</small></div>
+        </div>
+        <div className="floaty floaty-call" style={{ right: 150, bottom: 110 }} aria-hidden="true">
+          <span className="floaty-ic"><Icon name="phone" /></span>
+          <div>
+            <b>Huddle · 4 people</b>
+            <small style={{ color: '#FFE5D9', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span className="wave"><i /><i /><i /><i /><i /></span> Kofi is speaking
+            </small>
+          </div>
+        </div>
+        <div className="login-foot">© {YEAR} {WORKSPACE} · Internal use only</div>
+      </div>
+      <main className="rpane">
+        <div className="form">{children}</div>
+      </main>
+    </div>
+  );
+}
+
+/** Labelled text input styled as the design's `.field` + `.inp`. */
+export function Field(props: {
+  id: string;
+  label: string;
+  icon: Parameters<typeof Icon>[0]['name'];
+  type?: string;
+  value: string;
+  onChange(v: string): void;
+  autoComplete?: string;
+  error?: string | null;
+  autoFocus?: boolean;
+  trailing?: ReactNode;
+}) {
+  const errId = `${props.id}-err`;
+  return (
+    <div className="field">
+      <label htmlFor={props.id}>{props.label}</label>
+      <div className={`inp ${props.error ? 'bad' : ''}`}>
+        <Icon name={props.icon} size={17} />
+        <input
+          id={props.id}
+          type={props.type ?? 'text'}
+          value={props.value}
+          onChange={(e) => props.onChange(e.target.value)}
+          autoComplete={props.autoComplete}
+          autoFocus={props.autoFocus}
+          aria-invalid={props.error ? true : undefined}
+          aria-describedby={props.error ? errId : undefined}
+        />
+        {props.trailing}
+      </div>
+      {props.error ? <p className="ferr" id={errId}>{props.error}</p> : null}
+    </div>
+  );
+}
+
+/** Lock line under each auth form. Wording changed from the design's "end-to-end" claim, which would not be accurate. */
+export function SecureNote() {
+  return (
+    <p className="secure-note">
+      <Icon name="lock" size={12} /> Encrypted in transit
+    </p>
+  );
+}

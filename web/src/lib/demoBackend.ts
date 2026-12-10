@@ -1,0 +1,143 @@
+import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
+
+/**
+ * In-browser demo backend. Used when VITE_SUPABASE_URL is not set, so the app
+ * can be previewed with no server. Data lives in localStorage; presence is
+ * shared between your open tabs with BroadcastChannel, and the other demo
+ * people have the statuses shown in the design.
+ *
+ * Never use this for real data: passwords here are a fixed demo value.
+ */
+
+export const DEMO_PASSWORD = 'parley-demo1';
+
+const SEED: Profile[] = [
+  p('u-sn', 'scotty@acme.com', 'Scotty N.', 'Product lead', 'Product', 0, 'admin'),
+  p('u-ao', 'amara@acme.com', 'Amara Okafor', 'Design lead', 'Design', 1),
+  p('u-dm', 'daniel@acme.com', 'Daniel Mensah', 'Finance manager', 'Finance', 2),
+  p('u-lf', 'lea@acme.com', 'Léa Fontaine', 'Brand designer', 'Design', 3),
+  p('u-ka', 'kofi@acme.com', 'Kofi Asante', 'Engineering lead', 'Engineering', 4),
+  p('u-pn', 'priya@acme.com', 'Priya Nair', 'Customer success', 'Client Success', 5),
+];
+
+/** Statuses of the other demo people, as drawn in the design's sidebar. */
+const DEMO_PRESENCE: PresenceMap = { 'u-ao': 'online', 'u-dm': 'online', 'u-lf': 'away', 'u-ka': 'online' };
+
+function p(id: string, email: string, fullName: string, title: string, department: string, color: number, role: Profile['role'] = 'member'): Profile {
+  return { id, email, fullName, title, department, color, role, avatarUrl: null, statusText: null };
+}
+
+const K_PROFILES = 'parley.demo.profiles';
+const K_SESSION = 'parley.demo.session';
+
+function load<T>(storage: Storage, key: string, fallback: T): T {
+  try {
+    const raw = storage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+
+export function createDemoBackend(): Backend {
+  const listeners = new Set<(s: Session | null) => void>();
+  const profiles = (): Profile[] => load(localStorage, K_PROFILES, SEED);
+  const saveProfiles = (list: Profile[]) => localStorage.setItem(K_PROFILES, JSON.stringify(list));
+  const readSession = (): Session | null => load(localStorage, K_SESSION, null) ?? load(sessionStorage, K_SESSION, null);
+  const emit = () => listeners.forEach((l) => l(readSession()));
+
+  return {
+    mode: 'demo',
+    async getSession() {
+      return readSession();
+    },
+    onAuthChange(cb) {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    async signIn(email, password, remember) {
+      await wait();
+      const user = profiles().find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+      // Same message for unknown email and wrong password, so we never reveal who has an account.
+      if (!user || password !== DEMO_PASSWORD) throw new Error('Wrong email or password.');
+      const s: Session = { userId: user.id, email: user.email };
+      (remember ? localStorage : sessionStorage).setItem(K_SESSION, JSON.stringify(s));
+      emit();
+    },
+    async signOut() {
+      localStorage.removeItem(K_SESSION);
+      sessionStorage.removeItem(K_SESSION);
+      emit();
+    },
+    async requestPasswordReset() {
+      await wait();
+    },
+    async setPassword() {
+      await wait();
+    },
+    async listProfiles() {
+      return profiles();
+    },
+    async updateMyProfile(userId, patch: ProfileUpdate) {
+      const list = profiles();
+      const i = list.findIndex((x) => x.id === userId);
+      if (i < 0) throw new Error('Profile not found.');
+      list[i] = { ...list[i], ...patch };
+      saveProfiles(list);
+      return list[i];
+    },
+    async uploadAvatar(_userId, file) {
+      return await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new Error('Could not read that image.'));
+        r.readAsDataURL(file);
+      });
+    },
+    joinPresence(userId, status, onChange) {
+      // Each tab announces itself; the map merges the demo people with live tabs.
+      const tabs = new Map<string, { userId: string; status: PresenceStatus }>();
+      const tabId = Math.random().toString(36).slice(2);
+      const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('parley-presence') : null;
+      let mine = status;
+
+      const publish = () => {
+        const map: PresenceMap = { ...DEMO_PRESENCE };
+        const rank = { online: 0, away: 1, offline: 2 } as const;
+        for (const t of [...tabs.values(), { userId, status: mine }]) {
+          // If the same person has several tabs, the most active status wins.
+          const cur = map[t.userId];
+          if (!cur || rank[t.status] < rank[cur]) map[t.userId] = t.status;
+        }
+        onChange(map);
+      };
+      const announce = (type: 'hello' | 'state') => bc?.postMessage({ type, tabId, userId, status: mine });
+
+      if (bc) {
+        bc.onmessage = (e: MessageEvent) => {
+          const m = e.data as { type: string; tabId: string; userId: string; status: PresenceStatus };
+          if (m.type === 'bye') tabs.delete(m.tabId);
+          else tabs.set(m.tabId, { userId: m.userId, status: m.status });
+          if (m.type === 'hello') announce('state');
+          publish();
+        };
+      }
+      announce('hello');
+      publish();
+
+      return {
+        setStatus(s) {
+          mine = s;
+          announce('state');
+          publish();
+        },
+        leave() {
+          bc?.postMessage({ type: 'bye', tabId });
+          bc?.close();
+        },
+      };
+    },
+  };
+}

@@ -74,17 +74,24 @@ create policy "update own profile" on public.profiles
   using (id = (select auth.uid()))
   with check (id = (select auth.uid()));
 
--- ... and only these columns (so nobody can make themselves admin or change their email).
-revoke update on public.profiles from authenticated, anon;
+-- Table privileges are granted explicitly (the project does not grant API access to new
+-- tables automatically). Signed-in members may read the directory and update only these
+-- columns of their own row, so nobody can make themselves admin or change their email.
+revoke all on public.profiles from anon, authenticated;
+grant select on public.profiles to authenticated;
 grant update (full_name, title, department, avatar_url, color, status_text, last_seen_at)
   on public.profiles to authenticated;
-revoke all on public.profiles from anon;
+grant all on public.profiles to service_role; -- admin scripts (seed) only, never the browser
 
 -- Helper for later modules: is the current user a workspace admin?
 create function public.is_workspace_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.profiles where id = (select auth.uid()) and role = 'admin');
 $$;
+revoke execute on function public.is_workspace_admin() from public, anon;
+grant execute on function public.is_workspace_admin() to authenticated;
+-- Trigger functions are not callable through the API.
+revoke execute on function public.handle_new_user(), public.handle_user_email_change(), public.touch_updated_at() from public, anon, authenticated;
 
 -- ---------- Avatars bucket ----------
 -- Public read (avatars are shown to everyone in the workspace), 2 MB, images only.

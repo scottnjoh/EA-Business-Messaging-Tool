@@ -170,8 +170,6 @@ create policy "see members of my conversations" on public.conversation_members
 create policy "update own read marker" on public.conversation_members
   for update to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
-revoke update on public.conversation_members from authenticated;
-grant update (last_read_at) on public.conversation_members to authenticated;
 
 -- Messages: members read; members post as themselves; authors edit/delete their own.
 create policy "members read messages" on public.messages
@@ -183,8 +181,6 @@ create policy "authors change own messages" on public.messages
   for update to authenticated
   using (author_id = (select auth.uid()) and public.is_member(conversation_id))
   with check (author_id = (select auth.uid()));
-revoke update on public.messages from authenticated;
-grant update (body, deleted_at) on public.messages to authenticated;
 
 -- Reactions: members read; you add or remove your own.
 create policy "members read reactions" on public.reactions
@@ -197,7 +193,22 @@ create policy "react as yourself" on public.reactions
 create policy "remove own reaction" on public.reactions
   for delete to authenticated using (user_id = (select auth.uid()));
 
-revoke all on public.conversations, public.conversation_members, public.messages, public.reactions from anon;
+-- ---------- Table privileges ----------
+-- Granted explicitly (API access is not granted to new tables automatically).
+-- RLS above still decides which rows each person can touch.
+revoke all on public.conversations, public.conversation_members, public.messages, public.reactions from anon, authenticated;
+grant select on public.conversations to authenticated;          -- created via open_dm() or by admins
+grant select on public.conversation_members to authenticated;
+grant update (last_read_at) on public.conversation_members to authenticated;
+grant select, insert on public.messages to authenticated;
+grant update (body, deleted_at) on public.messages to authenticated;
+grant select, insert, delete on public.reactions to authenticated;
+grant all on public.conversations, public.conversation_members, public.messages, public.reactions to service_role;
+
+-- Functions: callable by signed-in members only; trigger functions not at all.
+revoke execute on function public.is_member(uuid), public.open_dm(uuid), public.mark_read(uuid), public.search_messages(text) from public, anon;
+grant execute on function public.is_member(uuid), public.open_dm(uuid), public.mark_read(uuid), public.search_messages(text) to authenticated;
+revoke execute on function public.check_message_parent(), public.on_message_update() from public, anon, authenticated;
 
 -- ---------- Live updates ----------
 -- Realtime sends row changes only to people the RLS policies above allow to read them.
@@ -220,6 +231,7 @@ begin
 end $$;
 create trigger profiles_join_general after insert on public.profiles
   for each row execute function public.join_general();
+revoke execute on function public.join_general() from public, anon, authenticated;
 
 -- Existing members join #general too.
 insert into public.conversation_members (conversation_id, user_id)

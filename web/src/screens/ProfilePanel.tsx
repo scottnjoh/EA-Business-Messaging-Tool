@@ -12,7 +12,7 @@ import { Icon } from '../ui/Icon';
  * NEW PANEL (not in the design): profile view / edit, drawn as the design's
  * right-hand panel (".right" with ".rh" header and ".rsec" sections).
  */
-export function ProfilePanel({ person, onClose }: { person: Profile; onClose(): void }) {
+export function ProfilePanel({ person, onClose, onMessage }: { person: Profile; onClose(): void; onMessage?(): void }) {
   const { me, presence, myStatus } = useAuth();
   const isMe = me?.id === person.id;
   const status = isMe ? myStatus : (presence[person.id] ?? 'offline');
@@ -54,7 +54,7 @@ export function ProfilePanel({ person, onClose }: { person: Profile; onClose(): 
               </div>
             ) : (
               <div className="rsec pp-actions">
-                <button className="btn btn-primary" disabled title="Arrives with chat (module 2)"><Icon name="msg" size={16} />Message</button>
+                <button className="btn btn-primary" onClick={onMessage} disabled={!onMessage}><Icon name="msg" size={16} />Message</button>
                 <button className="btn btn-ghost" disabled title="Arrives with audio calls (module 5)"><Icon name="phone" size={16} />Call</button>
               </div>
             )}

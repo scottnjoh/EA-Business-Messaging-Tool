@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from './backend';
 import { useAuth } from './auth';
-import type { ChatApi, Conversation, ConversationSettings, MemberRole, Message, NewGroup, PublicConversation, SearchHit } from './types';
+import type { ChatApi, Conversation, ConversationSettings, FileMeta, MemberRole, Message, NewGroup, PublicConversation, SearchHit } from './types';
 
 /** How long a "typing" signal shows after the last keystroke. */
 const TYPING_TTL_MS = 4000;
@@ -21,7 +21,13 @@ interface ChatState {
   open(conversationId: string | null, focusMessageId?: string | null): void;
   openDm(userId: string): Promise<void>;
   openThread(messageId: string | null): void;
-  send(body: string, parentId?: string | null): Promise<void>;
+  /** Post to the open conversation, or to conversationId if given. */
+  send(body: string, parentId?: string | null, fileIds?: string[], conversationId?: string): Promise<void>;
+  // Files (module 4). Uploads go to the open conversation unless one is given.
+  uploadFile(file: File, onProgress?: (f: number) => void, conversationId?: string): Promise<FileMeta>;
+  fileUrl(fileId: string, inline: boolean): Promise<string>;
+  listFiles(): Promise<FileMeta[]>;
+  storageUsed(): Promise<number>;
   edit(messageId: string, body: string): Promise<void>;
   remove(messageId: string): Promise<void>;
   react(messageId: string, emoji: string): Promise<void>;
@@ -214,15 +220,37 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     openThread(id) {
       setThreadId(id);
     },
-    async send(body, parentId = null) {
-      if (!api || !activeRef.current) return;
+    async send(body, parentId = null, fileIds = [], conversationId) {
+      const cid = conversationId ?? activeRef.current;
+      if (!api || !cid) return;
       try {
-        putMessage(await api.sendMessage(activeRef.current, body, parentId));
+        putMessage(await api.sendMessage(cid, body, parentId, fileIds));
         lastTypingSent.current = 0;
       } catch (e) {
         fail(e);
         throw e;
       }
+    },
+    async uploadFile(file, onProgress, conversationId) {
+      const cid = conversationId ?? activeRef.current;
+      if (!api || !cid) throw new Error('Open a conversation first.');
+      return api.uploadFile(cid, file, onProgress);
+    },
+    async fileUrl(id, inline) {
+      if (!api) throw new Error('Not signed in.');
+      return api.fileUrl(id, inline);
+    },
+    async listFiles() {
+      if (!api) return [];
+      try {
+        return await api.listFiles();
+      } catch (e) {
+        fail(e);
+        return [];
+      }
+    },
+    async storageUsed() {
+      return api ? api.storageUsed().catch(() => 0) : 0;
     },
     async edit(id, body) {
       if (api) await api.editMessage(id, body).catch(fail);

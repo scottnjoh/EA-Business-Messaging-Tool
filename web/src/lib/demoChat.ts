@@ -1,4 +1,6 @@
-import type { ChatApi, ChatEvent, Conversation, Message, PublicConversation, SearchHit } from './types';
+import type { ChatApi, ChatEvent, Conversation, FileMeta, Message, PublicConversation, SearchHit } from './types';
+import { MAX_FILES_PER_MESSAGE, fileProblem } from './files';
+import { blobFor, putBlob } from './demoFiles';
 import { MAX_MESSAGE_LENGTH, normaliseBody } from './chatRules';
 
 /**
@@ -12,7 +14,7 @@ interface Store {
   messages: Message[];
 }
 
-const KEY = 'parley.demo.chat.v2';
+const KEY = 'parley.demo.chat.v3';
 
 /** Fills in fields added after a conversation was created (defaults match the database). */
 function withDefaults(c: Partial<Conversation> & Pick<Conversation, 'id' | 'kind' | 'memberIds'>): Conversation {
@@ -51,25 +53,37 @@ function seed(): Store {
   conversations[1].lastReadAt[ME] = at(9, 0);
 
   const msg = (id: string, conversationId: string, authorId: string, body: string, createdAt: string, extra: Partial<Message> = {}): Message => ({
-    id, conversationId, authorId, body, createdAt, parentId: null, editedAt: null, deletedAt: null, reactions: {}, ...extra,
+    id, conversationId, authorId, body, createdAt, parentId: null, editedAt: null, deletedAt: null, reactions: {}, files: [], ...extra,
+  });
+  // Sample files from the design (their bytes are made up when opened; see demoFiles.ts).
+  const file = (id: string, messageId: string, conversationId: string, uploaderId: string, name: string, mime: string, size: number, createdAt: string): FileMeta => ({
+    id, messageId, conversationId, uploaderId, name, mime, size, createdAt,
   });
   const messages: Message[] = [
     msg('m-pin', 'c-launch', 'u-ao', 'Launch date confirmed for **March 18**. Review the checklist in the #product-launch files.', at(17, 2, -1)),
     msg('m1', 'c-launch', 'u-ao', 'Morning team! ☀️ The final launch deck is ready for review. Please drop comments before **noon**.', at(9, 12), {
+      files: [file('f-deck', 'm1', 'c-launch', 'u-ao', 'Q1-Launch-Deck-v4.pdf', 'application/pdf', 4_404_019, at(9, 12))],
       reactions: { '🔥': ['u-sn', 'u-dm', 'u-lf', 'u-ka'], '👍': ['u-dm', 'u-lf', 'u-ka', 'u-pn'], '🙌': ['u-pn', 'u-ka'] },
     }),
     msg('m2', 'c-launch', 'u-dm', 'Looks great @Amara. Left comments on slide 6 — the pricing table needs the new tiers.', at(9, 26)),
     msg('m2a', 'c-launch', 'u-ao', 'Thanks! Updating the tiers now.', at(9, 40), { parentId: 'm2' }),
     msg('m2b', 'c-launch', 'u-lf', 'I can restyle the table once the numbers are in.', at(9, 52), { parentId: 'm2' }),
     msg('m2c', 'c-launch', 'u-sn', 'Perfect, let’s review together at 3.', at(10, 28), { parentId: 'm2' }),
-    msg('m3', 'c-launch', 'u-lf', 'Updated banner variants for the announcement 🎨 which one do we prefer?', at(10, 4)),
+    msg('m3', 'c-launch', 'u-lf', 'Updated banner variants for the announcement 🎨 which one do we prefer?', at(10, 4), {
+      files: [file('f-banner', 'm3', 'c-launch', 'u-lf', 'Banner-Variants.png', 'image/png', 1_240_000, at(10, 4))],
+    }),
     msg('m4', 'c-launch', 'u-ka', 'Morning huddle notes are in the doc. Main blocker: the onboarding email copy.', at(10, 31)),
     msg('m5', 'c-launch', 'u-sn', 'I’ll share my screen at 3pm to walk everyone through the onboarding flow. 👀', at(10, 38)),
     msg('g1', 'c-general', 'u-ka', 'Welcome to Parley, everyone! 👋 This is our new home for chat and calls.', at(16, 0, -1), { reactions: { '🎉': ['u-ao', 'u-dm', 'u-lf', 'u-pn', 'u-sn'] } }),
     msg('g2', 'c-general', 'u-pn', 'Reminder: client town hall on Friday at 4pm.', at(8, 45)),
     msg('cs1', 'c-cs', 'u-pn', 'Northwind renewed for another year 🎉', at(15, 20, -1)),
+    msg('cs2', 'c-cs', 'u-ka', 'Interview recording from this morning.', at(11, 5, -1), {
+      files: [file('f-mp3', 'cs2', 'c-cs', 'u-ka', 'Customer-Interview-07.mp3', 'audio/mpeg', 24_100_000, at(11, 5, -1))],
+    }),
     msg('dz1', 'c-design', 'u-lf', 'Banner variants v2 uploaded. Feedback welcome before Thursday.', at(9, 58)),
-    msg('f1', 'c-finance', 'u-dm', 'Pricing tiers for 2027 are ready for review.', at(11, 0, -2)),
+    msg('f1', 'c-finance', 'u-dm', 'Pricing tiers for 2027 are ready for review.', at(11, 0, -2), {
+      files: [file('f-xls', 'f1', 'c-finance', 'u-dm', 'Pricing-Tiers-2027.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 880_640, at(11, 0, -2))],
+    }),
     msg('a1', 'd-ao', 'u-ao', 'Launch deck is ready for review 🔥', at(9, 12)),
     msg('a2', 'd-ao', 'u-ao', 'Can you check slides 4 to 9 before lunch?', at(9, 13)),
     msg('dm1', 'd-dm', 'u-sn', 'Thanks for the comments on slide 6!', at(9, 30)),
@@ -88,6 +102,7 @@ function load(): Store {
     if (raw) {
       const st = JSON.parse(raw) as Store;
       st.conversations = st.conversations.map(withDefaults);
+      st.messages = st.messages.map((m) => ({ ...m, files: m.files ?? [] }));
       return st;
     }
   } catch {
@@ -113,6 +128,8 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
   const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('parley-chat') : null;
   const listeners = new Set<(e: ChatEvent) => void>();
   let store = load();
+  /** Your uploads that haven't been sent yet (like 'pending' rows in the database). */
+  const pending = new Map<string, FileMeta>();
 
   const isMember = (c: Conversation) => c.memberIds.includes(userId);
   const conv = (id: string) => {
@@ -160,6 +177,11 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
     return c;
   };
   const changed = (c: Conversation) => emit({ type: 'conversation', conversation: c });
+  /** Files in conversations you're in. */
+  const allFiles = () => {
+    const mine = new Set(store.conversations.filter(isMember).map((c) => c.id));
+    return store.messages.filter((m) => mine.has(m.conversationId) && !m.deletedAt).flatMap((m) => m.files);
+  };
 
   return {
     async listConversations() {
@@ -181,16 +203,24 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
       conv(conversationId);
       return store.messages.filter((m) => m.conversationId === conversationId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     },
-    async sendMessage(conversationId, body, parentId = null) {
+    async sendMessage(conversationId, body, parentId = null, fileIds = []) {
       store = load();
       conv(conversationId);
       const text = normaliseBody(body);
-      if (!text) throw new Error('Message is empty.');
+      if (fileIds.length > MAX_FILES_PER_MESSAGE) throw new Error(`Up to ${MAX_FILES_PER_MESSAGE} files per message.`);
+      const files = fileIds.map((id) => pending.get(id));
+      if (files.some((f) => !f || f.conversationId !== conversationId)) throw new Error('Some files are not ready.');
+      if (!text && !files.length) throw new Error('Message is empty.');
       if (text.length > MAX_MESSAGE_LENGTH) throw new Error(`Messages can be up to ${MAX_MESSAGE_LENGTH} characters.`);
       if (parentId && !store.messages.some((m) => m.id === parentId && m.conversationId === conversationId)) throw new Error('Thread not found.');
       const target = conv(conversationId);
       if (!parentId && target.posting === 'admins' && !isAdminOf(target)) throw new Error('Only admins can post here.');
-      const m: Message = { id: uid(), conversationId, authorId: userId, parentId, body: text, createdAt: nowIso(), editedAt: null, deletedAt: null, reactions: {} };
+      const id = uid();
+      const m: Message = {
+        id, conversationId, authorId: userId, parentId, body: text, createdAt: nowIso(), editedAt: null, deletedAt: null, reactions: {},
+        files: (files as FileMeta[]).map((f) => ({ ...f, messageId: id })),
+      };
+      fileIds.forEach((f) => pending.delete(f));
       store.messages.push(m);
       const c = conv(conversationId);
       c.lastReadAt[userId] = m.createdAt;
@@ -215,6 +245,7 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
       m.body = '';
       m.deletedAt = nowIso();
       m.reactions = {};
+      m.files = [];
       emit({ type: 'message', message: m });
     },
     async toggleReaction(id, emoji) {
@@ -236,6 +267,41 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
     sendTyping(conversationId) {
       const e: ChatEvent = { type: 'typing', conversationId, userId };
       bc?.postMessage(e); // only other tabs: you never see yourself typing
+    },
+    async uploadFile(conversationId, file, onProgress) {
+      store = load();
+      const c = conv(conversationId);
+      if (!c.allowFiles) throw new Error('File sharing is turned off here.');
+      const problem = fileProblem(file);
+      if (problem) throw new Error(problem);
+      const meta: FileMeta = {
+        id: `f-${uid()}`, conversationId, messageId: null, uploaderId: userId, name: file.name.slice(0, 200),
+        mime: file.type || 'application/octet-stream', size: file.size, createdAt: nowIso(),
+      };
+      // A short pretend upload so the progress bar shows.
+      for (const p of [0.25, 0.6, 0.9]) {
+        onProgress?.(p);
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      await putBlob(meta.id, file);
+      onProgress?.(1);
+      pending.set(meta.id, meta);
+      return meta;
+    },
+    async fileUrl(fileId, inline) {
+      store = load();
+      const f = pending.get(fileId) ?? allFiles().find((x) => x.id === fileId);
+      if (!f) throw new Error('File not found.');
+      const blob = await blobFor(f);
+      return URL.createObjectURL(inline ? blob : new Blob([blob], { type: 'application/octet-stream' }));
+    },
+    async listFiles() {
+      store = load();
+      return allFiles().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    },
+    async storageUsed() {
+      store = load();
+      return store.messages.reduce((n, m) => n + (m.deletedAt ? 0 : m.files.reduce((k, f) => k + f.size, 0)), 0);
     },
     async search(query) {
       store = load();

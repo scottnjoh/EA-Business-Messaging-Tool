@@ -90,3 +90,11 @@ export function preview(body: string): string {
 export function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
+
+/** One-line summary of a message for lists: its text, or its files when it has no text. */
+export function messagePreview(m: Pick<Message, 'body' | 'files'>): string {
+  const text = preview(m.body);
+  if (text) return text;
+  const n = m.files?.length ?? 0;
+  return n === 1 ? `📎 ${m.files[0].name}` : n ? `📎 ${n} files` : '';
+}

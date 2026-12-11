@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
-import { conversationTitle, listTime, preview, threadIndex } from '../../lib/chatRules';
+import { conversationTitle, listTime, messagePreview, threadIndex } from '../../lib/chatRules';
 import type { Conversation, SearchHit } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { Composer } from './Composer';
 import { MessageItem } from './MessageItem';
 import { ConversationAdmin } from './Groups';
+import { SharedFiles } from './Files';
 
 /** NEW: thread panel, in the design's right-panel style. */
 export function ThreadPanel({ c }: { c: Conversation }) {
@@ -41,7 +42,7 @@ export function DetailsPanel({ c, onClose }: { c: Conversation; onClose(): void 
       <div className="rh">{label}<button type="button" className="icon-btn" onClick={onClose} aria-label="Close details"><Icon name="x" /></button></div>
       <div className="pp-scroll">
         <ConversationAdmin key={c.id} c={c} onClose={onClose} />
-        <div className="rsec"><h5>Shared files</h5><p className="about muted">File sharing arrives in module 4.</p></div>
+        <SharedFiles c={c} />
       </div>
     </aside>
   );
@@ -97,7 +98,7 @@ export function SearchOverlay({ onClose }: { onClose(): void }) {
                 {a ? <Avatar person={a} size={30} /> : null}
                 <div>
                   <b>{a?.fullName ?? 'Someone'} <span className="muted">in {c.kind === 'channel' ? '#' : ''}{conversationTitle(c, me?.id ?? '', people)} · {listTime(m.createdAt)}</span></b>
-                  <small>{preview(m.body)}</small>
+                  <small>{messagePreview(m)}</small>
                 </div>
               </button>
             );

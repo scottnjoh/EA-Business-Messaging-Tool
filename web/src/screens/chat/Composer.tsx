@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_MESSAGE_LENGTH, QUICK_EMOJI } from '../../lib/chatRules';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/iconPaths';
+import { UploadList, useFileDrop, useUploads } from './Files';
 
 /**
  * The design's message composer (".composer" with ".tools" and ".inrow").
@@ -16,9 +17,16 @@ export function Composer({
   submitLabel = 'Send message',
   compact = false,
   autoFocus = false,
+  conversationId,
+  allowFiles = false,
 }: {
   placeholder: string;
-  onSend(text: string): Promise<void> | void;
+  /** fileIds: uploaded files to attach (only when allowFiles). */
+  onSend(text: string, fileIds: string[]): Promise<void> | void;
+  /** Where attachments are uploaded to. */
+  conversationId?: string;
+  /** Show the paperclip and accept dropped or pasted files. */
+  allowFiles?: boolean;
   onTyping?(): void;
   initial?: string;
   /** Shown when editing: Esc or the Cancel button. */
@@ -32,6 +40,9 @@ export function Composer({
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const up = useUploads(allowFiles ? (conversationId ?? null) : null);
+  const drop = useFileDrop((f) => up.add(f), allowFiles);
 
   // Grow with content, up to about 8 lines.
   useEffect(() => {
@@ -47,12 +58,15 @@ export function Composer({
 
   const over = text.length > MAX_MESSAGE_LENGTH;
 
+  const canSend = (!!text.trim() || up.readyIds.length > 0) && !over && !busy && !up.busy;
+
   async function submit() {
-    if (!text.trim() || over || busy) return;
+    if (!canSend) return;
     setBusy(true);
     try {
-      await onSend(text);
+      await onSend(text, up.readyIds);
       setText('');
+      up.clear();
     } catch {
       /* error shown by the chat store; keep the text so nothing is lost */
     } finally {
@@ -104,7 +118,8 @@ export function Composer({
   ];
 
   return (
-    <div className={`composer ${focused ? 'focus' : ''} ${compact ? 'compact' : ''}`}>
+    <div className={`composer ${focused ? 'focus' : ''} ${compact ? 'compact' : ''} ${drop.over ? 'drop-over' : ''}`} {...drop.props}>
+      <UploadList uploads={up.uploads} onRemove={up.remove} />
       {!compact ? (
         <div className="tools" role="toolbar" aria-label="Formatting">
           {tools.map(([i, l, fn]) => (
@@ -124,13 +139,24 @@ export function Composer({
             onTyping?.();
           }}
           onKeyDown={onKey}
+          onPaste={(e) => {
+            if (allowFiles && e.clipboardData.files.length) {
+              e.preventDefault();
+              up.add(e.clipboardData.files);
+            }
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           maxLength={MAX_MESSAGE_LENGTH + 200}
         />
         {!compact ? (
           <>
-            <button type="button" className="icon-btn" disabled aria-label="Attach a file (coming in module 4)" title="File sharing arrives in module 4"><Icon name="clip" /></button>
+            {allowFiles ? (
+              <>
+                <button type="button" className="icon-btn" onClick={() => picker.current?.click()} aria-label="Attach files" title="Attach files (up to 25 MB each)"><Icon name="clip" /></button>
+                <input ref={picker} type="file" multiple hidden onChange={(e) => { if (e.target.files) up.add(e.target.files); e.target.value = ''; }} />
+              </>
+            ) : null}
             <button type="button" className="icon-btn" onClick={() => insert('@')} aria-label="Mention someone" title="Mention someone"><Icon name="at" /></button>
           </>
         ) : null}
@@ -145,7 +171,7 @@ export function Composer({
           ) : null}
         </span>
         {onCancel ? <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>Cancel</button> : null}
-        <button type="button" className="send" onClick={() => void submit()} disabled={!text.trim() || over || busy} aria-label={submitLabel} title={submitLabel}>
+        <button type="button" className="send" onClick={() => void submit()} disabled={!canSend} aria-label={submitLabel} title={submitLabel}>
           <Icon name={onCancel ? 'check' : 'send'} />
         </button>
       </div>

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { MAX_MESSAGE_LENGTH, normaliseBody } from './chatRules';
-import type { ChatApi, ChatEvent, Conversation, MemberRole, Message, PostingPolicy } from './types';
+import type { ChatApi, ChatEvent, Conversation, FileMeta, MemberRole, Message, PostingPolicy } from './types';
+import { fileProblem } from './files';
 
 /** Supabase chat. Row level security (supabase/migrations/..._chat.sql) enforces membership. */
 
@@ -14,7 +15,24 @@ interface MessageRow {
   edited_at: string | null;
   deleted_at: string | null;
   reactions?: { emoji: string; user_id: string }[];
+  files?: FileRow[];
 }
+
+interface FileRow {
+  id: string;
+  conversation_id: string;
+  message_id: string | null;
+  uploader_id: string;
+  name: string;
+  mime: string;
+  size: number;
+  created_at: string;
+}
+const FILE_COLS = 'id,conversation_id,message_id,uploader_id,name,mime,size,created_at';
+const toFile = (r: FileRow): FileMeta => ({
+  id: r.id, conversationId: r.conversation_id, messageId: r.message_id, uploaderId: r.uploader_id,
+  name: r.name, mime: r.mime, size: Number(r.size), createdAt: r.created_at,
+});
 
 interface ConversationRow {
   id: string;
@@ -30,7 +48,7 @@ interface ConversationRow {
   conversation_members: { user_id: string; last_read_at: string; role: MemberRole; muted: boolean }[];
 }
 
-const MESSAGE_SELECT = 'id,conversation_id,author_id,parent_id,body,created_at,edited_at,deleted_at,reactions(emoji,user_id)';
+const MESSAGE_SELECT = `id,conversation_id,author_id,parent_id,body,created_at,edited_at,deleted_at,reactions(emoji,user_id),files(${FILE_COLS})`;
 const CONVERSATION_SELECT =
   'id,kind,name,topic,is_private,pinned_message_id,allow_calls,allow_screen_share,allow_files,posting,conversation_members(user_id,last_read_at,role,muted)';
 
@@ -47,6 +65,7 @@ const toMessage = (r: MessageRow): Message => {
     editedAt: r.edited_at,
     deletedAt: r.deleted_at,
     reactions,
+    files: (r.files ?? []).map(toFile).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
   };
 };
 
@@ -92,6 +111,22 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
     })
     .subscribe((s) => (typingReady = s === 'SUBSCRIBED'));
 
+  /** Call the "files" Edge Function (supabase/functions/files). */
+  async function callFiles<T = unknown>(body: Record<string, unknown>): Promise<T> {
+    const { data, error } = await sb.functions.invoke('files', { body });
+    if (error) {
+      let msg = 'File storage isn’t reachable right now.';
+      try {
+        const j = await (error as { context?: Response }).context?.json();
+        if (j?.error) msg = j.error;
+      } catch {
+        /* keep the general message */
+      }
+      throw new Error(msg);
+    }
+    return data as T;
+  }
+
   return {
     async listConversations() {
       // RLS also returns public channels you haven't joined; keep only yours.
@@ -108,8 +143,15 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
       );
       return rows.map(toMessage);
     },
-    async sendMessage(conversationId, body, parentId = null) {
+    async sendMessage(conversationId, body, parentId = null, fileIds = []) {
       const text = normaliseBody(body);
+      if (fileIds.length) {
+        // Messages with files go through send_message(), which attaches them in one step.
+        if (text.length > MAX_MESSAGE_LENGTH) throw new Error(`Messages can be up to ${MAX_MESSAGE_LENGTH} characters.`);
+        const id = check(await sb.rpc('send_message', { conv: conversationId, body: text, parent: parentId, file_ids: fileIds })) as string;
+        void sb.rpc('mark_read', { conv: conversationId });
+        return getMessage(id);
+      }
       if (!text) throw new Error('Message is empty.');
       if (text.length > MAX_MESSAGE_LENGTH) throw new Error(`Messages can be up to ${MAX_MESSAGE_LENGTH} characters.`);
       const row = check(
@@ -144,6 +186,29 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
       if (!q) return [];
       const rows = check(await sb.rpc('search_messages', { q })) as MessageRow[];
       return rows.map((r) => ({ message: toMessage(r), conversationId: r.conversation_id }));
+    },
+    async uploadFile(conversationId, file, onProgress) {
+      const problem = fileProblem(file);
+      if (problem) throw new Error(problem);
+      const id = check(
+        await sb.rpc('begin_upload', { conv: conversationId, file_name: file.name, file_mime: file.type || 'application/octet-stream', file_size: file.size }),
+      ) as string;
+      const { url, contentType } = await callFiles<{ url: string; contentType: string }>({ action: 'upload', fileId: id });
+      await putWithProgress(url, file, contentType, onProgress);
+      await callFiles({ action: 'finish', fileId: id });
+      return toFile(check(await sb.from('files').select(FILE_COLS).eq('id', id).single<FileRow>()));
+    },
+    async fileUrl(fileId, inline) {
+      return (await callFiles<{ url: string }>({ action: 'download', fileId, inline })).url;
+    },
+    async listFiles() {
+      const rows = check(
+        await sb.from('files').select(FILE_COLS).not('message_id', 'is', null).order('created_at', { ascending: false }).limit(500).returns<FileRow[]>(),
+      );
+      return rows.map(toFile);
+    },
+    async storageUsed() {
+      return Number(check(await sb.rpc('storage_used')) ?? 0);
     },
     async createGroup(g) {
       const id = check(
@@ -244,4 +309,17 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
       };
     },
   };
+}
+
+/** Upload straight to storage with a signed link, reporting progress (fetch can't report upload progress). */
+function putWithProgress(url: string, file: File, contentType: string, onProgress?: (f: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.setRequestHeader('Content-Type', contentType);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('Upload failed. Please try again.')));
+    xhr.onerror = () => reject(new Error('Upload failed. Check your connection.'));
+    xhr.send(file);
+  });
 }

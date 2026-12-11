@@ -67,7 +67,7 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 | 1 | Sign-in, profiles, presence (online / away / offline) | Done |
 | 2 | Chat: DMs, channels, typing, receipts, edit/delete, reactions, threads, search | Done |
 | 3 | Groups: create/join/leave, admins, permissions | Done |
-| 4 | Files: upload, preview, download, limits, safe handling | |
+| 4 | Files: upload, preview, download, limits, safe handling | Done (setup: [docs/FILES.md](docs/FILES.md)) |
 | 5 | Audio calls (1:1 and group), call screen with notes | |
 | 6 | Screen sharing | |
 
@@ -87,12 +87,17 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
   permissions, add and remove people, make or remove admins, mute, leave.
 - "Only admins can post" setting (announcement-style groups); thread replies stay open.
 - Mobile "Group info" screen with the same tools.
+- File preview window (images and PDFs), and attachment cards while a file uploads in the composer.
+- "Share in" picker on the Files page, which chooses the conversation that dropped files go to.
 
 ### Design changes (to confirm)
 
 - "Protected by end-to-end encryption" reads "Encrypted in transit", which is accurate.
 - "Continue with company SSO" is hidden until SSO is set up.
 - Light theme only, as in the design.
+- Files page: the drop area says "Up to 25 MB per file" (the design said 2 GB, which
+  doesn't fit the free storage). "Share" in the file details is "Show in chat".
+  "Access" lists the conversation's members, who can view the file.
 - The mobile "New group" screen leaves out the group photo camera badge until photos
   can be uploaded (module 4).
 

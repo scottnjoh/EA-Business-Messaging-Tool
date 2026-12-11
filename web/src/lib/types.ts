@@ -115,6 +115,20 @@ export interface Message {
   deletedAt: string | null;
   /** emoji -> userIds who reacted with it. */
   reactions: Record<string, string[]>;
+  /** Files attached to the message (module 4). */
+  files: FileMeta[];
+}
+
+/** A shared file. The bytes live in storage; links to them are short-lived. */
+export interface FileMeta {
+  id: string;
+  conversationId: string;
+  messageId: string | null;
+  uploaderId: string;
+  name: string;
+  mime: string;
+  size: number;
+  createdAt: string;
 }
 
 export interface SearchHit {
@@ -135,7 +149,16 @@ export interface ChatApi {
   /** Finds or creates the 1:1 conversation with another person. */
   openDm(otherUserId: string): Promise<Conversation>;
   listMessages(conversationId: string): Promise<Message[]>;
-  sendMessage(conversationId: string, body: string, parentId?: string | null): Promise<Message>;
+  /** Text and/or files you uploaded with uploadFile() (up to 10). */
+  sendMessage(conversationId: string, body: string, parentId?: string | null, fileIds?: string[]): Promise<Message>;
+  /** Upload a file to a conversation; it's attached when you send a message with its id. */
+  uploadFile(conversationId: string, file: File, onProgress?: (fraction: number) => void): Promise<FileMeta>;
+  /** A short-lived link to the file. inline: open in the app (images and PDFs only), otherwise download. */
+  fileUrl(fileId: string, inline: boolean): Promise<string>;
+  /** Every shared file you can see, newest first. */
+  listFiles(): Promise<FileMeta[]>;
+  /** Bytes used by all shared files in the workspace. */
+  storageUsed(): Promise<number>;
   editMessage(messageId: string, body: string): Promise<void>;
   deleteMessage(messageId: string): Promise<void>;
   toggleReaction(messageId: string, emoji: string): Promise<void>;

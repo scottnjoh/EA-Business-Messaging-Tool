@@ -1,13 +1,14 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
-import { QUICK_EMOJI, conversationTitle, plural, dayLabel, dmPartner, listTime, preview, seenBy, threadIndex, timeLabel } from '../../lib/chatRules';
+import { QUICK_EMOJI, messagePreview, conversationTitle, plural, dayLabel, dmPartner, listTime, seenBy, threadIndex, timeLabel } from '../../lib/chatRules';
 import { statusLabel } from '../../lib/presence';
 import type { Conversation, Message } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
 import { ConversationAdmin, useIsAdmin } from './Groups';
+import { Attachments, UploadList, useUploads } from './Files';
 
 type Filter = 'all' | 'unread' | 'groups' | 'channels' | 'dms';
 
@@ -69,7 +70,7 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, onNewGroup, 
                   <p className="ty"><span className="typing"><i /><i /><i /></span>{people.find((p) => p.id === typers[0])?.fullName.split(' ')[0]} is typing…</p>
                 ) : (
                   <p className={n ? 'bold' : ''}>
-                    {m ? `${m.authorId === meId ? 'You' : c.kind !== 'dm' ? author?.fullName.split(' ')[0] : ''}${m.authorId === meId || c.kind !== 'dm' ? ': ' : ''}${m.deletedAt ? 'Message deleted' : preview(m.body)}` : 'No messages yet'}
+                    {m ? `${m.authorId === meId ? 'You' : c.kind !== 'dm' ? author?.fullName.split(' ')[0] : ''}${m.authorId === meId || c.kind !== 'dm' ? ': ' : ''}${m.deletedAt ? 'Message deleted' : messagePreview(m)}` : 'No messages yet'}
                   </p>
                 )}
               </div>
@@ -110,6 +111,8 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
   const threads = useMemo(() => threadIndex(all), [all]);
   const [threadOf, setThreadOf] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
+  const up = useUploads(c.allowFiles ? c.id : null);
+  const picker = useRef<HTMLInputElement>(null);
   const isAdmin = useIsAdmin(c);
   const shown = threadOf ? all.filter((m) => m.id === threadOf || m.parentId === threadOf) : all.filter((m) => !m.parentId);
   const [selected, setSelected] = useState<string | null>(null);
@@ -129,11 +132,14 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
     if (el) el.scrollTop = el.scrollHeight;
   }, [shown.length, typers.length, threadOf]);
 
+  const files = editing || threadOf ? [] : up.readyIds;
+  const canSend = (!!text.trim() || files.length > 0) && !up.busy;
   async function submit() {
-    if (!text.trim()) return;
+    if (!canSend) return;
     try {
       if (editing) await chat.edit(editing.id, text);
-      else await chat.send(text, threadOf);
+      else await chat.send(text, threadOf, files);
+      if (files.length) up.clear();
       setText('');
       setEditing(null);
     } catch {
@@ -201,6 +207,7 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
             <Fragment key={m.id}>
               {showDay ? <div className="day" style={{ margin: '4px 0' }}><span>{day}</span></div> : null}
               {mine ? bubble : <div className="inrow2">{a ? <Avatar person={a} size={28} /> : null}{bubble}</div>}
+              {m.files.length && !m.deletedAt ? <div className={`matt ${mine ? 'out' : ''}`}><Attachments files={m.files} mobile /></div> : null}
               {replies?.length ? (
                 <button type="button" className={`mthread ${mine ? 'out' : ''}`} onClick={() => setThreadOf(m.id)}>{replies.length} {replies.length === 1 ? 'reply' : 'replies'} ›</button>
               ) : null}
@@ -225,13 +232,15 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
         ) : null}
       </div>
       {editing ? <div className="mob-editing">Editing message <button type="button" className="link" onClick={() => { setEditing(null); setText(''); }}>Cancel</button></div> : null}
+      {up.uploads.length ? <div className="mob-ups"><UploadList uploads={up.uploads} onRemove={up.remove} /></div> : null}
       {locked ? <p className="composer-locked" role="note"><Icon name="lock" size={16} />Only admins can post here.</p> : <div className="mcomp">
-        <button type="button" className="round" disabled aria-label="Attach (module 4)" style={{ width: 40, height: 40 }}><Icon name="plus" /></button>
+        <button type="button" className="round" disabled={!c.allowFiles || !!editing || !!threadOf} onClick={() => picker.current?.click()} aria-label="Attach files" style={{ width: 40, height: 40 }}><Icon name="plus" /></button>
+        <input ref={picker} type="file" multiple hidden onChange={(e) => { if (e.target.files) up.add(e.target.files); e.target.value = ''; }} />
         <label className="in">
           <span className="sr-only">Message</span>
           <textarea ref={ta} rows={1} value={text} placeholder={threadOf ? 'Reply in thread…' : 'Message…'} onChange={(e) => { setText(e.target.value); chat.notifyTyping(); }} onKeyDown={onKey} />
         </label>
-        <button type="button" className="round acc" onClick={() => void submit()} disabled={!text.trim()} aria-label={editing ? 'Save edit' : 'Send'}><Icon name={editing ? 'check' : 'send'} /></button>
+        <button type="button" className="round acc" onClick={() => void submit()} disabled={!canSend} aria-label={editing ? 'Save edit' : 'Send'}><Icon name={editing ? 'check' : 'send'} /></button>
       </div>}
     </>
   );

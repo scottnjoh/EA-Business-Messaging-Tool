@@ -10,6 +10,7 @@ import { ChatView } from './chat/ChatView';
 import { DetailsPanel, SearchOverlay, ThreadPanel } from './chat/Panels';
 import { MobileChat, MobileHome } from './chat/Mobile';
 import { BrowseModal, CreateGroupModal, MobileNewGroup } from './chat/Groups';
+import { FilesPage, MobileFiles } from './chat/Files';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
@@ -169,7 +170,9 @@ export function AppShell() {
           </div>
           <MeCard me={me} status={myStatus} onProfile={() => setProfileId(me.id)} />
         </aside>
-        {tab === 'chat' && active ? (
+        {tab === 'files' ? (
+          <FilesPage onOpenConversation={openConversation} />
+        ) : tab === 'chat' && active ? (
           <ChatView c={active} detailsOpen={detailsOpen && !chat.threadId} onToggleDetails={() => { chat.openThread(null); setProfileId(null); setDetailsOpen((o) => !o); }} />
         ) : (
           <main className="main">
@@ -182,7 +185,7 @@ export function AppShell() {
             <Empty tab={tab === 'me' ? 'chat' : tab} name={me.fullName} />
           </main>
         )}
-        {right}
+        {tab === 'files' ? null : right}
       </div>
 
       {/* ---------- Mobile (design's m-home / m-chat) ---------- */}
@@ -196,6 +199,8 @@ export function AppShell() {
           </div>
         ) : tab === 'chat' && active ? (
           <MobileChat c={active} onBack={() => chat.open(null)} onProfile={(uid) => setProfileId(uid)} />
+        ) : tab === 'files' ? (
+          <MobileFiles />
         ) : tab === 'chat' ? (
           <MobileHome onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} unread={unread} />
         ) : (

@@ -71,7 +71,8 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
         ) : null}
         {c.allowCalls ? <button type="button" className="btn btn-primary" disabled title="Audio calls arrive in module 5"><Icon name="phone" size={16} />{!isDm ? 'Start huddle' : 'Call'}</button> : null}
         {c.allowScreenShare ? <button type="button" className="icon-btn" disabled aria-label="Share screen (module 6)" title="Screen sharing arrives in module 6"><Icon name="share" /></button> : null}
-        {c.allowFiles ? <button type="button" className="icon-btn" disabled aria-label="Files (module 4)" title="Files arrive in module 4"><Icon name="folder" /></button> : null}
+
+        {c.allowFiles ? <button type="button" className="icon-btn" onClick={() => { if (!detailsOpen) onToggleDetails(); }} aria-label="Shared files" title="Shared files"><Icon name="folder" /></button> : null}
         <button type="button" className={`icon-btn ${detailsOpen ? 'on' : ''}`} onClick={onToggleDetails} aria-label={isDm ? 'Profile' : c.kind === 'group' ? 'Group details' : 'Channel details'} aria-pressed={detailsOpen}><Icon name="more" /></button>
       </div>
       {pinned ? (
@@ -110,7 +111,7 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
       {locked ? (
         <p className="composer-locked" role="note"><Icon name="lock" size={16} />Only admins can post here. You can still react and reply in threads.</p>
       ) : (
-        <Composer key={c.id} placeholder={`Message ${c.kind === 'channel' ? `#${title}` : title}`} onSend={(t) => chat.send(t)} onTyping={chat.notifyTyping} />
+        <Composer key={c.id} conversationId={c.id} allowFiles={c.allowFiles} placeholder={`Message ${c.kind === 'channel' ? `#${title}` : title}`} onSend={(t, ids) => chat.send(t, null, ids)} onTyping={chat.notifyTyping} />
       )}
     </main>
   );

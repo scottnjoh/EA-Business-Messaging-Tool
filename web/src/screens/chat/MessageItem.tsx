@@ -6,6 +6,7 @@ import type { Message, Profile } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
+import { Attachments } from './Files';
 import { Composer } from './Composer';
 
 /** One message in the design's ".msg" style, with hover actions (react, reply, edit, delete). */
@@ -62,9 +63,10 @@ export function MessageItem({
               }}
             />
           </div>
-        ) : (
+        ) : m.body ? (
           <p><RichText text={m.body} names={names} /></p>
-        )}
+        ) : null}
+        {!deleted ? <Attachments files={m.files} /> : null}
         {reactions.length && !deleted ? (
           <div className="react">
             {reactions.map(([emoji, users]) => {

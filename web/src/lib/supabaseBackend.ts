@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseChat } from './supabaseChat';
+import { createSupabaseCalls } from './supabaseCalls';
 import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
 
 /** Row shape of public.profiles (snake_case, as stored). */
@@ -135,6 +136,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     chat(userId) {
       return createSupabaseChat(sb, userId);
+    },
+    calls(userId) {
+      return createSupabaseCalls(sb, userId);
     },
   };
 }

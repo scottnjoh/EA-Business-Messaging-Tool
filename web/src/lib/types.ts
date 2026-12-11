@@ -56,6 +56,8 @@ export interface Backend {
   };
   /** Chat for the signed-in user. Only valid while signed in. */
   chat(userId: string): ChatApi;
+  /** Audio calls for the signed-in user (module 5). */
+  calls(userId: string): CallApi;
 }
 
 // ---------------------------------------------------------------- Chat (module 2)
@@ -180,4 +182,90 @@ export interface ChatApi {
   setMuted(conversationId: string, muted: boolean): Promise<void>;
   /** Live updates for every conversation you belong to. Returns an unsubscribe function. */
   subscribe(onEvent: (e: ChatEvent) => void): () => void;
+}
+
+// ---------------------------------------------------------------- Calls (module 5)
+
+/** ringing: being called. joined: in the call. left: was in it. declined / missed: never joined. */
+export type CallState = 'ringing' | 'joined' | 'left' | 'declined' | 'missed';
+
+export interface CallParticipant {
+  userId: string;
+  state: CallState;
+  invitedBy: string | null;
+  joinedAt: string | null;
+  leftAt: string | null;
+}
+
+/** A call in a conversation. Live while endedAt is null. */
+export interface Call {
+  id: string;
+  conversationId: string;
+  startedBy: string;
+  startedAt: string;
+  endedAt: string | null;
+  participants: CallParticipant[];
+}
+
+/** A note taken during a call. Private to you unless shared to the call chat. */
+export interface CallNote {
+  id: string;
+  callId: string;
+  body: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Set once the note has been shared to the call chat. */
+  sharedMessageId: string | null;
+}
+
+export type ConnectionQuality = 'connecting' | 'excellent' | 'good' | 'poor' | 'lost';
+
+/** Someone connected to the call's audio. */
+export interface LiveParticipant {
+  userId: string;
+  speaking: boolean;
+  muted: boolean;
+}
+
+/** What the audio connection knows right now. */
+export interface MediaState {
+  participants: LiveParticipant[];
+  quality: ConnectionQuality;
+  /** Set when your microphone could not be used (no permission, no device). */
+  micError: string | null;
+}
+
+/** The live audio of one call (LiveKit for real, simulated in the demo). */
+export interface MediaSession {
+  state(): MediaState;
+  onChange(cb: (s: MediaState) => void): () => void;
+  setMuted(muted: boolean): Promise<void>;
+  /** Speaker off silences everyone else for you. */
+  setSpeaker(on: boolean): void;
+  disconnect(): void;
+}
+
+/** Call operations. Every call is checked server-side: only members of the conversation take part. */
+export interface CallApi {
+  /** Live calls and recent history (newest first) in your conversations. */
+  listCalls(): Promise<Call[]>;
+  /** Starts a call in a conversation, or joins the one already live there. Returns its id. */
+  startCall(conversationId: string): Promise<string>;
+  joinCall(callId: string): Promise<void>;
+  leaveCall(callId: string): Promise<void>;
+  declineCall(callId: string): Promise<void>;
+  /** "Add people": ring members of the conversation. */
+  ring(callId: string, userIds: string[]): Promise<void>;
+  /** Tells the server you're still in the call. */
+  heartbeat(callId: string): Promise<void>;
+  listNotes(callId: string): Promise<CallNote[]>;
+  /** Creates (noteId null) or updates a note. */
+  saveNote(callId: string, noteId: string | null, body: string): Promise<CallNote>;
+  deleteNote(noteId: string): Promise<void>;
+  /** Posts the note in the call's conversation. Returns the message id. */
+  shareNote(noteId: string): Promise<string>;
+  /** Connects to the call's audio. */
+  connect(callId: string): Promise<MediaSession>;
+  /** Something about calls changed: reload. Returns an unsubscribe function. */
+  subscribe(onChange: () => void): () => void;
 }

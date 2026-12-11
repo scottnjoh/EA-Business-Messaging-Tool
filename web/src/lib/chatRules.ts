@@ -86,8 +86,9 @@ export function preview(body: string): string {
   return body.replace(/\*\*(.+?)\*\*/g, '$1').replace(/_(.+?)_/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\s+/g, ' ').trim();
 }
 
-/** "1 member", "3 members". */
+/** "1 member", "3 members" ("person" becomes "people"). */
 export function plural(n: number, word: string): string {
+  if (n !== 1 && word === 'person') return `${n} people`;
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 

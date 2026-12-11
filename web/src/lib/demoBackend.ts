@@ -1,5 +1,6 @@
 import { createDemoChat } from './demoChat';
-import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
+import { createDemoCalls } from './demoCalls';
+import type { Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
 
 /**
  * In-browser demo backend. Used when VITE_SUPABASE_URL is not set, so the app
@@ -43,6 +44,16 @@ function load<T>(storage: Storage, key: string, fallback: T): T {
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 
 export function createDemoBackend(): Backend {
+  // One chat per person, shared by chat and calls (sharing a call note posts a message).
+  const chats = new Map<string, ChatApi>();
+  const chatFor = (userId: string) => {
+    let c = chats.get(userId);
+    if (!c) {
+      c = createDemoChat(userId, () => profiles().find((x) => x.id === userId)?.role === 'admin');
+      chats.set(userId, c);
+    }
+    return c;
+  };
   const listeners = new Set<(s: Session | null) => void>();
   const profiles = (): Profile[] => load(localStorage, K_PROFILES, SEED);
   const saveProfiles = (list: Profile[]) => localStorage.setItem(K_PROFILES, JSON.stringify(list));
@@ -141,7 +152,11 @@ export function createDemoBackend(): Backend {
       };
     },
     chat(userId) {
-      return createDemoChat(userId, () => profiles().find((x) => x.id === userId)?.role === 'admin');
+      return chatFor(userId);
+    },
+    calls(userId) {
+      // Daniel rings you 40 seconds after sign-in in the preview (not in tests).
+      return createDemoCalls(userId, chatFor(userId), { incomingAfterMs: import.meta.env.MODE === 'test' ? 0 : 40_000 });
     },
   };
 }

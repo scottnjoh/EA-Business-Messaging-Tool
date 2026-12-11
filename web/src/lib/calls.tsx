@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { backend } from './backend';
 import { useAuth } from './auth';
 import type { Call, CallApi, CallNote, MediaSession, MediaState } from './types';
+import { shareCancelled } from './screenShare';
 
 /** How often we tell the server we're still in the call. */
 const HEARTBEAT_MS = 30_000;
@@ -38,6 +39,10 @@ interface CallsState {
   decline(callId: string): Promise<void>;
   toggleMute(): void;
   toggleSpeaker(): void;
+  /** You're sharing your screen right now. */
+  sharing: boolean;
+  /** Start sharing (the browser asks what to share), or stop. */
+  toggleShare(): Promise<void>;
   ring(userIds: string[]): Promise<void>;
   listNotes(callId: string): Promise<CallNote[]>;
   saveNote(callId: string, noteId: string | null, body: string): Promise<CallNote>;
@@ -237,6 +242,18 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       const next = !speaker;
       setSpeaker(next);
       session$.current?.setSpeaker(next);
+    },
+    sharing: !!media?.screen && media.screen.userId === me,
+    async toggleShare() {
+      const s = session$.current;
+      if (!s) return;
+      try {
+        if (media?.screen?.userId === me) await s.stopScreenShare();
+        else await s.startScreenShare();
+      } catch (e) {
+        // Closing the browser's "choose what to share" window isn't an error.
+        if (!shareCancelled(e)) fail(e);
+      }
     },
     async ring(userIds) {
       if (!api || !current) return;

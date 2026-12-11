@@ -1,0 +1,86 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '../App';
+import { DEMO_PASSWORD } from '../lib/demoBackend';
+import { createDemoChat } from '../lib/demoChat';
+import { createDemoCalls } from '../lib/demoCalls';
+import { shareCancelled, surfaceTitle } from '../lib/screenShare';
+
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  window.location.hash = '';
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+/** A stand-in for the browser's screen picker (jsdom has none). */
+function fakeDisplayMedia(surface = 'window') {
+  const ended: (() => void)[] = [];
+  const track = { getSettings: () => ({ displaySurface: surface }), addEventListener: (_: string, f: () => void) => ended.push(f), stop: vi.fn() };
+  const stream = { getVideoTracks: () => [track], getTracks: () => [track] };
+  vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getDisplayMedia: vi.fn(async () => stream) } });
+  return { track, end: () => ended.forEach((f) => f()) };
+}
+
+describe('screen share helpers', () => {
+  it('names what is being shared', () => {
+    const t = (displaySurface: string) => ({ getSettings: () => ({ displaySurface }) }) as unknown as MediaStreamTrack;
+    expect(surfaceTitle(t('monitor'))).toBe('Entire screen');
+    expect(surfaceTitle(t('window'))).toBe('A window');
+    expect(surfaceTitle(t('browser'))).toBe('A browser tab');
+    expect(surfaceTitle(undefined)).toBe('');
+  });
+
+  it('treats closing the picker as a cancel, not an error', () => {
+    expect(shareCancelled(Object.assign(new Error('x'), { name: 'NotAllowedError' }))).toBe(true);
+    expect(shareCancelled(new Error('boom'))).toBe(false);
+  });
+});
+
+describe('demo screen sharing', () => {
+  it('shares, shows you as the presenter, and stops (also from the browser’s own Stop button)', async () => {
+    const fake = fakeDisplayMedia('window');
+    const calls = createDemoCalls('u-sn', createDemoChat('u-sn', () => false));
+    const id = await calls.startCall('d-ao');
+    const media = await calls.connect(id);
+    expect(media.state().screen).toBeNull();
+    await media.startScreenShare();
+    expect(media.state().screen).toMatchObject({ userId: 'u-sn', title: 'A window' });
+    fake.end(); // the person pressed the browser's "Stop sharing"
+    expect(media.state().screen).toBeNull();
+    await media.startScreenShare();
+    await media.stopScreenShare();
+    expect(media.state().screen).toBeNull();
+    expect(fake.track.stop).toHaveBeenCalled();
+    media.disconnect();
+  });
+
+  it('explains when the browser cannot share screens', async () => {
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: {} });
+    const calls = createDemoCalls('u-sn', createDemoChat('u-sn', () => false));
+    const media = await calls.connect(await calls.startCall('d-ao'));
+    await expect(media.startScreenShare()).rejects.toThrow(/can’t share screens/);
+    media.disconnect();
+  });
+});
+
+describe('screen share view', () => {
+  it('shows the presenter’s screen with the people as a row', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText('Work email'), 'scotty@acme.com');
+    await user.type(screen.getByLabelText('Password'), DEMO_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.click(await screen.findByRole('button', { name: /Join huddle · 5/ }, { timeout: 2000 }));
+    const stage = await screen.findByRole('main', { name: 'Call: #product-launch huddle' });
+    // Amara starts sharing the launch dashboard a few seconds in.
+    const shared = await within(stage).findByRole('region', { name: 'Amara is sharing “Launch Dashboard”' }, { timeout: 8000 });
+    expect(within(shared).getByRole('img', { name: /Launch Dashboard/ })).toBeInTheDocument();
+    expect(within(stage).getByRole('listitem', { name: /Amara Okafor, presenting/ })).toBeInTheDocument();
+    expect(within(stage).getByRole('button', { name: 'Share screen' })).toBeInTheDocument();
+  }, 20_000);
+});

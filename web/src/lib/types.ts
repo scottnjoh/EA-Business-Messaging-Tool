@@ -227,10 +227,21 @@ export interface LiveParticipant {
   muted: boolean;
 }
 
+/** A shared screen (module 6). One person presents at a time. */
+export interface ScreenShare {
+  userId: string;
+  /** The video. Null for the demo's simulated presenter, which shows a sample dashboard. */
+  stream: MediaStream | null;
+  /** What is being shared, when the browser says ("Launch Dashboard"), else empty. */
+  title: string;
+}
+
 /** What the audio connection knows right now. */
 export interface MediaState {
   participants: LiveParticipant[];
   quality: ConnectionQuality;
+  /** The screen being shown: yours while you share, otherwise the latest presenter's. */
+  screen: ScreenShare | null;
   /** Set when your microphone could not be used (no permission, no device). */
   micError: string | null;
 }
@@ -242,6 +253,9 @@ export interface MediaSession {
   setMuted(muted: boolean): Promise<void>;
   /** Speaker off silences everyone else for you. */
   setSpeaker(on: boolean): void;
+  /** Asks the browser which screen, window or tab to share, then shares it. */
+  startScreenShare(): Promise<void>;
+  stopScreenShare(): Promise<void>;
   disconnect(): void;
 }
 

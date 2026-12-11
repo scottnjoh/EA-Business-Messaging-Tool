@@ -68,7 +68,7 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 | 3 | Groups: create/join/leave, admins, permissions | Done |
 | 4 | Files: upload, preview, download, limits, safe handling | Done (setup: [docs/FILES.md](docs/FILES.md)) |
 | 5 | Audio calls (1:1 and group), call screen with notes | Done (setup: [docs/CALLS.md](docs/CALLS.md)) |
-| 6 | Screen sharing | |
+| 6 | Screen sharing | Done (uses the same LiveKit setup as calls) |
 
 ### Screens added beyond the design (same visual style)
 
@@ -108,6 +108,10 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
   chips are left out, and "Back to chat" lets you keep talking while you chat.
 - Phone call controls: Mute, Speaker, Add people, Notes, End call (phone browsers can't share
   screens); the call chat opens from the button next to the timer.
+- Screen sharing: the design's annotation tools, live cursors and "Request control" are left
+  out, because browsers can't let someone else draw on or control your screen. The
+  presenter pill has "Stop sharing" for the presenter and a full-screen button for viewers.
+  Phones can watch a shared screen but can't share their own (browsers don't allow it).
 - The mobile "New group" screen leaves out the group photo camera badge until photos
   can be uploaded (module 4).
 

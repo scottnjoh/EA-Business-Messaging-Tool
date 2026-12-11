@@ -58,6 +58,10 @@ Open Parley in two browsers (or on your phone), signed in as two people.
 - In a DM, press **Call**: the other person sees the incoming call and can accept.
 - In a channel or group, press **Start huddle**: everyone in it sees **Join huddle**.
 - Allow the microphone when the browser asks. Calls need `https://` or `localhost`.
+- During a call, press **Share screen** and pick a screen, window or tab. Everyone in the
+  call sees it. Screen sharing works in Chrome, Edge, Firefox and Safari on computers;
+  phones can watch but not share. It is only offered where the group's or channel's
+  "Screen sharing" permission is on, and the server enforces that too.
 
 ## Good to know
 

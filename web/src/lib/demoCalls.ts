@@ -1,4 +1,5 @@
-import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, LiveParticipant, MediaSession, MediaState } from './types';
+import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
+import { surfaceTitle } from './screenShare';
 
 /**
  * Demo calls: no real audio leaves the browser. Other people are simulated:
@@ -302,10 +303,15 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
   let meSpeaking = false;
   let micError: string | null = null;
   let stopMic = () => {};
+  /** Your real screen share (shown only to you in the demo). */
+  let mine: ScreenShare | null = null;
+  /** The simulated presenter in the morning huddle. */
+  let theirs: ScreenShare | null = null;
 
   const state = (): MediaState => ({
     quality: 'excellent',
     micError,
+    screen: mine ?? theirs,
     participants: call.participants
       .filter((p) => p.state === 'joined')
       .map((p): LiveParticipant => {
@@ -320,6 +326,16 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
   };
   const onCall = () => publish();
   callListeners.add(onCall);
+
+  // In the morning huddle, Amara shares the launch dashboard a few seconds after you join (as in the design).
+  const presentTimer = call.id === 'call-huddle'
+    ? window.setTimeout(() => {
+      if (call.participants.some((p) => p.userId === 'u-ao' && p.state === 'joined')) {
+        theirs = { userId: 'u-ao', stream: null, title: 'Launch Dashboard' };
+        publish();
+      }
+    }, 5000)
+    : 0;
 
   // Someone else speaks every few seconds.
   const tick = window.setInterval(() => {
@@ -370,7 +386,27 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       speaker = on;
       publish();
     },
+    async startScreenShare() {
+      if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser can’t share screens. Try Chrome, Edge or Firefox on a computer.');
+      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const track = stream.getVideoTracks()[0];
+      // Sharing pauses the simulated presenter, as only one person presents at a time.
+      theirs = null;
+      mine = { userId, stream, title: surfaceTitle(track) };
+      track.addEventListener('ended', () => {
+        mine = null;
+        publish();
+      });
+      publish();
+    },
+    async stopScreenShare() {
+      mine?.stream?.getTracks().forEach((t) => t.stop());
+      mine = null;
+      publish();
+    },
     disconnect() {
+      mine?.stream?.getTracks().forEach((t) => t.stop());
+      window.clearTimeout(presentTimer);
       window.clearInterval(tick);
       callListeners.delete(onCall);
       stopMic();

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Call, CallApi, CallNote, CallParticipant, ConnectionQuality, LiveParticipant, MediaSession, MediaState } from './types';
+import type { Call, CallApi, CallNote, CallParticipant, ConnectionQuality, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
+import { surfaceTitle } from './screenShare';
 
 /**
  * Calls against Supabase. The database keeps who is in which call, rings people
@@ -149,12 +150,16 @@ async function livekitMedia(url: string, token: string, userId: string): Promise
   let speaker = true;
   let micError: string | null = null;
   let quality: ConnectionQuality = 'connecting';
+  /** Your own share, and other people's (newest last: the newest presenter is shown). */
+  let mine: ScreenShare | null = null;
+  let theirs: ScreenShare[] = [];
 
   const state = (): MediaState => {
     const people = [room.localParticipant, ...room.remoteParticipants.values()];
     return {
       quality,
       micError,
+      screen: mine ?? theirs[theirs.length - 1] ?? null,
       participants: people.map((p): LiveParticipant => ({ userId: p.identity || userId, speaking: p.isSpeaking, muted: !p.isMicrophoneEnabled })),
     };
   };
@@ -172,16 +177,27 @@ async function livekitMedia(url: string, token: string, userId: string): Promise
   };
 
   room
-    .on(RoomEvent.TrackSubscribed, (track) => {
+    .on(RoomEvent.TrackSubscribed, (track, _pub, p) => {
       if (track.kind === Track.Kind.Audio) {
         audio.appendChild(track.attach());
         setVolumes();
+      } else if (track.source === Track.Source.ScreenShare) {
+        theirs = [...theirs.filter((s) => s.userId !== p.identity), { userId: p.identity, stream: new MediaStream([track.mediaStreamTrack]), title: '' }];
       }
       publish();
     })
-    .on(RoomEvent.TrackUnsubscribed, (track) => {
-      track.detach().forEach((el) => el.remove());
+    .on(RoomEvent.TrackUnsubscribed, (track, _pub, p) => {
+      if (track.kind === Track.Kind.Audio) track.detach().forEach((el) => el.remove());
+      if (track.source === Track.Source.ScreenShare) theirs = theirs.filter((s) => s.userId !== p.identity);
       publish();
+    })
+    .on(RoomEvent.LocalTrackUnpublished, (pub) => {
+      // Also fires when you press the browser's own "Stop sharing" button.
+      if (pub.source === Track.Source.ScreenShare) mine = null;
+      publish();
+    })
+    .on(RoomEvent.ParticipantDisconnected, (p) => {
+      theirs = theirs.filter((s) => s.userId !== p.identity);
     })
     .on(RoomEvent.ConnectionQualityChanged, (q, p) => {
       if (p.identity === room.localParticipant.identity) {
@@ -228,6 +244,18 @@ async function livekitMedia(url: string, token: string, userId: string): Promise
     setSpeaker(on) {
       speaker = on;
       setVolumes();
+      publish();
+    },
+    async startScreenShare() {
+      // The server refuses this where screen sharing is turned off (see the call-token function).
+      const pub = await room.localParticipant.setScreenShareEnabled(true, { audio: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'include' });
+      const track = pub?.track?.mediaStreamTrack;
+      mine = track ? { userId: room.localParticipant.identity || userId, stream: new MediaStream([track]), title: surfaceTitle(track) } : null;
+      publish();
+    },
+    async stopScreenShare() {
+      await room.localParticipant.setScreenShareEnabled(false);
+      mine = null;
       publish();
     },
     disconnect() {

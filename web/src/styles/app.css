@@ -530,3 +530,25 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .right .rh > span.rh-meta { flex-direction: row; }
 @container (max-width: 600px) { .tile .av { width: 64px !important; height: 64px !important; font-size: 22px !important; } }
 @container (max-width: 600px) { .tile .muted { top: 8px; right: 8px; width: 24px; height: 24px; } .tile .muted svg { width: 12px; height: 12px; } }
+
+/* ===================== Module 6: screen sharing ===================== */
+.ptiles { flex-wrap: wrap; align-items: center; padding-bottom: 4px; }
+.ptile { color: #fff; font-size: 13px; font-weight: 600; }
+.ptile-pres { font-size: 11px; color: var(--accent-2); font-weight: 650; }
+.shared { margin: 14px 24px 0; min-height: 0; background: #1F1A17; }
+.shared .presenter { top: 8px; right: 10px; font-size: 12.5px; font-weight: 600; gap: 8px; }
+.shared .presenter button { background: var(--grad); color: #fff; border: 0; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 650; cursor: pointer; display: inline-flex; align-items: center; }
+.screen-video { width: 100%; height: 100%; object-fit: contain; background: #1F1A17; display: block; min-height: 0; flex: 1; }
+.demo-screen { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; background: #FFFBF4; }
+.shared:fullscreen { margin: 0; border: 0; border-radius: 0; }
+.shared-compact { margin: 0; border: 0; box-shadow: none; border-radius: 0; height: 100%; }
+.shared-compact .presenter { font-size: 11px; top: 6px; right: 6px; padding: 2px 3px 2px 9px; }
+.shared-compact .bar { height: 26px; font-size: 10px; }
+.shared-compact .bar .url { flex: 0 1 auto; }
+.mshared { flex: 1; min-height: 0; display: flex; }
+.mshared .shared { flex: 1; }
+.mshared .screen-video { min-height: 220px; }
+.zoom span { background: rgba(255, 238, 208, .1); border: 1px solid rgba(255, 238, 208, .16); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; }
+.mptiles { display: flex; gap: 8px; padding: 12px 18px 0; overflow-x: auto; }
+.mptiles .ptile { padding: 6px 10px; flex: none; }
+@container (max-width: 600px) { .shared { margin: 10px 14px 0; } .ptiles { padding: 10px 14px 0; } }

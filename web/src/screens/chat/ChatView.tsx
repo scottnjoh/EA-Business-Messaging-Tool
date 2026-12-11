@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
-import { conversationTitle, dayLabel, dmPartner, preview, seenBy, threadIndex } from '../../lib/chatRules';
+import { conversationTitle, dayLabel, dmPartner, plural, preview, seenBy, threadIndex } from '../../lib/chatRules';
 import { statusLabel } from '../../lib/presence';
 import type { Conversation, Message } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
@@ -55,7 +55,7 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
             {title}
           </h2>
           <div className="sub">
-            {c.kind === 'channel' ? `${c.topic ? `${c.topic.split('.')[0]} · ` : ''}${members.length} members` : partner ? `${statusLabel(presence[partner.id] ?? 'offline')}${partner.title ? ` · ${partner.title}` : ''}` : ''}
+            {c.kind === 'channel' ? `${c.topic ? `${c.topic.split('.')[0]} · ` : ''}${plural(members.length, 'member')}` : partner ? `${statusLabel(presence[partner.id] ?? 'offline')}${partner.title ? ` · ${partner.title}` : ''}` : ''}
           </div>
         </div>
         <div className="sp" />

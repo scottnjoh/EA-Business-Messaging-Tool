@@ -85,3 +85,8 @@ export function relative(iso: string, now = Date.now()): string {
 export function preview(body: string): string {
   return body.replace(/\*\*(.+?)\*\*/g, '$1').replace(/_(.+?)_/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/\s+/g, ' ').trim();
 }
+
+/** "1 member", "3 members". */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}

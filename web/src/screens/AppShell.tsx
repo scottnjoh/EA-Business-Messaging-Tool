@@ -5,7 +5,7 @@ import { WORKSPACE } from '../lib/config';
 import { presenceRank, statusLabel } from '../lib/presence';
 import type { Conversation, PresenceStatus, Profile } from '../lib/types';
 import { useChat } from '../lib/chat';
-import { dmPartner, unreadCount } from '../lib/chatRules';
+import { dmPartner, plural, unreadCount } from '../lib/chatRules';
 import { ChatView } from './chat/ChatView';
 import { DetailsPanel, SearchOverlay, ThreadPanel } from './chat/Panels';
 import { MobileChat, MobileHome } from './chat/Mobile';
@@ -112,7 +112,7 @@ export function AppShell() {
           <div className="side-h">
             <div>
               <b>{WORKSPACE}</b>
-              <small>Parley workspace · {people.length} members</small>
+              <small>Parley workspace · {plural(people.length, 'member')}</small>
             </div>
           </div>
           <button type="button" className="search" onClick={() => setSearchOpen(true)}>
@@ -163,7 +163,7 @@ export function AppShell() {
             <div className="top">
               <div>
                 <h2><Icon name={COMING[tab === 'me' ? 'chat' : tab].icon} size={20} />{COMING[tab === 'me' ? 'chat' : tab].title}</h2>
-                <div className="sub">{people.filter((p) => statusOf(p) === 'online').length} online · {people.length} members</div>
+                <div className="sub">{people.filter((p) => statusOf(p) === 'online').length} online · {plural(people.length, 'member')}</div>
               </div>
             </div>
             <Empty tab={tab === 'me' ? 'chat' : tab} name={me.fullName} />

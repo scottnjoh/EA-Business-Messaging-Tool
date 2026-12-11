@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
-import { QUICK_EMOJI, conversationTitle, dayLabel, dmPartner, listTime, preview, seenBy, threadIndex, timeLabel } from '../../lib/chatRules';
+import { QUICK_EMOJI, conversationTitle, plural, dayLabel, dmPartner, listTime, preview, seenBy, threadIndex, timeLabel } from '../../lib/chatRules';
 import { statusLabel } from '../../lib/presence';
 import type { Conversation, Message } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
@@ -146,7 +146,7 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
         )}
         <div>
           <b>{threadOf ? 'Thread' : `${c.kind === 'channel' ? '#' : ''}${conversationTitle(c, meId, people)}`}</b>
-          <small>{partner ? `● ${statusLabel(presence[partner.id] ?? 'offline')}` : `● ${online} online · ${members.length} members`}</small>
+          <small>{partner ? `● ${statusLabel(presence[partner.id] ?? 'offline')}` : `● ${online} online · ${plural(members.length, 'member')}`}</small>
         </div>
         <div className="sp" />
         <button type="button" className="icon-btn" disabled aria-label="Call (module 5)"><Icon name="phone" /></button>

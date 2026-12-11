@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
+import { inDesktopApp } from '../lib/desktop';
 import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
 import { WORKSPACE } from '../lib/config';
 import { validateEmail } from '../lib/validation';
@@ -133,7 +134,11 @@ function CheckEmail({ email, remember, onBack }: { email: string; remember: bool
   return (
     <AuthLayout>
       <h2>Check your email ✉️</h2>
-      <p>If <b>{email}</b> has a Parley account, a sign-in link is on its way. Open it on this device to sign in. It works once, for one hour.</p>
+      {inDesktopApp() ? (
+        <p>If <b>{email}</b> has a Parley account, an email is on its way. Type the 6-digit code from it below. It works once, for one hour.</p>
+      ) : (
+        <p>If <b>{email}</b> has a Parley account, a sign-in link is on its way. Open it on this device to sign in. It works once, for one hour.</p>
+      )}
       <form onSubmit={verify} noValidate>
         <Field id="code" label="Or enter the 6-digit code from the email" icon="lock" type="text" autoComplete="one-time-code" value={code} onChange={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} error={err} inputMode="numeric" />
         <button className="btn btn-primary btn-block" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in with code'}</button>

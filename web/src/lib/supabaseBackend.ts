@@ -1,3 +1,4 @@
+import { inDesktopApp } from './desktop';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseChat } from './supabaseChat';
 import { createSupabaseCalls } from './supabaseCalls';
@@ -62,7 +63,11 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   const toSession = (s: { user: { id: string; email?: string } } | null): Session | null =>
     s ? { userId: s.user.id, email: s.user.email ?? '' } : null;
 
-  const redirect = (route: string) => `${window.location.origin}${window.location.pathname}#${route}`;
+  // Email links must open the hosted web app. Inside the desktop app the page address
+  // (tauri.localhost) means nothing to a browser, so use VITE_PUBLIC_URL there.
+  const publicUrl = (import.meta.env.VITE_PUBLIC_URL as string | undefined) || '';
+  const redirect = (route: string) =>
+    inDesktopApp() && publicUrl ? `${publicUrl.replace(/\/$/, '')}/#${route}` : `${window.location.origin}${window.location.pathname}#${route}`;
 
   return {
     mode: 'supabase',

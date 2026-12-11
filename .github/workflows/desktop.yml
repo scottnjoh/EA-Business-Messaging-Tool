@@ -1,0 +1,68 @@
+# Builds the Parley Windows installer on GitHub's own computers, so nobody needs Rust or
+# Visual Studio installed locally. Run it from the Actions tab ("Run workflow"), or push a
+# tag like desktop-v0.1.0. The installer appears under the run's "Artifacts".
+#
+# Repository variables to set first (Settings -> Secrets and variables -> Actions -> Variables):
+#   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY  - the same public values as web/.env.local
+#   VITE_WORKSPACE_NAME                        - e.g. "Acme Advisory"
+#   VITE_PUBLIC_URL                            - where the web app is hosted (for email links)
+# Never put the service_role key, database password, R2 or LiveKit secrets here.
+name: Desktop app
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['desktop-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            desktop/package-lock.json
+
+      - name: Build the web app
+        working-directory: web
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+          VITE_WORKSPACE_NAME: ${{ vars.VITE_WORKSPACE_NAME }}
+          VITE_PUBLIC_URL: ${{ vars.VITE_PUBLIC_URL }}
+        run: |
+          npm ci
+          npx vite build
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Build the installer
+        working-directory: desktop
+        run: |
+          npm ci
+          npx tauri build
+
+      - name: Name the installer
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $exe.FullName out/Parley-Windows-Setup.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Parley-Windows-Setup
+          path: out/Parley-Windows-Setup.exe
+          if-no-files-found: error

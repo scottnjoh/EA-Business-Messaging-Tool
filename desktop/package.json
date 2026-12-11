@@ -1,0 +1,14 @@
+{
+  "name": "parley-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Parley for Windows (and later Mac): the web app in a Tauri window.",
+  "scripts": {
+    "icons": "tauri icon ../web/public/icons/icon-512.png",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

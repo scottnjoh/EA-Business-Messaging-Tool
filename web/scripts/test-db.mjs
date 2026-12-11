@@ -56,3 +56,37 @@ await ok('reactions cleared', B, `select count(*) from public.reactions where me
 await expectFail('edit deleted', A, `update public.messages set body='back' where id='${mid}'`);
 await expectFail('client calls trigger fn', A, `select public.join_general()`);
 await expectFail('create channel directly', A, `insert into public.conversations (kind, name) values ('channel','hack')`);
+
+// ---------- Module 3: groups ----------
+const D = '44444444-4444-4444-4444-444444444444';
+await q(`insert into auth.users (id,email) values ('${D}','d@x.com')`);
+await q(`update public.profiles set role='admin' where id='${D}'`); // D is a workspace admin
+const g = (await as(A, `select public.create_group('Launch Squad', true, array['${B}']::uuid[]) as id`)).rows[0].id;
+await ok('A is group admin, B member', A, `select user_id, role from public.conversation_members where conversation_id='${g}' order by role`);
+await ok('C cannot see private group (0)', C, `select count(*) from public.conversations where id='${g}'`);
+await expectFail('C joins private group', C, `select public.join_conversation('${g}')`);
+await expectFail('B (member) adds C', B, `select public.add_members('${g}', array['${C}']::uuid[])`);
+await ok('A adds C', A, `select public.add_members('${g}', array['${C}']::uuid[])`);
+await expectFail('B removes C', B, `select public.remove_member('${g}', '${C}')`);
+await ok('A makes B admin', A, `select public.set_member_role('${g}', '${B}', 'admin')`);
+await ok('B removes C', B, `select public.remove_member('${g}', '${C}')`);
+await ok('A sets admins-only posting', A, `select public.update_conversation('${g}', new_posting => 'admins')`);
+await ok('A demotes B to member', A, `select public.set_member_role('${g}', '${B}', 'member')`);
+await expectFail('B posts in admins-only group', B, `insert into public.messages (conversation_id, body) values ('${g}', 'hi')`);
+await ok('A posts in admins-only group', A, `insert into public.messages (conversation_id, body) values ('${g}', 'announcement') returning id`);
+await expectFail('A demotes self as last admin', A, `select public.set_member_role('${g}', '${A}', 'member')`);
+await ok('A leaves; B becomes admin', A, `select public.leave_conversation('${g}')`);
+await ok('B is now admin', B, `select role from public.conversation_members where conversation_id='${g}' and user_id='${B}'`);
+await ok('B leaves; empty group deleted', B, `select public.leave_conversation('${g}')`);
+await ok('group gone (0)', D, `select count(*) from public.conversations where id='${g}'`);
+const pub = (await as(B, `select public.create_group('Book club', false) as id`)).rows[0].id;
+await ok('C sees public group members', C, `select count(*) from public.conversation_members where conversation_id='${pub}'`);
+await ok('C joins public group', C, `select public.join_conversation('${pub}')`);
+await expectFail('A creates channel (not workspace admin)', A, `select public.create_channel('random', false)`);
+const ch = (await as(D, `select public.create_channel('Random', false) as id`)).rows[0].id;
+await ok('public channel: everyone joined', D, `select count(*) from public.conversation_members where conversation_id='${ch}'`);
+const gen = (await as(A, `select id from public.conversations where name='general'`)).rows[0].id;
+await expectFail('leave #general', A, `select public.leave_conversation('${gen}')`);
+await expectFail('join a DM', C, `select public.join_conversation('${dm}')`);
+await ok('mute own', C, `select public.set_muted('${pub}', true)`);
+await expectFail('bad group name', A, `select public.create_group('   ', false)`);

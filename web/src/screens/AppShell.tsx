@@ -17,6 +17,7 @@ import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
 import { ProfilePanel } from './ProfilePanel';
+import { GetAppCard } from './GetApp';
 
 type Tab = 'chat' | 'calls' | 'files' | 'meet' | 'me';
 
@@ -189,6 +190,7 @@ export function AppShell() {
               })}
             </nav>
           </div>
+          {calls.current ? null : <GetAppCard />}
           <MeCard me={me} status={myStatus} onProfile={() => setProfileId(me.id)} />
         </aside>
         {tab === 'calls' && calls.current ? (

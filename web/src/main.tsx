@@ -6,6 +6,7 @@ import './styles/parley.css';
 import './styles/app.css';
 import { App } from './App';
 import { consumeAuthRedirect } from './lib/authRedirect';
+import './lib/install'; // starts listening for the browser's install prompt early
 
 // Email links (invite / password reset) land with tokens in the URL fragment;
 // turn them into the right in-app route before the router starts.

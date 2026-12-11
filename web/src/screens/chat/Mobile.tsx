@@ -10,6 +10,7 @@ import { RichText } from '../../ui/RichText';
 import { ConversationAdmin, useIsAdmin } from './Groups';
 import { Attachments, UploadList, useUploads } from './Files';
 import { useCalls } from '../../lib/calls';
+import { MobileGetApp } from '../GetApp';
 
 type Filter = 'all' | 'unread' | 'groups' | 'channels' | 'dms';
 
@@ -46,6 +47,7 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, onNewGroup, 
         <button type="button" className="round acc" onClick={onNewGroup} aria-label="New group"><Icon name="edit" /></button>
         <button type="button" className="round mh2-me" onClick={onProfile} aria-label="Your profile"><Avatar person={me} size={38} status={myStatus} /></button>
       </div>
+      <MobileGetApp />
       <div className="fchips" role="tablist" aria-label="Filter chats">
         {([['all', 'All'], ['unread', `Unread${unreadTotal ? ` · ${unreadTotal}` : ''}`], ['groups', 'Groups'], ['channels', 'Channels'], ['dms', 'People']] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>

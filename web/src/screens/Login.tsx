@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
-import { DEMO_PASSWORD } from '../lib/demoBackend';
+import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
 import { WORKSPACE } from '../lib/config';
 import { validateEmail } from '../lib/validation';
 import { Icon } from '../ui/Icon';
@@ -16,6 +16,26 @@ export function Login() {
   const [busy, setBusy] = useState(false);
   const [emailErr, setEmailErr] = useState<string | null>(null);
   const [formErr, setFormErr] = useState<string | null>(null);
+  const [linkSent, setLinkSent] = useState(false);
+
+  /** "Email me a sign-in link": no password needed. */
+  async function sendLink() {
+    const eErr = validateEmail(email);
+    setEmailErr(eErr);
+    setFormErr(null);
+    if (eErr) return;
+    setBusy(true);
+    try {
+      await backend.sendSignInLink(email, remember);
+      setLinkSent(true);
+    } catch (err) {
+      setFormErr(err instanceof Error ? err.message : 'Could not send the email. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (linkSent) return <CheckEmail email={email.trim()} remember={remember} onBack={() => setLinkSent(false)} />;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -67,12 +87,66 @@ export function Login() {
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
+      <div className="or">or</div>
+      <button type="button" className="btn btn-ghost btn-block" onClick={() => void sendLink()} disabled={busy}>
+        <Icon name="mail" size={17} />Email me a sign-in link
+      </button>
       <SecureNote />
       {backend.mode === 'demo' ? (
         <p className="demo-hint">
           <b>Preview mode.</b> Sign in as <code>scotty@acme.com</code> with password <code>{DEMO_PASSWORD}</code>. Try amara@, kofi@ or priya@acme.com in another tab to see live status.
         </p>
       ) : null}
+    </AuthLayout>
+  );
+}
+
+/** NEW SCREEN (not in the design): after "Email me a sign-in link". The code is for the desktop app. */
+function CheckEmail({ email, remember, onBack }: { email: string; remember: boolean; onBack(): void }) {
+  const [code, setCode] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [resent, setResent] = useState(false);
+
+  async function verify(e: FormEvent) {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(code.trim())) return setErr('Enter the 6-digit code from the email.');
+    setBusy(true);
+    setErr(null);
+    try {
+      await backend.verifySignInCode(email, code);
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : 'That code didn’t work.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function resend() {
+    try {
+      await backend.sendSignInLink(email, remember);
+      setResent(true);
+    } catch (e2) {
+      setErr(e2 instanceof Error ? e2.message : 'Could not send the email.');
+    }
+  }
+
+  return (
+    <AuthLayout>
+      <h2>Check your email ✉️</h2>
+      <p>If <b>{email}</b> has a Parley account, a sign-in link is on its way. Open it on this device to sign in. It works once, for one hour.</p>
+      <form onSubmit={verify} noValidate>
+        <Field id="code" label="Or enter the 6-digit code from the email" icon="lock" type="text" autoComplete="one-time-code" value={code} onChange={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} error={err} inputMode="numeric" />
+        <button className="btn btn-primary btn-block" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in with code'}</button>
+      </form>
+      <div className="or">or</div>
+      <button type="button" className="btn btn-ghost btn-block" onClick={onBack}><Icon name="left" size={17} />Use my password instead</button>
+      <p className="hint" style={{ textAlign: 'center', marginTop: 12 }}>
+        {resent ? 'Sent again. Check your spam folder too.' : <>No email? <button type="button" className="link" onClick={() => void resend()}>Send it again</button></>}
+      </p>
+      {backend.mode === 'demo' ? (
+        <p className="demo-hint"><b>Preview mode.</b> No email is sent. Use the code <code>{DEMO_SIGN_IN_CODE}</code>.</p>
+      ) : null}
+      <SecureNote />
     </AuthLayout>
   );
 }

@@ -552,3 +552,19 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .mptiles { display: flex; gap: 8px; padding: 12px 18px 0; overflow-x: auto; }
 .mptiles .ptile { padding: 6px 10px; flex: none; }
 @container (max-width: 600px) { .shared { margin: 10px 14px 0; } .ptiles { padding: 10px 14px 0; } }
+
+/* ===================== Get the app ===================== */
+.getapp { position: relative; margin: 8px 12px 10px; border-radius: 14px; padding: 11px 12px; background: rgba(255, 238, 208, .07); border: 1px solid rgba(255, 238, 208, .14); color: #FFEED0; }
+.getapp-t { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 650; color: #fff; padding-right: 18px; }
+.getapp small { display: block; color: #D9C2B3; font-size: 11.5px; margin: 3px 0 9px; line-height: 1.35; }
+.getapp-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px; border-radius: 9px; font-size: 12px; font-weight: 650; background: var(--grad); color: #fff; border: 0; width: 100%; cursor: pointer; }
+.getapp-btn.off { background: rgba(255, 255, 255, .1); color: #D9C2B3; cursor: default; }
+.getapp-x { position: absolute; top: 8px; right: 8px; color: #D9C2B3; background: none; border: 0; cursor: pointer; padding: 2px; display: flex; }
+.mgetapp { display: flex; gap: 12px; align-items: flex-start; margin: 4px 16px 10px; padding: 12px; border-radius: 16px; background: var(--accent-tint); border: 1px solid var(--accent-soft); }
+.mgetapp-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--grad); color: #fff; font-weight: 800; font-size: 20px; display: flex; align-items: center; justify-content: center; flex: none; }
+.mgetapp-b { flex: 1; min-width: 0; }
+.mgetapp-b b { display: block; font-size: 14px; }
+.mgetapp-b small { color: var(--muted); font-size: 12.5px; }
+.mgetapp-how { margin: 8px 0 0 18px; font-size: 13px; line-height: 1.5; }
+.mgetapp-a { display: flex; align-items: center; gap: 2px; }
+.top .btn { white-space: nowrap; }

@@ -39,6 +39,13 @@ export interface Backend {
   onAuthChange(cb: (s: Session | null) => void): () => void;
   signIn(email: string, password: string, remember: boolean): Promise<void>;
   signOut(): Promise<void>;
+  /**
+   * Emails a one-time sign-in link (and code) to an existing account. Never creates accounts,
+   * and resolves the same way whether or not the email has one.
+   */
+  sendSignInLink(email: string, remember: boolean): Promise<void>;
+  /** Signs in with the 6-digit code from that email (used by the desktop app). */
+  verifySignInCode(email: string, code: string): Promise<void>;
   /** Emails a password-reset link. Always resolves, so it never reveals whether an email exists. */
   requestPasswordReset(email: string): Promise<void>;
   /** Sets a new password for the signed-in user (after a reset or invite link). */

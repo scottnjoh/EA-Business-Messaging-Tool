@@ -71,7 +71,7 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
           </div>
         ) : null}
         {c.allowCalls ? <CallButton c={c} isDm={isDm} /> : null}
-        {c.allowScreenShare ? <button type="button" className="icon-btn" disabled aria-label="Share screen (module 6)" title="Screen sharing arrives in module 6"><Icon name="share" /></button> : null}
+        {c.allowScreenShare && c.allowCalls ? <ShareButton c={c} /> : null}
 
         {c.allowFiles ? <button type="button" className="icon-btn" onClick={() => { if (!detailsOpen) onToggleDetails(); }} aria-label="Shared files" title="Shared files"><Icon name="folder" /></button> : null}
         <button type="button" className={`icon-btn ${detailsOpen ? 'on' : ''}`} onClick={onToggleDetails} aria-label={isDm ? 'Profile' : c.kind === 'group' ? 'Group details' : 'Channel details'} aria-pressed={detailsOpen}><Icon name="more" /></button>
@@ -128,6 +128,19 @@ function CallButton({ c, isDm }: { c: Conversation; isDm: boolean }) {
   return (
     <button type="button" className={`btn btn-primary ${live && !inIt ? 'btn-live' : ''}`} onClick={() => void (live ? calls.join(live.id) : calls.start(c.id))}>
       <Icon name="phone" size={16} />{label}
+    </button>
+  );
+}
+
+/** Screen sharing happens in a call: in one here, share; otherwise open the call first. */
+function ShareButton({ c }: { c: Conversation }) {
+  const calls = useCalls();
+  const inCallHere = calls.current?.conversationId === c.id;
+  const label = inCallHere ? (calls.sharing ? 'Stop sharing your screen' : 'Share your screen') : 'Share your screen (starts a call)';
+  return (
+    <button type="button" className={`icon-btn ${calls.sharing && inCallHere ? 'on' : ''}`} aria-label={label} title={label}
+      onClick={() => void (inCallHere ? calls.toggleShare() : calls.start(c.id))}>
+      <Icon name="share" />
     </button>
   );
 }

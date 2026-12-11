@@ -12,6 +12,8 @@ import type { Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpd
  */
 
 export const DEMO_PASSWORD = 'parley-demo1';
+/** The preview's pretend emailed sign-in code. */
+export const DEMO_SIGN_IN_CODE = '123456';
 
 const SEED: Profile[] = [
   p('u-sn', 'scotty@acme.com', 'Scotty N.', 'Product lead', 'Product', 0, 'admin'),
@@ -76,6 +78,17 @@ export function createDemoBackend(): Backend {
       if (!user || password !== DEMO_PASSWORD) throw new Error('Wrong email or password.');
       const s: Session = { userId: user.id, email: user.email };
       (remember ? localStorage : sessionStorage).setItem(K_SESSION, JSON.stringify(s));
+      emit();
+    },
+    async sendSignInLink() {
+      // The preview sends no email; the "check your email" screen offers a pretend link.
+      await wait();
+    },
+    async verifySignInCode(email, code) {
+      await wait();
+      const user = profiles().find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+      if (!user || code.trim() !== DEMO_SIGN_IN_CODE) throw new Error('That code is wrong or has expired. Ask for a new email.');
+      localStorage.setItem(K_SESSION, JSON.stringify({ userId: user.id, email: user.email }));
       emit();
     },
     async signOut() {

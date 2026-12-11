@@ -94,6 +94,10 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 - Incoming call card on desktop (phones use the design's full-screen incoming call screen).
 - "Start a call" window from the sidebar, and "Add people to the call" window.
 - "Return to call" bar on phones when a call is minimised.
+- "Email me a sign-in link" on the sign-in screen, and a "Check your email" screen with a
+  6-digit code box (see [docs/SIGN-IN.md](docs/SIGN-IN.md)).
+- "Get Parley for Windows" card in the sidebar, and "Put Parley on your home screen" card
+  on phones. Parley can be installed on phones from the browser (web app manifest).
 
 ### Design changes (to confirm)
 

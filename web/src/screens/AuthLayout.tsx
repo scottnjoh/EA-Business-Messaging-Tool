@@ -63,6 +63,7 @@ export function Field(props: {
   error?: string | null;
   autoFocus?: boolean;
   trailing?: ReactNode;
+  inputMode?: 'numeric' | 'text' | 'email';
 }) {
   const errId = `${props.id}-err`;
   return (
@@ -77,6 +78,7 @@ export function Field(props: {
           onChange={(e) => props.onChange(e.target.value)}
           autoComplete={props.autoComplete}
           autoFocus={props.autoFocus}
+          inputMode={props.inputMode}
           aria-invalid={props.error ? true : undefined}
           aria-describedby={props.error ? errId : undefined}
         />

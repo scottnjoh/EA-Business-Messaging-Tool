@@ -82,6 +82,17 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async signOut() {
       await sb.auth.signOut();
     },
+    async sendSignInLink(email, remember) {
+      localStorage.setItem(REMEMBER_KEY, remember ? '1' : '0');
+      // shouldCreateUser: false keeps Parley invite-only: unknown emails get nothing.
+      const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: redirect('/') } });
+      // Only rate limits are shown; anything else would reveal whether the email has an account.
+      if (error?.status === 429) throw new Error('Too many sign-in emails. Wait a minute and try again.');
+    },
+    async verifySignInCode(email, code) {
+      const { error } = await sb.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' });
+      if (error) throw new Error('That code is wrong or has expired. Ask for a new email.');
+    },
     async requestPasswordReset(email) {
       // Errors are swallowed on purpose: the screen says the same thing either way.
       await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirect('/reset-password') });

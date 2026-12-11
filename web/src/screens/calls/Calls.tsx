@@ -1,0 +1,733 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useAuth } from '../../lib/auth';
+import { useChat } from '../../lib/chat';
+import { callClock, callLength, useCalls, useNow } from '../../lib/calls';
+import { conversationTitle, dayLabel, plural, timeLabel } from '../../lib/chatRules';
+import type { Call, CallNote, ConnectionQuality, Conversation, Profile } from '../../lib/types';
+import { Avatar } from '../../ui/Avatar';
+import { Icon } from '../../ui/Icon';
+import { RichText } from '../../ui/RichText';
+import { Composer } from '../chat/Composer';
+import { Modal, PeoplePicker } from '../chat/Groups';
+
+/** The design's sound-wave marker next to whoever is speaking. */
+export function Wave() {
+  return <span className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>;
+}
+
+const QUALITY: Record<ConnectionQuality, string> = {
+  connecting: 'Connecting…',
+  excellent: 'Excellent connection',
+  good: 'Good connection',
+  poor: 'Poor connection',
+  lost: 'Reconnecting…',
+};
+
+/** "#product-launch huddle", "Q1 Launch Squad huddle" or the other person's name. */
+export function callTitle(c: Conversation | undefined, meId: string, people: Profile[]): string {
+  if (!c) return 'Call';
+  const t = conversationTitle(c, meId, people);
+  return c.kind === 'dm' ? t : `${c.kind === 'channel' ? '#' : ''}${t} huddle`;
+}
+
+/** Everything one call screen needs: the call, its conversation, and who's on it. */
+function useCallView() {
+  const calls = useCalls();
+  const chat = useChat();
+  const { people, me } = useAuth();
+  const meId = me?.id ?? '';
+  const call = calls.currentCall;
+  const conv = chat.conversations.find((c) => c.id === calls.current?.conversationId);
+  const person = (id: string) => people.find((p) => p.id === id);
+  // Connected people come from the audio connection; until it's up, from the database.
+  const live = calls.media?.participants ?? (call?.participants.filter((p) => p.state === 'joined').map((p) => ({ userId: p.userId, speaking: false, muted: false })) ?? []);
+  const tiles = [
+    ...live.map((p) => ({ ...p, ringing: false, muted: p.userId === meId ? calls.muted : p.muted })),
+    ...(call?.participants.filter((p) => p.state === 'ringing' && !live.some((l) => l.userId === p.userId)).map((p) => ({ userId: p.userId, speaking: false, muted: false, ringing: true })) ?? []),
+  ].sort((a, b) => (a.userId === meId ? 1 : 0) - (b.userId === meId ? 1 : 0));
+  const speaker = tiles.find((t) => t.speaking && t.userId !== meId);
+  return { calls, chat, meId, call, conv, person, tiles, speaker, title: callTitle(conv, meId, people), people };
+}
+
+type Panel = 'chat' | 'notes' | null;
+
+/** The design's call screen (d-call): header, participant tiles and the control bar, with chat or notes on the right. */
+export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPanel(p: Panel): void; onMinimise(): void }) {
+  const { calls, meId, call, conv, person, tiles, title } = useCallView();
+  const now = useNow();
+  const [adding, setAdding] = useState(false);
+  if (!calls.current) return null;
+  const quality = calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting');
+  const cols = tiles.length <= 1 ? 1 : tiles.length <= 4 ? 2 : 3;
+
+  return (
+    <>
+      <main className="stage" aria-label={`Call: ${title}`}>
+        <span className="blob" style={{ width: 420, height: 420, background: '#F26B4A', left: -120, top: -160 }} />
+        <span className="blob" style={{ width: 360, height: 360, background: '#FF9270', right: -100, bottom: -140, opacity: 0.25 }} />
+        <div className="stage-h">
+          <div>
+            <h3>{title}</h3>
+            <small>Audio only · {plural(tiles.filter((t) => !t.ringing).length, 'person')} in the call</small>
+          </div>
+          <span className="chip rec" role="timer" aria-label="Call length">{call ? callClock(call.startedAt, now) : '0:00'}</span>
+          <span className="chip" title="Audio is encrypted between you and the call server"><Icon name="shield" size={13} /> Encrypted</span>
+          <span className={`chip q-${quality}`} role="status">{QUALITY[quality]}</span>
+          <div style={{ flex: 1 }} />
+          <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /> Back to chat</button>
+        </div>
+        {calls.media?.micError ? <p className="call-warn" role="alert"><Icon name="micoff" size={15} />{calls.media.micError}</p> : null}
+        <div className="tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} role="list" aria-label="People in the call">
+          {tiles.map((t) => {
+            const p = person(t.userId);
+            const isMe = t.userId === meId;
+            const name = p?.fullName ?? 'Someone';
+            return (
+              <div key={t.userId} role="listitem" className={`tile ${t.speaking ? 'speaking' : ''} ${t.ringing ? 'ringing' : ''}`} aria-label={`${name}${isMe ? ' (you)' : ''}${t.ringing ? ', ringing' : ''}${t.muted ? ', muted' : ''}${t.speaking ? ', speaking' : ''}`}>
+                {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
+                {p ? <Avatar person={p} size={92} /> : null}
+                <div className="nm">{name}{t.speaking ? <Wave /> : null}</div>
+                <div className="role">{t.ringing ? 'Ringing…' : t.speaking ? 'Speaking…' : isMe ? 'You' : (p?.department ?? p?.title ?? '')}</div>
+              </div>
+            );
+          })}
+        </div>
+        <CallControls panel={panel} setPanel={setPanel} onAdd={() => setAdding(true)} canAdd={conv?.kind !== 'dm'} canShare={!!conv?.allowScreenShare} />
+      </main>
+      {panel === 'chat' && conv ? <CallChat c={conv} onClose={() => setPanel(null)} count={tiles.filter((t) => !t.ringing).length} /> : null}
+      {panel === 'notes' && call ? <NotesPanel call={call} onClose={() => setPanel(null)} /> : null}
+      {adding && conv && call ? <AddPeople c={conv} call={call} onClose={() => setAdding(false)} /> : null}
+    </>
+  );
+}
+
+function CallControls({ panel, setPanel, onAdd, canAdd, canShare }: { panel: Panel; setPanel(p: Panel): void; onAdd(): void; canAdd: boolean; canShare: boolean }) {
+  const calls = useCalls();
+  const toggle = (p: Panel) => setPanel(panel === p ? null : p);
+  return (
+    <div className="controls" role="toolbar" aria-label="Call controls">
+      <button type="button" className={`cb ${calls.muted ? 'off' : ''}`} onClick={calls.toggleMute} aria-pressed={calls.muted}>
+        <span><Icon name={calls.muted ? 'micoff' : 'mic'} /></span>{calls.muted ? 'Unmute' : 'Mute'}
+      </button>
+      <button type="button" className={`cb ${calls.speaker ? '' : 'off'}`} onClick={calls.toggleSpeaker} aria-pressed={!calls.speaker}>
+        <span><Icon name="vol" /></span>{calls.speaker ? 'Speaker' : 'Speaker off'}
+      </button>
+      {canShare ? (
+        <button type="button" className="cb" disabled title="Screen sharing is coming next">
+          <span><Icon name="share" /></span>Share screen
+        </button>
+      ) : null}
+      <button type="button" className="cb" onClick={onAdd} disabled={!canAdd} title={canAdd ? undefined : 'To call more people, start the call from a group'}>
+        <span><Icon name="userplus" /></span>Add people
+      </button>
+      <button type="button" className={`cb ${panel === 'notes' ? 'act' : ''}`} onClick={() => toggle('notes')} aria-pressed={panel === 'notes'}>
+        <span><Icon name="edit" /></span>Notes
+      </button>
+      <button type="button" className={`cb ${panel === 'chat' ? 'act' : ''}`} onClick={() => toggle('chat')} aria-pressed={panel === 'chat'}>
+        <span><Icon name="msg" /></span>Chat
+      </button>
+      <button type="button" className="cb end" onClick={() => void calls.leave()}>
+        <span><Icon name="phoneoff" /></span>End call
+      </button>
+    </div>
+  );
+}
+
+/** The design's "Call chat" panel: the call's conversation, so nothing said here is lost. */
+function CallChat({ c, onClose, count }: { c: Conversation; onClose(): void; count: number }) {
+  const chat = useChat();
+  const { people } = useAuth();
+  const list = (chat.messages[c.id] ?? []).filter((m) => !m.parentId && !m.deletedAt).slice(-40);
+  const end = useRef<HTMLDivElement>(null);
+  // Keep the newest message in view.
+  useEffect(() => {
+    const box = end.current?.parentElement;
+    if (box) box.scrollTop = box.scrollHeight;
+  }, [list.length]);
+  const names = people.map((p) => p.fullName.split(' ')[0]);
+  return (
+    <aside className="right dark-right call-side" aria-label="Call chat">
+      <div className="rh">
+        Call chat
+        <span className="rh-meta"><Icon name="users" size={14} /> {count} in call</span>
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close call chat"><Icon name="x" /></button>
+      </div>
+      <div className="rsec call-scroll" role="log" aria-live="polite">
+        {list.length ? list.map((m) => {
+          const p = people.find((x) => x.id === m.authorId);
+          return (
+            <div key={m.id} className="cmsg cmsg-row">
+              {p ? <Avatar person={p} size={28} /> : null}
+              <div>
+                <b>{p?.fullName ?? 'Someone'}</b><span>{timeLabel(m.createdAt)}</span>
+                {m.body ? <div className="cbody"><RichText text={m.body} names={names} /></div> : null}
+                {m.files.length ? <p className="cfiles"><Icon name="clip" size={13} /> {m.files.map((f) => f.name).join(', ')}</p> : null}
+              </div>
+            </div>
+          );
+        }) : <p className="muted">Messages you send here go to {c.kind === 'channel' ? `#${c.name}` : conversationTitle(c, '', people)} too.</p>}
+        <div ref={end} />
+      </div>
+      <div className="call-compose">
+        <Composer key={c.id} conversationId={c.id} allowFiles={c.allowFiles} placeholder="Message the call…" onSend={(t, ids) => chat.send(t, null, ids, c.id)} onTyping={() => {}} />
+      </div>
+    </aside>
+  );
+}
+
+/** NEW: the Notes panel. Each note autosaves, is stamped with its time, and is private until you share it. */
+export function NotesPanel({ call, onClose, readOnly = false }: { call: Call; onClose?(): void; readOnly?: boolean }) {
+  const calls = useCalls();
+  const [notes, setNotes] = useState<(CallNote | { draft: string; createdAt: string })[] | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void calls.listNotes(call.id).then((list) => {
+      if (!live) return;
+      setNotes(list.length || readOnly ? list : [{ draft: 'd0', createdAt: new Date().toISOString() }]);
+    }, () => live && setNotes([]));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call.id]);
+
+  const add = () => setNotes((n) => [...(n ?? []), { draft: `d${Date.now()}`, createdAt: new Date().toISOString() }]);
+  const body = (
+    <>
+      <p className="notes-private"><Icon name="lock" size={13} /> Only you can see your notes. Share one to post it in the call chat.</p>
+      {notes === null ? <p className="muted">Loading…</p> : null}
+      {notes?.length === 0 ? <p className="muted">{readOnly ? 'You didn’t take notes on this call.' : 'No notes yet.'}</p> : null}
+      {notes?.map((n) => (
+        <NoteCard
+          key={'id' in n ? n.id : n.draft}
+          call={call}
+          note={'id' in n ? n : null}
+          createdAt={n.createdAt}
+          readOnly={readOnly}
+          onDeleted={() => setNotes((all) => (all ?? []).filter((x) => x !== n))}
+        />
+      ))}
+    </>
+  );
+  if (readOnly) return <div className="notes-list">{body}</div>;
+  return (
+    <aside className="right dark-right call-side" aria-label="Call notes">
+      <div className="rh">
+        Notes
+        <span className="rh-meta"><Icon name="lock" size={13} /> Private</span>
+        {onClose ? <button type="button" className="icon-btn" onClick={onClose} aria-label="Close notes"><Icon name="x" /></button> : null}
+      </div>
+      <div className="rsec call-scroll">{body}</div>
+      <div className="notes-foot">
+        <button type="button" className="btn btn-ghost btn-block" onClick={add}><Icon name="plus" size={16} />New note</button>
+      </div>
+    </aside>
+  );
+}
+
+/** One note. Saves itself 0.7 s after you stop typing. */
+function NoteCard({ call, note, createdAt, readOnly, onDeleted }: { call: Call; note: CallNote | null; createdAt: string; readOnly: boolean; onDeleted(): void }) {
+  const calls = useCalls();
+  const [text, setText] = useState(note?.body ?? '');
+  const [saved, setSaved] = useState<CallNote | null>(note);
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>(note ? 'saved' : 'idle');
+  const [shared, setShared] = useState(!!note?.sharedMessageId);
+  /** The latest saved copy, read by the autosave timer (kept in step by save()). */
+  const savedRef = useRef(note);
+  const pending = useRef<Promise<CallNote | null> | null>(null);
+
+  const save = async (value: string): Promise<CallNote | null> => {
+    if (!value.trim() && !savedRef.current) return null;
+    if (savedRef.current && savedRef.current.body === value) return savedRef.current;
+    setStatus('saving');
+    try {
+      const n = await calls.saveNote(call.id, savedRef.current?.id ?? null, value);
+      savedRef.current = n;
+      setSaved(n);
+      setStatus('saved');
+      return n;
+    } catch {
+      setStatus('error');
+      return null;
+    }
+  };
+
+  useEffect(() => {
+    if (readOnly || text === (savedRef.current?.body ?? '')) return;
+    const t = window.setTimeout(() => { pending.current = save(text); }, 700);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+
+  const share = async () => {
+    await pending.current;
+    const n = await save(text);
+    if (n && (await calls.shareNote(n.id))) setShared(true);
+  };
+  const remove = async () => {
+    if (savedRef.current) await calls.deleteNote(savedRef.current.id);
+    onDeleted();
+  };
+
+  const at = saved?.createdAt ?? createdAt;
+  const into = callClock(call.startedAt, Date.parse(at));
+  return (
+    <div className="note">
+      <div className="note-h">
+        <time dateTime={at}>{timeLabel(at)}</time>
+        <span>{into} into the call</span>
+        {!readOnly ? <span className={`note-st ${status}`} aria-live="polite">{status === 'saving' ? 'Saving…' : status === 'saved' ? 'Saved' : status === 'error' ? 'Not saved' : ''}</span> : null}
+      </div>
+      {readOnly ? (
+        <p className="note-ro">{text}</p>
+      ) : (
+        <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} rows={4} placeholder="Type a note… it saves as you go" aria-label={`Note from ${timeLabel(at)}`} />
+      )}
+      <div className="note-a">
+        {shared ? <span className="note-shared"><Icon name="check" size={13} /> Shared to chat</span> : null}
+        {!readOnly || !shared ? (
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void share()} disabled={!text.trim()}>
+            <Icon name="send" size={14} />{shared ? 'Share again' : 'Share to call chat'}
+          </button>
+        ) : null}
+        {!readOnly ? <button type="button" className="icon-btn" onClick={() => void remove()} aria-label="Delete note"><Icon name="x" size={16} /></button> : null}
+      </div>
+    </div>
+  );
+}
+
+/** NEW: "Add people" rings members of the conversation who aren't on the call. */
+function AddPeople({ c, call, onClose }: { c: Conversation; call: Call; onClose(): void }) {
+  const calls = useCalls();
+  const [chosen, setChosen] = useState<string[]>([]);
+  const busy = call.participants.filter((p) => p.state === 'joined' || p.state === 'ringing').map((p) => p.userId);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!chosen.length) return;
+    await calls.ring(chosen);
+    onClose();
+  };
+  return (
+    <Modal label="Add people to the call" onClose={onClose}>
+      <div className="mh">
+        <span className="gi"><Icon name="userplus" size={24} /></span>
+        <div><h3>Add people to the call</h3><p>They get a ring and can join straight away.</p></div>
+        <button type="button" className="icon-btn" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close"><Icon name="x" /></button>
+      </div>
+      <form onSubmit={submit}>
+        <div className="mb">
+          <PeoplePicker chosen={chosen} setChosen={setChosen} only={c.memberIds} exclude={busy} label="People" />
+          <p className="hint" style={{ margin: 0 }}>Only members of {c.kind === 'channel' ? `#${c.name}` : c.name} can join this call.</p>
+        </div>
+        <div className="mf">
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" className="btn btn-primary" disabled={!chosen.length}><Icon name="phone" size={16} />Ring {chosen.length || ''}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** NEW: "Start call" from the sidebar: pick a person, channel or group. */
+export function StartCallModal({ onClose }: { onClose(): void }) {
+  const chat = useChat();
+  const calls = useCalls();
+  const { people, me, presence } = useAuth();
+  const meId = me?.id ?? '';
+  const [q, setQ] = useState('');
+  const term = q.trim().toLowerCase();
+  const rooms = chat.conversations.filter((c) => c.kind !== 'dm' && c.allowCalls && (!term || c.name.toLowerCase().includes(term)));
+  const others = people.filter((p) => p.id !== meId && (!term || p.fullName.toLowerCase().includes(term)));
+  const callPerson = async (uid: string) => {
+    onClose();
+    let c = chat.conversations.find((x) => x.kind === 'dm' && x.memberIds.includes(uid));
+    if (!c) {
+      await chat.openDm(uid);
+      return; // the DM opens; press Call there
+    }
+    await calls.start(c.id);
+  };
+  return (
+    <Modal label="Start a call" onClose={onClose}>
+      <div className="mh">
+        <span className="gi"><Icon name="phone" size={24} /></span>
+        <div><h3>Start a call</h3><p>Call a person, or start a huddle anyone in the channel or group can join.</p></div>
+        <button type="button" className="icon-btn" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close"><Icon name="x" /></button>
+      </div>
+      <div className="mb">
+        <div className="inp"><Icon name="search" size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, channels and groups" aria-label="Search" /></div>
+        <div className="browse-list start-list">
+          {others.map((p) => (
+            <button type="button" className="brow" key={p.id} onClick={() => void callPerson(p.id)}>
+              <Avatar person={p} size={36} status={presence[p.id] ?? 'offline'} />
+              <div><b>{p.fullName}</b><small>{p.title ?? p.department ?? ''}</small></div>
+              <Icon name="phone" size={16} />
+            </button>
+          ))}
+          {rooms.map((c) => (
+            <button type="button" className="brow" key={c.id} onClick={() => { onClose(); void calls.start(c.id); }}>
+              <span className="av sq chan-av" aria-hidden="true"><Icon name={c.kind === 'group' ? 'users' : c.isPrivate ? 'lock' : 'hash'} size={18} /></span>
+              <div><b>{c.kind === 'channel' ? '#' : ''}{c.name}</b><small>Huddle · {plural(c.memberIds.length, 'member')}</small></div>
+              <Icon name="phone" size={16} />
+            </button>
+          ))}
+          {!others.length && !rooms.length ? <p className="muted pad">Nothing matches “{q}”.</p> : null}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Plays a soft two-tone ring while mounted (silently does nothing if the browser blocks sound). */
+function useRingtone() {
+  useEffect(() => {
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    let ctx: AudioContext | null = null;
+    try {
+      ctx = new AC();
+    } catch {
+      return;
+    }
+    const beep = () => {
+      if (!ctx) return;
+      [0, 0.45].forEach((offset, i) => {
+        const o = ctx!.createOscillator();
+        const g = ctx!.createGain();
+        o.frequency.value = i ? 660 : 880;
+        g.gain.setValueAtTime(0.0001, ctx!.currentTime + offset);
+        g.gain.exponentialRampToValueAtTime(0.12, ctx!.currentTime + offset + 0.05);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx!.currentTime + offset + 0.4);
+        o.connect(g).connect(ctx!.destination);
+        o.start(ctx!.currentTime + offset);
+        o.stop(ctx!.currentTime + offset + 0.42);
+      });
+    };
+    beep();
+    const t = window.setInterval(beep, 2200);
+    return () => {
+      window.clearInterval(t);
+      void ctx?.close();
+    };
+  }, []);
+}
+
+/** Incoming call: a card on desktop (NEW) and the design's full-screen m-incoming on phones. */
+export function IncomingCall({ call, onOpenConversation }: { call: Call; onOpenConversation(id: string): void }) {
+  const calls = useCalls();
+  const chat = useChat();
+  const { people, me } = useAuth();
+  useRingtone();
+  const caller = people.find((p) => p.id === (call.participants.find((p) => p.userId === me?.id)?.invitedBy ?? call.startedBy));
+  const conv = chat.conversations.find((c) => c.id === call.conversationId);
+  const where = conv && conv.kind !== 'dm' ? callTitle(conv, me?.id ?? '', people) : null;
+  const reply = async (text: string) => {
+    await calls.decline(call.id);
+    await chat.send(text, null, [], call.conversationId);
+  };
+  const message = async () => {
+    await calls.decline(call.id);
+    onOpenConversation(call.conversationId);
+  };
+  const name = caller?.fullName ?? 'Someone';
+  const quick = (
+    <div className="qr">
+      <button type="button" onClick={() => void reply('Can’t talk now.')}>Can’t talk now</button>
+      <button type="button" onClick={() => void reply('I’ll call you back in 5 minutes.')}>Call you in 5 min</button>
+      <button type="button" onClick={() => void message()}><Icon name="msg" size={14} /> Message</button>
+    </div>
+  );
+  return (
+    <div className="incoming" role="alertdialog" aria-modal="false" aria-label={`Incoming call from ${name}`}>
+      {/* Desktop card */}
+      <div className="ringcard desk-only">
+        <div className="ringcard-h">
+          <div className="bigav bigav-sm"><i />{caller ? <Avatar person={caller} size={64} /> : null}</div>
+          <div>
+            <b>{name}</b>
+            <small>{where ? `Calling ${where}` : 'Incoming audio call…'}</small>
+          </div>
+        </div>
+        {quick}
+        <div className="ringcard-a">
+          <button type="button" className="btn btn-danger" onClick={() => void calls.decline(call.id)}><Icon name="phoneoff" size={16} />Decline</button>
+          <button type="button" className="btn btn-ok" onClick={() => void calls.join(call.id)}><Icon name="phone" size={16} />Accept</button>
+        </div>
+      </div>
+      {/* Phone: the design's m-incoming screen */}
+      <div className="m mcall mob-only mincoming">
+        <div style={{ textAlign: 'center', marginTop: 40 }}><span className="chip"><Icon name="shield" size={13} /> Encrypted audio call</span></div>
+        <div style={{ marginTop: 60 }}><div className="bigav"><i />{caller ? <Avatar person={caller} size={150} /> : null}</div></div>
+        <div className="cname">
+          <h2>{name}</h2>
+          <p>{where ? `Calling ${where}…` : 'Incoming audio call…'}</p>
+          {caller?.department ? <p style={{ fontSize: 13, color: '#B49F90', marginTop: 4 }}>{caller.department}</p> : null}
+        </div>
+        <div style={{ flex: 1 }} />
+        <div style={{ marginBottom: 34 }}>{quick}</div>
+        <div className="ans">
+          <button type="button" className="no" onClick={() => void calls.decline(call.id)}><span><Icon name="phoneoff" /></span>Decline</button>
+          <button type="button" className="yes" onClick={() => void calls.join(call.id)}><span><Icon name="phone" /></span>Accept</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The design's "Live in #product-launch" bar in the sidebar, while you're in a call. */
+export function LiveBar({ onOpen }: { onOpen(): void }) {
+  const { calls, call, title, tiles } = useCallView();
+  const now = useNow();
+  if (!calls.current) return null;
+  return (
+    <div className="livebar">
+      <button type="button" className="t livebar-open" onClick={onOpen}><Wave /> Live in {title.replace(/ huddle$/, '')}</button>
+      <small>Audio call · {plural(tiles.filter((t) => !t.ringing).length, 'person')} · {call ? callClock(call.startedAt, now) : '0:00'}</small>
+      <div className="row">
+        <button type="button" onClick={calls.toggleMute} aria-pressed={calls.muted}><Icon name={calls.muted ? 'micoff' : 'mic'} />{calls.muted ? 'Unmute' : 'Mute'}</button>
+        <button type="button" onClick={onOpen}><Icon name="phone" />Open</button>
+        <button type="button" className="end" onClick={() => void calls.leave()} aria-label="End call"><Icon name="phoneoff" /></button>
+      </div>
+    </div>
+  );
+}
+
+/** Who a finished call was with, and how it went for you. */
+function callSummary(c: Call, meId: string) {
+  const mine = c.participants.find((p) => p.userId === meId);
+  const missed = mine?.state === 'missed' || mine?.state === 'declined';
+  const outgoing = c.startedBy === meId;
+  const joined = c.participants.filter((p) => p.joinedAt);
+  return { missed, outgoing, joined, label: missed ? (mine?.state === 'declined' ? 'Declined' : 'Missed') : outgoing ? 'Outgoing' : 'Incoming' };
+}
+
+function useCallList() {
+  const calls = useCalls();
+  const chat = useChat();
+  const { people, me } = useAuth();
+  const meId = me?.id ?? '';
+  const live = calls.calls.filter((c) => !c.endedAt && c.participants.some((p) => p.state === 'joined'));
+  const past = calls.calls.filter((c) => c.endedAt);
+  const conv = (id: string) => chat.conversations.find((c) => c.id === id);
+  const person = (id: string) => people.find((p) => p.id === id);
+  return { calls, meId, live, past, conv, person, people, title: (c: Call) => callTitle(conv(c.conversationId), meId, people) };
+}
+
+/** NEW: the Calls page (history), in the style of the Files page. */
+export function CallsPage({ onStart }: { onStart(): void }) {
+  const { calls, meId, live, past, conv, person, title } = useCallList();
+  const now = useNow();
+  const [sel, setSel] = useState<string | null>(null);
+  const [filter, setFilter] = useState<'all' | 'missed'>('all');
+  const rows = past.filter((c) => filter === 'all' || callSummary(c, meId).missed);
+  const selected = past.find((c) => c.id === sel) ?? null;
+  return (
+    <>
+      <main className="main calls-page">
+        <div className="top">
+          <div>
+            <h2><Icon name="phone" size={20} />Calls</h2>
+            <div className="sub">Audio calls in your channels, groups and direct messages</div>
+          </div>
+          <div className="sp" />
+          <button type="button" className="btn btn-primary" onClick={onStart}><Icon name="phone" size={16} />Start call</button>
+        </div>
+        <div className="calls-scroll">
+          {live.length ? (
+            <section className="live-now" aria-label="Live now">
+              <h4>Live now</h4>
+              <div className="live-cards">
+                {live.map((c) => {
+                  const inIt = calls.current?.callId === c.id;
+                  const on = c.participants.filter((p) => p.state === 'joined');
+                  return (
+                    <div className="live-card" key={c.id}>
+                      <div className="lc-h"><Wave /><b>{title(c)}</b><span className="chip rec">{callClock(c.startedAt, now)}</span></div>
+                      <div className="stack" aria-label={on.map((p) => person(p.userId)?.fullName).join(', ')}>
+                        {on.slice(0, 5).map((p) => { const x = person(p.userId); return x ? <Avatar key={p.userId} person={x} size={30} /> : null; })}
+                      </div>
+                      <small>{plural(on.length, 'person')} talking</small>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => void calls.join(c.id)}>{inIt ? 'Open call' : 'Join'}</button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+          <div className="ftabs" role="tablist" aria-label="Filter calls">
+            <a role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setFilter('all')}>All calls</a>
+            <a role="tab" aria-selected={filter === 'missed'} className={filter === 'missed' ? 'on' : ''} onClick={() => setFilter('missed')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setFilter('missed')}>Missed</a>
+          </div>
+          <div className="ftable">
+            <table>
+              <thead><tr><th>Call</th><th>People</th><th>When</th><th>Length</th><th aria-label="Actions" /></tr></thead>
+              <tbody>
+                {rows.length ? rows.map((c) => {
+                  const s = callSummary(c, meId);
+                  return (
+                    <tr key={c.id} className={sel === c.id ? 'sel' : ''} onClick={() => setSel(c.id)}>
+                      <td>
+                        <button type="button" className={`call-name ${s.missed ? 'missed' : ''}`} onClick={() => setSel(c.id)} aria-label={`${title(c)}, ${s.label}`}>
+                          <span className="call-ic"><Icon name={s.missed ? 'phoneoff' : 'phone'} size={15} /></span>
+                          <span><b>{title(c)}</b><small>{s.label}</small></span>
+                        </button>
+                      </td>
+                      <td><div className="stack">{s.joined.slice(0, 4).map((p) => { const x = person(p.userId); return x ? <Avatar key={p.userId} person={x} size={24} /> : null; })}</div></td>
+                      <td>{dayLabel(c.startedAt)}, {timeLabel(c.startedAt)}</td>
+                      <td>{s.missed || !c.endedAt ? '—' : callLength(c.startedAt, c.endedAt)}</td>
+                      <td>
+                        {conv(c.conversationId)?.allowCalls ? (
+                          <button type="button" className="icon-btn" onClick={(e) => { e.stopPropagation(); void calls.start(c.conversationId); }} aria-label={`Call ${title(c)} again`}><Icon name="phone" /></button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                }) : (
+                  <tr><td colSpan={5} className="muted">{filter === 'missed' ? 'No missed calls.' : 'No calls yet. Start one from a chat with the phone button.'}</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+      {selected ? <CallDetails c={selected} onClose={() => setSel(null)} /> : null}
+    </>
+  );
+}
+
+/** NEW: details of a finished call: who took part and your notes. */
+function CallDetails({ c, onClose }: { c: Call; onClose(): void }) {
+  const { meId, person, title } = useCallList();
+  const s = callSummary(c, meId);
+  const states: Record<string, string> = { left: 'Joined', joined: 'Joined', declined: 'Declined', missed: 'Missed', ringing: 'Missed' };
+  return (
+    <aside className="right" aria-label="Call details">
+      <div className="rh">Call details <button type="button" className="icon-btn" onClick={onClose} aria-label="Close details"><Icon name="x" /></button></div>
+      <div className="rsec">
+        <h5>{title(c)}</h5>
+        <p className="muted" style={{ fontSize: 13 }}>{s.label} · {dayLabel(c.startedAt)}, {timeLabel(c.startedAt)}{c.endedAt && !s.missed ? ` · ${callLength(c.startedAt, c.endedAt)}` : ''}</p>
+      </div>
+      <div className="rsec">
+        <h5>People · {c.participants.length}</h5>
+        {c.participants.map((p) => {
+          const x = person(p.userId);
+          return x ? (
+            <div className="mem" key={p.userId}>
+              <Avatar person={x} size={30} />
+              <div><b>{x.fullName}{p.userId === meId ? ' (you)' : ''}</b><small>{states[p.state]}{p.joinedAt && p.leftAt ? ` · ${callLength(p.joinedAt, p.leftAt)}` : ''}</small></div>
+            </div>
+          ) : null;
+        })}
+      </div>
+      <div className="rsec" style={{ flex: 1, overflow: 'auto' }}>
+        <h5>Your notes</h5>
+        <NotesPanel key={c.id} call={c} readOnly />
+      </div>
+    </aside>
+  );
+}
+
+/** NEW: the Calls tab on phones. */
+export function MobileCalls({ onStart }: { onStart(): void }) {
+  const { calls, meId, live, past, person, title } = useCallList();
+  const now = useNow();
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <div className="mob-calls">
+      <div className="mh2"><h1>Calls</h1><button type="button" className="round acc" onClick={onStart} aria-label="Start call"><Icon name="phone" /></button></div>
+      {live.map((c) => (
+        <button type="button" key={c.id} className="mup live-row" onClick={() => void calls.join(c.id)}>
+          <Wave /><b>{title(c)}</b><span className="chip rec">{callClock(c.startedAt, now)}</span>
+          <span className="btn btn-primary btn-sm">{calls.current?.callId === c.id ? 'Open' : 'Join'}</span>
+        </button>
+      ))}
+      <div className="sect">Recent</div>
+      <div className="flist">
+        {past.length ? past.map((c) => {
+          const s = callSummary(c, meId);
+          const other = s.joined.find((p) => p.userId !== meId) ?? c.participants.find((p) => p.userId !== meId);
+          const x = other ? person(other.userId) : undefined;
+          return (
+            <div key={c.id}>
+              <button type="button" className={`frow call-row ${s.missed ? 'missed' : ''}`} onClick={() => setOpen(open === c.id ? null : c.id)} aria-expanded={open === c.id}>
+                {x ? <Avatar person={x} size={40} /> : null}
+                <div><b>{title(c)}</b><small>{s.label} · {dayLabel(c.startedAt)}, {timeLabel(c.startedAt)}{c.endedAt && !s.missed ? ` · ${callLength(c.startedAt, c.endedAt)}` : ''}</small></div>
+                <span className="icon-btn" role="presentation" onClick={(e) => { e.stopPropagation(); void calls.start(c.conversationId); }} aria-label={`Call ${title(c)} again`}><Icon name="phone" /></span>
+              </button>
+              {open === c.id ? <div className="mob-notes"><NotesPanel call={c} readOnly /></div> : null}
+            </div>
+          );
+        }) : <p className="muted pad">No calls yet.</p>}
+      </div>
+    </div>
+  );
+}
+
+/** The design's phone call screen (m-call). Notes and chat open over it. */
+export function MobileCall({ onMinimise }: { onMinimise(): void }) {
+  const { calls, meId, call, conv, person, tiles, speaker, title } = useCallView();
+  const now = useNow();
+  const [sheet, setSheet] = useState<Panel>(null);
+  const [adding, setAdding] = useState(false);
+  const count = tiles.filter((t) => !t.ringing).length;
+  if (!calls.current) return null;
+  if (sheet && call && conv) {
+    return (
+      <div className="m mob-sheet">
+        <div className="mob-sheet-h">
+          <button type="button" className="icon-btn" onClick={() => setSheet(null)} aria-label="Back to the call"><Icon name="left" size={22} /></button>
+          <b>{sheet === 'notes' ? 'Notes' : 'Call chat'}</b>
+          <span className="chip rec">{callClock(call.startedAt, now)}</span>
+        </div>
+        {sheet === 'notes' ? <NotesPanel call={call} /> : <CallChat c={conv} count={count} onClose={() => setSheet(null)} />}
+      </div>
+    );
+  }
+  return (
+    <div className="m mcall mob-call" aria-label={`Call: ${title}`}>
+      <div className="mcall-h">
+        <button type="button" onClick={onMinimise} aria-label="Minimise call"><Icon name="down" size={26} /></button>
+        <div style={{ flex: 1 }}>
+          <b>{title.replace(/ huddle$/, '')}</b>
+          <div className="mcall-sub">{conv?.kind === 'dm' ? 'Audio call' : 'Audio huddle'} · {plural(count, 'person')} · {QUALITY[calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting')]}</div>
+        </div>
+        <button type="button" className="round mcall-chat" onClick={() => setSheet('chat')} aria-label="Call chat"><Icon name="msg" /></button>
+        <span className="chip rec">{call ? callClock(call.startedAt, now) : '0:00'}</span>
+      </div>
+      {calls.media?.micError ? <p className="call-warn" role="alert">{calls.media.micError}</p> : null}
+      <div className="mtiles" role="list" aria-label="People in the call">
+        {tiles.map((t) => {
+          const p = person(t.userId);
+          return (
+            <div key={t.userId} role="listitem" className={`mtile ${t.speaking ? 'speaking' : ''} ${t.ringing ? 'ringing' : ''}`} aria-label={`${p?.fullName ?? 'Someone'}${t.ringing ? ', ringing' : ''}${t.muted ? ', muted' : ''}`}>
+              {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
+              {p ? <Avatar person={p} size={72} /> : null}
+              <b>{t.userId === meId ? 'You' : (p?.fullName.split(' ')[0] ?? '')}{t.speaking ? <Wave /> : null}</b>
+              {t.ringing ? <small>Ringing…</small> : null}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mspeak" aria-live="polite">{speaker ? <><Wave /> <b>{person(speaker.userId)?.fullName.split(' ')[0]}</b> is speaking</> : ' '}</div>
+      <div className="mctrl" role="toolbar" aria-label="Call controls">
+        <button type="button" onClick={calls.toggleMute} aria-pressed={calls.muted} aria-label={calls.muted ? 'Unmute' : 'Mute'}><span className={calls.muted ? 'act' : ''}><Icon name={calls.muted ? 'micoff' : 'mic'} /></span></button>
+        <button type="button" onClick={calls.toggleSpeaker} aria-pressed={calls.speaker} aria-label={calls.speaker ? 'Speaker on' : 'Speaker off'}><span className={calls.speaker ? 'act' : ''}><Icon name="vol" /></span></button>
+        <button type="button" onClick={() => setAdding(true)} disabled={conv?.kind === 'dm'} aria-label="Add people"><span><Icon name="userplus" /></span></button>
+        <button type="button" onClick={() => setSheet('notes')} aria-label="Notes"><span><Icon name="edit" /></span></button>
+        <button type="button" onClick={() => void calls.leave()} aria-label="End call"><span className="end"><Icon name="phoneoff" /></span></button>
+      </div>
+      {adding && conv && call ? <AddPeople c={conv} call={call} onClose={() => setAdding(false)} /> : null}
+    </div>
+  );
+}
+
+/** A "Return to call" bar on phones when the call is minimised. */
+export function MobileReturnBar({ onOpen }: { onOpen(): void }) {
+  const { calls, call, title } = useCallView();
+  const now = useNow();
+  if (!calls.current) return null;
+  return (
+    <button type="button" className="mob-return" onClick={onOpen}>
+      <Wave /> <b>{title.replace(/ huddle$/, '')}</b> · {call ? callClock(call.startedAt, now) : '0:00'}<span>Return to call</span>
+    </button>
+  );
+}

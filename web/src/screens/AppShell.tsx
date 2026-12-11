@@ -11,6 +11,8 @@ import { DetailsPanel, SearchOverlay, ThreadPanel } from './chat/Panels';
 import { MobileChat, MobileHome } from './chat/Mobile';
 import { BrowseModal, CreateGroupModal, MobileNewGroup } from './chat/Groups';
 import { FilesPage, MobileFiles } from './chat/Files';
+import { useCalls } from '../lib/calls';
+import { CallStage, CallsPage, IncomingCall, LiveBar, MobileCall, MobileCalls, MobileReturnBar, StartCallModal } from './calls/Calls';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
@@ -21,7 +23,7 @@ type Tab = 'chat' | 'calls' | 'files' | 'meet' | 'me';
 /** Which module will fill each area that is still empty. */
 const COMING: Record<Exclude<Tab, 'me'>, { icon: IconName; title: string; body: string }> = {
   chat: { icon: 'msg', title: 'Chat', body: 'Pick a channel or a person on the left to start chatting.' },
-  calls: { icon: 'phone', title: 'Audio calls', body: 'One-to-one and group audio calls come in module 5.' },
+  calls: { icon: 'phone', title: 'Audio calls', body: 'Your calls.' },
   files: { icon: 'folder', title: 'Files', body: 'Upload, preview and share files comes in module 4.' },
   meet: { icon: 'cal', title: 'Meetings', body: 'Scheduled meetings build on calls (modules 5 and 6).' },
 };
@@ -34,7 +36,9 @@ export function AppShell() {
   const [profileId, setProfileId] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth >= 1280);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [modal, setModal] = useState<'group' | 'browse' | null>(null);
+  const [modal, setModal] = useState<'group' | 'browse' | 'call' | null>(null);
+  const calls = useCalls();
+  const [callPanel, setCallPanel] = useState<'chat' | 'notes' | null>(null);
   const [mobileNewGroup, setMobileNewGroup] = useState(false);
   const meId = me?.id ?? '';
 
@@ -62,6 +66,14 @@ export function AppShell() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.ready]);
+
+  // Starting or joining a call shows the call screen.
+  useEffect(() => {
+    if (calls.showSeq) {
+      setProfileId(null);
+      setTab('calls');
+    }
+  }, [calls.showSeq]);
 
   // Ctrl/Cmd+K opens search.
   useEffect(() => {
@@ -102,6 +114,14 @@ export function AppShell() {
 
   return (
     <>
+      {calls.incoming ? <IncomingCall call={calls.incoming} onOpenConversation={openConversation} /> : null}
+      {calls.error ? (
+        <div className="toast" role="alert">
+          {calls.error}
+          <button type="button" className="icon-btn" onClick={calls.clearError} aria-label="Dismiss"><Icon name="x" size={16} /></button>
+        </div>
+      ) : null}
+      {modal === 'call' ? <StartCallModal onClose={() => setModal(null)} /> : null}
       {chat.error ? (
         <div className="toast" role="alert">
           {chat.error}
@@ -127,8 +147,9 @@ export function AppShell() {
           </button>
           <div className="quick">
             <button type="button" onClick={() => setModal('group')}><Icon name="plus" />New group</button>
-            <button type="button" disabled title="Calls arrive in module 5"><Icon name="phone" />Start call</button>
+            <button type="button" onClick={() => setModal('call')}><Icon name="phone" />Start call</button>
           </div>
+          <LiveBar onOpen={() => { setProfileId(null); setTab('calls'); }} />
           <div className="scroll">
             <nav className="sec" aria-label="Channels">
               <h6>Channels<button type="button" className="h6-add" onClick={() => setModal('browse')} aria-label="Browse or create channels"><Icon name="plus" /></button></h6>
@@ -170,7 +191,11 @@ export function AppShell() {
           </div>
           <MeCard me={me} status={myStatus} onProfile={() => setProfileId(me.id)} />
         </aside>
-        {tab === 'files' ? (
+        {tab === 'calls' && calls.current ? (
+          <CallStage panel={callPanel} setPanel={setCallPanel} onMinimise={() => { setTab('chat'); chat.open(calls.current!.conversationId); }} />
+        ) : tab === 'calls' ? (
+          <CallsPage onStart={() => setModal('call')} />
+        ) : tab === 'files' ? (
           <FilesPage onOpenConversation={openConversation} />
         ) : tab === 'chat' && active ? (
           <ChatView c={active} detailsOpen={detailsOpen && !chat.threadId} onToggleDetails={() => { chat.openThread(null); setProfileId(null); setDetailsOpen((o) => !o); }} />
@@ -185,12 +210,14 @@ export function AppShell() {
             <Empty tab={tab === 'me' ? 'chat' : tab} name={me.fullName} />
           </main>
         )}
-        {tab === 'files' ? null : right}
+        {tab === 'files' || tab === 'calls' ? null : right}
       </div>
 
       {/* ---------- Mobile (design's m-home / m-chat) ---------- */}
       <div className="m mob-only">
-        {mobileNewGroup ? (
+        {tab === 'calls' && calls.current && !profile ? (
+          <MobileCall onMinimise={() => { setTab('chat'); chat.open(calls.current!.conversationId); }} />
+        ) : mobileNewGroup ? (
           <MobileNewGroup onCancel={() => setMobileNewGroup(false)} />
         ) : profile || tab === 'me' ? (
           <div className="mob-profile">
@@ -201,12 +228,15 @@ export function AppShell() {
           <MobileChat c={active} onBack={() => chat.open(null)} onProfile={(uid) => setProfileId(uid)} />
         ) : tab === 'files' ? (
           <MobileFiles />
+        ) : tab === 'calls' ? (
+          <MobileCalls onStart={() => setModal('call')} />
         ) : tab === 'chat' ? (
           <MobileHome onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} unread={unread} />
         ) : (
           <Empty tab={tab} name={me.fullName} />
         )}
-        {!(tab === 'chat' && active && !profile) && !mobileNewGroup ? (
+        {calls.current && tab !== 'calls' ? <MobileReturnBar onOpen={() => { setProfileId(null); setTab('calls'); }} /> : null}
+        {!(tab === 'chat' && active && !profile) && !mobileNewGroup && !(tab === 'calls' && calls.current) ? (
           <nav className="tabbar" aria-label="Sections">
             {([['msg', 'Chats', 'chat'], ['phone', 'Calls', 'calls'], ['folder', 'Files', 'files'], ['cal', 'Meetings', 'meet'], ['user', 'Profile', 'me']] as const).map(([i, l, k]) => (
               <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => { setProfileId(null); setTab(k); }} aria-current={tab === k ? 'page' : undefined}>

@@ -45,10 +45,10 @@ function Privacy({ isPrivate, onChange, compact }: { isPrivate: boolean; onChang
  * Pick people: chips for those chosen, a search box, and suggestions with checkboxes
  * (the design's ".chips" + ".sugg"). Used by "Create group" and "Add people".
  */
-function PeoplePicker({ chosen, setChosen, exclude = [], label }: { chosen: string[]; setChosen(ids: string[]): void; exclude?: string[]; label: string }) {
+export function PeoplePicker({ chosen, setChosen, exclude = [], only, label }: { chosen: string[]; setChosen(ids: string[]): void; exclude?: string[]; only?: string[]; label: string }) {
   const { people, presence, me } = useAuth();
   const [q, setQ] = useState('');
-  const pool = people.filter((p) => p.id !== me?.id && !exclude.includes(p.id));
+  const pool = people.filter((p) => p.id !== me?.id && !exclude.includes(p.id) && (!only || only.includes(p.id)));
   const term = q.trim().toLowerCase();
   const matches = pool.filter((p) => !term || p.fullName.toLowerCase().includes(term) || p.email.toLowerCase().includes(term) || (p.department ?? '').toLowerCase().includes(term));
   const toggle = (id: string) => setChosen(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
@@ -87,7 +87,7 @@ function PeoplePicker({ chosen, setChosen, exclude = [], label }: { chosen: stri
 }
 
 /** Close on Escape and keep focus inside the window while it's open. */
-function Modal({ label, onClose, children, className = '' }: { label: string; onClose(): void; children: ReactNode; className?: string }) {
+export function Modal({ label, onClose, children, className = '' }: { label: string; onClose(): void; children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     (ref.current?.querySelector<HTMLElement>('input') ?? ref.current?.querySelector<HTMLElement>('button'))?.focus();

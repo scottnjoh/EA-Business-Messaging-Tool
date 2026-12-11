@@ -17,8 +17,7 @@ An internal, Slack-like business messaging app for the team.
 | Web app | React + TypeScript + Vite, Tailwind mapped to the design tokens (`web/`) |
 | Database, sign-in, live updates | Supabase (PostgreSQL, Auth, Realtime) (`supabase/`) |
 | File storage | Cloudflare R2 (module 4) |
-| STUN / TURN | Cloudflare Realtime (module 5) |
-| Group calls and screen share (SFU) | LiveKit (modules 5 and 6) |
+| Calls and screen share (WebRTC, with its own TURN relays) | LiveKit Cloud, free plan (modules 5 and 6) |
 | Web hosting | Cloudflare Pages |
 | Later | Tauri (Windows), Capacitor (iOS / Android) |
 
@@ -68,7 +67,7 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 | 2 | Chat: DMs, channels, typing, receipts, edit/delete, reactions, threads, search | Done |
 | 3 | Groups: create/join/leave, admins, permissions | Done |
 | 4 | Files: upload, preview, download, limits, safe handling | Done (setup: [docs/FILES.md](docs/FILES.md)) |
-| 5 | Audio calls (1:1 and group), call screen with notes | |
+| 5 | Audio calls (1:1 and group), call screen with notes | Done (setup: [docs/CALLS.md](docs/CALLS.md)) |
 | 6 | Screen sharing | |
 
 ### Screens added beyond the design (same visual style)
@@ -89,6 +88,12 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 - Mobile "Group info" screen with the same tools.
 - File preview window (images and PDFs), and attachment cards while a file uploads in the composer.
 - "Share in" picker on the Files page, which chooses the conversation that dropped files go to.
+- Calls page (call history with Live now, All calls and Missed) and its call details panel
+  with your notes; the same as a list on phones.
+- Notes panel on the call screen (each note autosaves, has its time, private until shared).
+- Incoming call card on desktop (phones use the design's full-screen incoming call screen).
+- "Start a call" window from the sidebar, and "Add people to the call" window.
+- "Return to call" bar on phones when a call is minimised.
 
 ### Design changes (to confirm)
 
@@ -98,6 +103,11 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 - Files page: the drop area says "Up to 25 MB per file" (the design said 2 GB, which
   doesn't fit the free storage). "Share" in the file details is "Show in chat".
   "Access" lists the conversation's members, who can view the file.
+- Call screen controls follow the brief: Mute, Speaker, Share screen, Add people, Notes,
+  Chat, End call (the design had Invite, Raise hand and Leave). The "Grid" and full-screen
+  chips are left out, and "Back to chat" lets you keep talking while you chat.
+- Phone call controls: Mute, Speaker, Add people, Notes, End call (phone browsers can't share
+  screens); the call chat opens from the button next to the timer.
 - The mobile "New group" screen leaves out the group photo camera badge until photos
   can be uploaded (module 4).
 

@@ -9,6 +9,7 @@ import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
 import { ConversationAdmin, useIsAdmin } from './Groups';
 import { Attachments, UploadList, useUploads } from './Files';
+import { useCalls } from '../../lib/calls';
 
 type Filter = 'all' | 'unread' | 'groups' | 'channels' | 'dms';
 
@@ -184,7 +185,7 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
           <small>{partner ? `● ${statusLabel(presence[partner.id] ?? 'offline')}` : `● ${online} online · ${plural(members.length, 'member')}`}</small>
         </div>
         <div className="sp" />
-        <button type="button" className="icon-btn" disabled aria-label="Call (module 5)"><Icon name="phone" /></button>
+        {c.allowCalls && !threadOf ? <MobileCallButton c={c} /> : null}
       </div>
       <div className="mmsgs" ref={scroller} role="log" aria-live="polite">
         {shown.map((m, i) => {
@@ -243,5 +244,17 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
         <button type="button" className="round acc" onClick={() => void submit()} disabled={!canSend} aria-label={editing ? 'Save edit' : 'Send'}><Icon name={editing ? 'check' : 'send'} /></button>
       </div>}
     </>
+  );
+}
+
+/** Phone button in the chat header: call, or join the huddle that's live here. */
+function MobileCallButton({ c }: { c: Conversation }) {
+  const calls = useCalls();
+  const live = calls.liveIn(c.id);
+  const label = live ? (calls.current?.callId === live.id ? 'Open call' : 'Join the live call') : c.kind === 'dm' ? 'Call' : 'Start huddle';
+  return (
+    <button type="button" className={`icon-btn ${live ? 'live' : ''}`} onClick={() => void (live ? calls.join(live.id) : calls.start(c.id))} aria-label={label}>
+      <Icon name="phone" />
+    </button>
   );
 }

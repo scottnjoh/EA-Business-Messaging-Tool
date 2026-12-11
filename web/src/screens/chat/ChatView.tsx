@@ -9,6 +9,7 @@ import { Icon } from '../../ui/Icon';
 import { Composer } from './Composer';
 import { MessageItem } from './MessageItem';
 import { useIsAdmin } from './Groups';
+import { useCalls } from '../../lib/calls';
 
 /** Main chat column of the design's d-chat screen: top bar, pinned bar, messages, typing row, composer. */
 export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation; detailsOpen: boolean; onToggleDetails(): void }) {
@@ -69,7 +70,7 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
             {members.length > 4 ? <span className="av more" style={{ width: 28, height: 28 }}>+{members.length - 4}</span> : null}
           </div>
         ) : null}
-        {c.allowCalls ? <button type="button" className="btn btn-primary" disabled title="Audio calls arrive in module 5"><Icon name="phone" size={16} />{!isDm ? 'Start huddle' : 'Call'}</button> : null}
+        {c.allowCalls ? <CallButton c={c} isDm={isDm} /> : null}
         {c.allowScreenShare ? <button type="button" className="icon-btn" disabled aria-label="Share screen (module 6)" title="Screen sharing arrives in module 6"><Icon name="share" /></button> : null}
 
         {c.allowFiles ? <button type="button" className="icon-btn" onClick={() => { if (!detailsOpen) onToggleDetails(); }} aria-label="Shared files" title="Shared files"><Icon name="folder" /></button> : null}
@@ -114,5 +115,19 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
         <Composer key={c.id} conversationId={c.id} allowFiles={c.allowFiles} placeholder={`Message ${c.kind === 'channel' ? `#${title}` : title}`} onSend={(t, ids) => chat.send(t, null, ids)} onTyping={chat.notifyTyping} />
       )}
     </main>
+  );
+}
+
+/** "Call" in a DM, "Start huddle" in a channel or group, or "Join huddle" while one is live. */
+function CallButton({ c, isDm }: { c: Conversation; isDm: boolean }) {
+  const calls = useCalls();
+  const live = calls.liveIn(c.id);
+  const inIt = !!live && calls.current?.callId === live.id;
+  const n = live?.participants.filter((p) => p.state === 'joined').length ?? 0;
+  const label = inIt ? 'Open call' : live ? `Join ${isDm ? 'call' : 'huddle'} · ${n}` : isDm ? 'Call' : 'Start huddle';
+  return (
+    <button type="button" className={`btn btn-primary ${live && !inIt ? 'btn-live' : ''}`} onClick={() => void (live ? calls.join(live.id) : calls.start(c.id))}>
+      <Icon name="phone" size={16} />{label}
+    </button>
   );
 }

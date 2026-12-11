@@ -1,5 +1,6 @@
 import { createDemoChat } from './demoChat';
 import { createDemoCalls } from './demoCalls';
+import { createDemoMeetings } from './demoMeetings';
 import type { Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
 
 /**
@@ -170,6 +171,35 @@ export function createDemoBackend(): Backend {
     calls(userId) {
       // Daniel rings you 40 seconds after sign-in in the preview (not in tests).
       return createDemoCalls(userId, chatFor(userId), { incomingAfterMs: import.meta.env.MODE === 'test' ? 0 : 40_000 });
+    },
+    meetings(userId) {
+      return createDemoMeetings(userId, chatFor(userId));
+    },
+    async signOutEverywhere() {
+      // Every tab shares localStorage here, so signing out signs out everywhere.
+      localStorage.removeItem(K_SESSION);
+      sessionStorage.removeItem(K_SESSION);
+      emit();
+    },
+    async setWorkspaceRole(userId, role) {
+      await wait();
+      const session = readSession();
+      const list = profiles();
+      if (list.find((x) => x.id === session?.userId)?.role !== 'admin') throw new Error('Only workspace admins can change roles');
+      const i = list.findIndex((x) => x.id === userId);
+      if (i < 0) throw new Error('Person not found');
+      if (role === 'member' && list[i].role === 'admin' && list.filter((x) => x.role === 'admin').length <= 1) {
+        throw new Error('The workspace needs at least one admin');
+      }
+      list[i] = { ...list[i], role };
+      saveProfiles(list);
+    },
+    async invite(email) {
+      await wait();
+      const session = readSession();
+      if (profiles().find((x) => x.id === session?.userId)?.role !== 'admin') throw new Error('Only workspace admins can invite people');
+      if (profiles().some((x) => x.email.toLowerCase() === email.trim().toLowerCase())) throw new Error('That person is already in the workspace');
+      // The preview sends no email.
     },
   };
 }

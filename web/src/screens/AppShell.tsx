@@ -18,16 +18,14 @@ import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
 import { ProfilePanel } from './ProfilePanel';
 import { GetAppCard } from './GetApp';
+import { HomePage, NotificationsPopover } from './Home';
+import { MeetingsPage, MobileMeetings, ScheduleModal } from './Meetings';
+import { SettingsPage } from './Settings';
+import { useMeetings } from '../lib/meetings';
+import { AlertsWatcher, useNotificationFeed } from '../lib/notify';
 
-type Tab = 'chat' | 'calls' | 'files' | 'meet' | 'me';
+type Tab = 'home' | 'chat' | 'calls' | 'files' | 'meet' | 'settings' | 'me';
 
-/** Which module will fill each area that is still empty. */
-const COMING: Record<Exclude<Tab, 'me'>, { icon: IconName; title: string; body: string }> = {
-  chat: { icon: 'msg', title: 'Chat', body: 'Pick a channel or a person on the left to start chatting.' },
-  calls: { icon: 'phone', title: 'Audio calls', body: 'Your calls.' },
-  files: { icon: 'folder', title: 'Files', body: 'Upload, preview and share files comes in module 4.' },
-  meet: { icon: 'cal', title: 'Meetings', body: 'Scheduled meetings build on calls (modules 5 and 6).' },
-};
 
 /** Signed-in app: the design's desktop layout (rail + brown sidebar + main), and its mobile layout under 760px. */
 export function AppShell() {
@@ -37,7 +35,10 @@ export function AppShell() {
   const [profileId, setProfileId] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(() => window.innerWidth >= 1280);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [modal, setModal] = useState<'group' | 'browse' | 'call' | null>(null);
+  const [modal, setModal] = useState<'group' | 'browse' | 'call' | 'schedule' | null>(null);
+  const [bellOpen, setBellOpen] = useState(false);
+  const [mobileSettings, setMobileSettings] = useState(false);
+  const meetings = useMeetings();
   const calls = useCalls();
   const [callPanel, setCallPanel] = useState<'chat' | 'notes' | null>(null);
   const [mobileNewGroup, setMobileNewGroup] = useState(false);
@@ -88,12 +89,31 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Unread count in the browser tab's title.
+  useEffect(() => {
+    document.title = totalUnread ? `(${totalUnread}) Parley` : 'Parley';
+  }, [totalUnread]);
+
   if (!me) return <div className="boot" role="status">Loading your workspace…</div>;
 
   const openConversation = (id: string) => {
     setTab('chat');
     setProfileId(null);
     chat.open(id);
+  };
+  const openAt = (id: string, messageId?: string) => {
+    setTab('chat');
+    setProfileId(null);
+    chat.open(id, messageId ?? null);
+  };
+  /** Profile's Call button: finds or makes the DM, then calls. */
+  const callPerson = async (uid: string) => {
+    try {
+      const c = dmWith(uid) ?? (await backend.chat(meId).openDm(uid));
+      await calls.start(c.id);
+    } catch {
+      /* calls shows its own error */
+    }
   };
   const openPerson = (uid: string) => {
     setTab('chat');
@@ -105,12 +125,12 @@ export function AppShell() {
 
   // Right-hand panel: profile > thread > channel details.
   let right: ReactNode = null;
-  if (profile) right = <ProfilePanel key={profile.id} person={profile} onClose={() => setProfileId(null)} onMessage={profile.id === meId ? undefined : () => openPerson(profile.id)} />;
+  if (profile) right = <ProfilePanel key={profile.id} person={profile} onClose={() => setProfileId(null)} onMessage={profile.id === meId ? undefined : () => openPerson(profile.id)} onCall={profile.id === meId ? undefined : () => void callPerson(profile.id)} />;
   else if (active && chat.threadId) right = <ThreadPanel c={active} />;
   else if (active && detailsOpen && tab === 'chat') {
     const partner = dmPartner(active, meId);
     const p = partner ? people.find((x) => x.id === partner) : null;
-    right = p ? <ProfilePanel key={p.id} person={p} onClose={() => setDetailsOpen(false)} /> : <DetailsPanel c={active} onClose={() => setDetailsOpen(false)} />;
+    right = p ? <ProfilePanel key={p.id} person={p} onClose={() => setDetailsOpen(false)} onMessage={() => openPerson(p.id)} onCall={() => void callPerson(p.id)} /> : <DetailsPanel c={active} onClose={() => setDetailsOpen(false)} />;
   }
 
   return (
@@ -122,7 +142,15 @@ export function AppShell() {
           <button type="button" className="icon-btn" onClick={calls.clearError} aria-label="Dismiss"><Icon name="x" size={16} /></button>
         </div>
       ) : null}
+      <AlertsWatcher onOpenConversation={openConversation} />
       {modal === 'call' ? <StartCallModal onClose={() => setModal(null)} /> : null}
+      {modal === 'schedule' ? <ScheduleModal meeting={null} onClose={() => setModal(null)} /> : null}
+      {meetings.error && modal !== 'schedule' ? (
+        <div className="toast" role="alert">
+          {meetings.error}
+          <button type="button" className="icon-btn" onClick={meetings.clearError} aria-label="Dismiss"><Icon name="x" size={16} /></button>
+        </div>
+      ) : null}
       {chat.error ? (
         <div className="toast" role="alert">
           {chat.error}
@@ -135,7 +163,8 @@ export function AppShell() {
 
       {/* ---------- Desktop ---------- */}
       <div className="d-app desk-only">
-        <Rail tab={tab} setTab={setTab} unread={totalUnread} />
+        <Rail tab={tab} setTab={(t) => { setProfileId(null); setTab(t); }} unread={totalUnread} bellOpen={bellOpen} setBellOpen={setBellOpen} />
+        {bellOpen ? <NotificationsPopover onClose={() => setBellOpen(false)} onOpenConversation={openAt} onTab={(t) => setTab(t)} /> : null}
         <aside className="side" aria-label="Workspace navigation">
           <div className="side-h">
             <div>
@@ -191,7 +220,7 @@ export function AppShell() {
             </nav>
           </div>
           {calls.current ? null : <GetAppCard />}
-          <MeCard me={me} status={myStatus} onProfile={() => setProfileId(me.id)} />
+          <MeCard me={me} status={myStatus} onProfile={() => setProfileId(me.id)} onSettings={() => { setProfileId(null); setTab('settings'); }} />
         </aside>
         {tab === 'calls' && calls.current ? (
           <CallStage panel={callPanel} setPanel={setCallPanel} onMinimise={() => { setTab('chat'); chat.open(calls.current!.conversationId); }} />
@@ -199,20 +228,26 @@ export function AppShell() {
           <CallsPage onStart={() => setModal('call')} />
         ) : tab === 'files' ? (
           <FilesPage onOpenConversation={openConversation} />
+        ) : tab === 'meet' ? (
+          <MeetingsPage onStartInstant={() => setModal('call')} onOpenConversation={openConversation} />
+        ) : tab === 'settings' ? (
+          <SettingsPage />
+        ) : tab === 'home' ? (
+          <HomePage onOpenConversation={openConversation} onTab={setTab} onNewGroup={() => setModal('group')} onStartCall={() => setModal('call')} onSchedule={() => setModal('schedule')} />
         ) : tab === 'chat' && active ? (
           <ChatView c={active} detailsOpen={detailsOpen && !chat.threadId} onToggleDetails={() => { chat.openThread(null); setProfileId(null); setDetailsOpen((o) => !o); }} />
         ) : (
           <main className="main">
             <div className="top">
               <div>
-                <h2><Icon name={COMING[tab === 'me' ? 'chat' : tab].icon} size={20} />{COMING[tab === 'me' ? 'chat' : tab].title}</h2>
+                <h2><Icon name="msg" size={20} />Chat</h2>
                 <div className="sub">{people.filter((p) => statusOf(p) === 'online').length} online · {plural(people.length, 'member')}</div>
               </div>
             </div>
-            <Empty tab={tab === 'me' ? 'chat' : tab} name={me.fullName} />
+            <Empty name={me.fullName} />
           </main>
         )}
-        {tab === 'files' || tab === 'calls' ? null : right}
+        {tab === 'chat' || tab === 'home' || tab === 'me' ? right : null}
       </div>
 
       {/* ---------- Mobile (design's m-home / m-chat) ---------- */}
@@ -221,10 +256,14 @@ export function AppShell() {
           <MobileCall onMinimise={() => { setTab('chat'); chat.open(calls.current!.conversationId); }} />
         ) : mobileNewGroup ? (
           <MobileNewGroup onCancel={() => setMobileNewGroup(false)} />
+        ) : tab === 'me' && mobileSettings && !profile ? (
+          <SettingsPage mobile onBack={() => setMobileSettings(false)} />
         ) : profile || tab === 'me' ? (
           <div className="mob-profile">
-            <ProfilePanel key={(profile ?? me).id} person={profile ?? me} onClose={() => { setProfileId(null); if (tab === 'me') setTab('chat'); }} onMessage={profile && profile.id !== meId ? () => openPerson(profile.id) : undefined} />
-            {!profile ? <MobileStatus status={myStatus} /> : null}
+            <ProfilePanel key={(profile ?? me).id} person={profile ?? me} onClose={() => { setProfileId(null); if (tab === 'me') setTab('chat'); }}
+              onMessage={profile && profile.id !== meId ? () => openPerson(profile.id) : undefined}
+              onCall={profile && profile.id !== meId ? () => void callPerson(profile.id) : undefined} />
+            {!profile ? <MobileStatus status={myStatus} onSettings={() => setMobileSettings(true)} /> : null}
           </div>
         ) : tab === 'chat' && active ? (
           <MobileChat c={active} onBack={() => chat.open(null)} onProfile={(uid) => setProfileId(uid)} />
@@ -232,16 +271,18 @@ export function AppShell() {
           <MobileFiles />
         ) : tab === 'calls' ? (
           <MobileCalls onStart={() => setModal('call')} />
+        ) : tab === 'meet' ? (
+          <MobileMeetings onStartInstant={() => setModal('call')} onOpenConversation={openConversation} />
         ) : tab === 'chat' ? (
           <MobileHome onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} unread={unread} />
         ) : (
-          <Empty tab={tab} name={me.fullName} />
+          <Empty name={me.fullName} />
         )}
         {calls.current && tab !== 'calls' ? <MobileReturnBar onOpen={() => { setProfileId(null); setTab('calls'); }} /> : null}
         {!(tab === 'chat' && active && !profile) && !mobileNewGroup && !(tab === 'calls' && calls.current) ? (
           <nav className="tabbar" aria-label="Sections">
             {([['msg', 'Chats', 'chat'], ['phone', 'Calls', 'calls'], ['folder', 'Files', 'files'], ['cal', 'Meetings', 'meet'], ['user', 'Profile', 'me']] as const).map(([i, l, k]) => (
-              <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => { setProfileId(null); setTab(k); }} aria-current={tab === k ? 'page' : undefined}>
+              <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => { setProfileId(null); setMobileSettings(false); setTab(k); }} aria-current={tab === k ? 'page' : undefined}>
                 <Icon name={i} />{l}
                 {k === 'chat' && totalUnread ? <span className="badge">{totalUnread}</span> : null}
               </button>
@@ -253,26 +294,31 @@ export function AppShell() {
   );
 }
 
-function Rail({ tab, setTab, unread }: { tab: Tab; setTab(t: Tab): void; unread: number }) {
-  // Same items as the design's rail. Home and Chat both open chat until a Home dashboard exists.
-  const items: [IconName, string, Tab, string][] = [['home', 'Home', 'chat', 'home'], ['msg', 'Chat', 'chat', 'chat'], ['phone', 'Calls', 'calls', 'calls'], ['folder', 'Files', 'files', 'files'], ['cal', 'Meetings', 'meet', 'meet']];
+function Rail({ tab, setTab, unread, bellOpen, setBellOpen }: { tab: Tab; setTab(t: Tab): void; unread: number; bellOpen: boolean; setBellOpen(o: boolean): void }) {
+  const feed = useNotificationFeed();
+  const items: [IconName, string, Tab][] = [['home', 'Home', 'home'], ['msg', 'Chat', 'chat'], ['phone', 'Calls', 'calls'], ['folder', 'Files', 'files'], ['cal', 'Meetings', 'meet']];
   return (
     <nav className="rail" aria-label="Main">
       <div className="logo" aria-hidden="true">P</div>
-      {items.map(([i, l, k, id]) => (
-        <button key={id} type="button" className={tab === k && id !== 'home' ? 'on' : ''} onClick={() => setTab(k)} aria-current={tab === k && id !== 'home' ? 'page' : undefined}>
+      {items.map(([i, l, k]) => (
+        <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}>
           <Icon name={i} />{l}
-          {id === 'chat' && unread ? <span className="badge">{unread}</span> : null}
+          {k === 'chat' && unread ? <span className="badge">{unread}</span> : null}
         </button>
       ))}
       <div className="sp" />
-      <button type="button" disabled aria-label="Notifications (coming soon)"><Icon name="bell" /></button>
+      <button type="button" className={`bell-btn ${bellOpen ? 'on' : ''}`} onClick={() => setBellOpen(!bellOpen)} aria-expanded={bellOpen} aria-label={`Notifications${feed.unseen ? `, ${feed.unseen} new` : ''}`}>
+        <Icon name="bell" />{feed.unseen ? <span className="badge">{feed.unseen}</span> : null}
+      </button>
+      <button type="button" className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')} aria-current={tab === 'settings' ? 'page' : undefined} aria-label="Settings" title="Settings">
+        <Icon name="settings" />
+      </button>
     </nav>
   );
 }
 
 /** Your card at the bottom of the sidebar, with the status menu. */
-function MeCard({ me, status, onProfile }: { me: Profile; status: PresenceStatus; onProfile(): void }) {
+function MeCard({ me, status, onProfile, onSettings }: { me: Profile; status: PresenceStatus; onProfile(): void; onSettings(): void }) {
   const { statusChoice, setStatusChoice } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -308,6 +354,7 @@ function MeCard({ me, status, onProfile }: { me: Profile; status: PresenceStatus
           </button>
           <hr />
           <button role="menuitem" onClick={pick(onProfile)}><Icon name="user" size={16} />Profile</button>
+          <button role="menuitem" onClick={pick(onSettings)}><Icon name="settings" size={16} />Settings</button>
           <button role="menuitem" onClick={pick(() => void backend.signOut())}><Icon name="left" size={16} />Sign out</button>
         </div>
       ) : null}
@@ -315,7 +362,7 @@ function MeCard({ me, status, onProfile }: { me: Profile; status: PresenceStatus
   );
 }
 
-function MobileStatus({ status }: { status: PresenceStatus }) {
+function MobileStatus({ status, onSettings }: { status: PresenceStatus; onSettings(): void }) {
   const { statusChoice, setStatusChoice } = useAuth();
   return (
     <div className="rsec mob-status">
@@ -324,19 +371,19 @@ function MobileStatus({ status }: { status: PresenceStatus }) {
         <button type="button" className={statusChoice === 'auto' ? 'on' : ''} onClick={() => setStatusChoice('auto')}><i className="mdot online" />Active</button>
         <button type="button" className={statusChoice === 'away' ? 'on' : ''} onClick={() => setStatusChoice('away')}><i className="mdot away" />Away</button>
       </div>
-      <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={() => void backend.signOut()}>Sign out</button>
+      <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={onSettings}><Icon name="settings" size={16} />Settings</button>
+      <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => void backend.signOut()}>Sign out</button>
     </div>
   );
 }
 
-/** NEW: empty state in the design's style, for areas later modules fill. */
-function Empty({ tab, name }: { tab: Exclude<Tab, 'me'>; name: string }) {
-  const c = COMING[tab];
+/** NEW: shown in Chat before a conversation is picked. */
+function Empty({ name }: { name: string }) {
   return (
     <section className="empty" aria-live="polite">
-      <span className="empty-ic"><Icon name={c.icon} size={30} /></span>
-      {tab === 'chat' ? <h3>Hi {name.split(' ')[0]} 👋</h3> : <h3>{c.title}</h3>}
-      <p>{c.body}</p>
+      <span className="empty-ic"><Icon name="msg" size={30} /></span>
+      <h3>Hi {name.split(' ')[0]} 👋</h3>
+      <p>Pick a channel or a person on the left to start chatting.</p>
     </section>
   );
 }

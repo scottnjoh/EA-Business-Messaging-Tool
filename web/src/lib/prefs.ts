@@ -1,0 +1,91 @@
+/**
+ * Your settings on this device (Settings screen). Kept in localStorage, because most of
+ * them are about this computer or phone: its microphone, its speakers, its alerts.
+ */
+import { useSyncExternalStore } from 'react';
+
+export type NotifyLevel = 'all' | 'mentions' | 'none';
+export type TextSize = 'normal' | 'large' | 'larger';
+
+export interface Prefs {
+  /** Desktop alerts: every message, only DMs and @mentions, or none. */
+  notify: NotifyLevel;
+  /** Message sound and ringtone. */
+  sounds: boolean;
+  /** Chosen microphone and speaker (device ids); empty = the system default. */
+  micId: string;
+  speakerId: string;
+  /** Start every call with your microphone off. */
+  joinMuted: boolean;
+  textSize: TextSize;
+  reduceMotion: boolean;
+  /** Enter sends (Shift+Enter for a new line); off = Ctrl/⌘+Enter sends. */
+  enterSends: boolean;
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  notify: 'mentions', sounds: true, micId: '', speakerId: '', joinMuted: false, textSize: 'normal', reduceMotion: false, enterSends: true,
+};
+
+const KEY = 'parley.prefs.v1';
+const subs = new Set<() => void>();
+let cache: Prefs | null = null;
+
+export function getPrefs(): Prefs {
+  if (cache) return cache;
+  try {
+    cache = { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>) };
+  } catch {
+    cache = { ...DEFAULT_PREFS };
+  }
+  return cache;
+}
+
+export function setPrefs(patch: Partial<Prefs>): void {
+  cache = { ...getPrefs(), ...patch };
+  localStorage.setItem(KEY, JSON.stringify(cache));
+  applyPrefs();
+  subs.forEach((f) => f());
+}
+
+/** For tests. */
+export function resetPrefs(): void {
+  cache = null;
+  localStorage.removeItem(KEY);
+  applyPrefs();
+  subs.forEach((f) => f());
+}
+
+export function usePrefs(): Prefs {
+  return useSyncExternalStore(
+    (f) => {
+      subs.add(f);
+      return () => {
+        subs.delete(f);
+      };
+    },
+    getPrefs,
+    getPrefs,
+  );
+}
+
+const ZOOM: Record<TextSize, string> = { normal: '1', large: '1.1', larger: '1.2' };
+
+/** Text size and reduced motion apply to the whole page. */
+export function applyPrefs(): void {
+  if (typeof document === 'undefined') return;
+  const p = getPrefs();
+  const root = document.documentElement;
+  root.style.setProperty('--app-zoom', ZOOM[p.textSize]);
+  root.classList.toggle('reduce-motion', p.reduceMotion);
+}
+
+if (typeof window !== 'undefined') {
+  // Another tab changed a setting.
+  window.addEventListener('storage', (e) => {
+    if (e.key !== KEY) return;
+    cache = null;
+    applyPrefs();
+    subs.forEach((f) => f());
+  });
+}

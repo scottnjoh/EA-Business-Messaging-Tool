@@ -19,7 +19,7 @@ export function useIsAdmin(c: Conversation | null): boolean {
 }
 
 /** The design's on/off switch row (".tg" with ".sw"), as an accessible switch. */
-function Toggle({ icon, label, on, onChange, disabled }: { icon: IconName; label: string; on: boolean; onChange(v: boolean): void; disabled?: boolean }) {
+export function Toggle({ icon, label, on, onChange, disabled }: { icon: IconName; label: string; on: boolean; onChange(v: boolean): void; disabled?: boolean }) {
   return (
     <button type="button" className="tg" role="switch" aria-checked={on} disabled={disabled} onClick={() => onChange(!on)}>
       <Icon name={icon} />{label}<span className={`sw ${on ? '' : 'off'}`} aria-hidden="true" />

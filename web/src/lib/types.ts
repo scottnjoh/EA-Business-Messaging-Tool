@@ -65,6 +65,14 @@ export interface Backend {
   chat(userId: string): ChatApi;
   /** Audio calls for the signed-in user (module 5). */
   calls(userId: string): CallApi;
+  /** Scheduled meetings for the signed-in user. */
+  meetings(userId: string): MeetingApi;
+  /** Signs you out on every device and browser, not just this one. */
+  signOutEverywhere(): Promise<void>;
+  /** Workspace admins: make someone an admin or a member. The last admin can't step down. */
+  setWorkspaceRole(userId: string, role: Profile['role']): Promise<void>;
+  /** Workspace admins: email someone an invite to join. */
+  invite(email: string): Promise<void>;
 }
 
 // ---------------------------------------------------------------- Chat (module 2)
@@ -288,5 +296,38 @@ export interface CallApi {
   /** Connects to the call's audio. */
   connect(callId: string): Promise<MediaSession>;
   /** Something about calls changed: reload. Returns an unsubscribe function. */
+  subscribe(onChange: () => void): () => void;
+}
+
+// ---------------------------------------------------------------- Meetings
+
+/** A planned call in a conversation. Joining it starts or joins that conversation's call. */
+export interface Meeting {
+  id: string;
+  conversationId: string;
+  title: string;
+  agenda: string;
+  startsAt: string;
+  durationMin: number;
+  createdBy: string;
+  cancelledAt: string | null;
+}
+
+export interface NewMeeting {
+  conversationId: string;
+  title: string;
+  agenda: string;
+  startsAt: string;
+  durationMin: number;
+}
+
+/** Meeting operations. Only members of the conversation see or schedule its meetings. */
+export interface MeetingApi {
+  /** Meetings in your conversations, cancelled ones included, by start time. */
+  list(): Promise<Meeting[]>;
+  schedule(m: NewMeeting): Promise<string>;
+  /** Organiser or conversation admin only. */
+  update(id: string, m: Omit<NewMeeting, 'conversationId'>): Promise<void>;
+  cancel(id: string): Promise<void>;
   subscribe(onChange: () => void): () => void;
 }

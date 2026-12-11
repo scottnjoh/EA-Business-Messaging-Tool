@@ -1,0 +1,498 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { backend } from '../lib/backend';
+import { useAuth } from '../lib/auth';
+import { useChat } from '../lib/chat';
+import { conversationTitle } from '../lib/chatRules';
+import { WORKSPACE } from '../lib/config';
+import { formatBytes, STORAGE_QUOTA_BYTES } from '../lib/files';
+import { useInstallOffer } from '../lib/install';
+import { setPrefs, usePrefs, type NotifyLevel, type TextSize } from '../lib/prefs';
+import type { Profile } from '../lib/types';
+import { validateEmail, validateNewPassword } from '../lib/validation';
+import { Avatar } from '../ui/Avatar';
+import { Icon } from '../ui/Icon';
+import type { IconName } from '../ui/iconPaths';
+import { Toggle } from './chat/Groups';
+import { EditProfile } from './ProfilePanel';
+import { useAvailable } from './GetApp';
+
+export type SettingsSection = 'profile' | 'notifications' | 'audio' | 'appearance' | 'privacy' | 'workspace' | 'app';
+
+const SECTIONS: [SettingsSection, IconName, string, string][] = [
+  ['profile', 'user', 'Profile', 'Name, photo and status'],
+  ['notifications', 'bell', 'Notifications', 'Alerts, sounds and muted chats'],
+  ['audio', 'mic', 'Calls and audio', 'Microphone, speaker and joining calls'],
+  ['appearance', 'type', 'Appearance', 'Text size, motion and sending'],
+  ['privacy', 'shield', 'Privacy and security', 'Password and signed-in devices'],
+  ['workspace', 'users', 'Workspace', 'Members, admins and invites'],
+  ['app', 'download', 'Get the app', 'Desktop app and phone install'],
+];
+
+/** NEW SCREEN (not in the design): Settings, in the design's main area style with a section list. */
+export function SettingsPage({ mobile = false, onBack }: { mobile?: boolean; onBack?(): void }) {
+  const [section, setSection] = useState<SettingsSection | null>(mobile ? null : 'profile');
+  const current = SECTIONS.find((s) => s[0] === section);
+
+  if (mobile && !current) {
+    return (
+      <div className="mob-settings">
+        <div className="mh2">
+          {onBack ? <button type="button" className="round" onClick={onBack} aria-label="Back"><Icon name="left" /></button> : null}
+          <h1>Settings</h1>
+        </div>
+        <nav className="set-list" aria-label="Settings sections">
+          {SECTIONS.map(([id, icon, label, sub]) => (
+            <button key={id} type="button" onClick={() => setSection(id)}>
+              <span className="set-ic"><Icon name={icon} size={18} /></span>
+              <span><b>{label}</b><small>{sub}</small></span>
+              <Icon name="right" size={16} />
+            </button>
+          ))}
+        </nav>
+      </div>
+    );
+  }
+
+  const body = current ? <Section id={current[0]} /> : null;
+  if (mobile) {
+    return (
+      <div className="mob-settings">
+        <div className="mh2">
+          <button type="button" className="round" onClick={() => setSection(null)} aria-label="Back to settings"><Icon name="left" /></button>
+          <h1 style={{ fontSize: 22 }}>{current?.[2]}</h1>
+        </div>
+        <div className="set-body">{body}</div>
+      </div>
+    );
+  }
+  return (
+    <main className="main settings-page">
+      <div className="top">
+        <div>
+          <h2><Icon name="settings" size={20} />Settings</h2>
+          <div className="sub">Your account, this device and the {WORKSPACE} workspace</div>
+        </div>
+      </div>
+      <div className="set-wrap">
+        <nav className="set-nav" aria-label="Settings sections">
+          {SECTIONS.map(([id, icon, label]) => (
+            <button key={id} type="button" className={section === id ? 'on' : ''} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
+              <Icon name={icon} size={17} />{label}
+            </button>
+          ))}
+        </nav>
+        <div className="set-body" key={section}>
+          <h3>{current?.[2]}</h3>
+          <p className="set-sub">{current?.[3]}</p>
+          {body}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function Section({ id }: { id: SettingsSection }) {
+  switch (id) {
+    case 'profile': return <ProfileSettings />;
+    case 'notifications': return <NotificationSettings />;
+    case 'audio': return <AudioSettings />;
+    case 'appearance': return <AppearanceSettings />;
+    case 'privacy': return <PrivacySettings />;
+    case 'workspace': return <WorkspaceSettings />;
+    case 'app': return <AppSettings />;
+  }
+}
+
+function Card({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
+  return (
+    <section className="set-card" aria-label={title}>
+      <h4>{title}</h4>
+      {children}
+      {note ? <p className="hint">{note}</p> : null}
+    </section>
+  );
+}
+
+function Choice<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: [T, string, string?][]; onChange(v: T): void }) {
+  return (
+    <div className="set-choices" role="radiogroup" aria-label={name}>
+      {options.map(([v, label, sub]) => (
+        <label key={v} className={`set-choice ${value === v ? 'on' : ''}`}>
+          <input type="radio" name={name} className="sr-only" checked={value === v} onChange={() => onChange(v)} />
+          <span className="rdot" aria-hidden="true" />
+          <span><b>{label}</b>{sub ? <small>{sub}</small> : null}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Profile
+
+function ProfileSettings() {
+  const { me, statusChoice, setStatusChoice } = useAuth();
+  const [saved, setSaved] = useState(0);
+  if (!me) return null;
+  return (
+    <>
+      <Card title="Status">
+        <Choice name="Status" value={statusChoice} onChange={setStatusChoice}
+          options={[['auto', 'Active', 'Switches to Away after 5 minutes without activity'], ['away', 'Away', 'Stay Away until you change it']]} />
+      </Card>
+      <div className="set-card set-profile">
+        <div className="set-me"><Avatar person={me} size={56} radius={18} /><div><b>{me.fullName}</b><small>{me.email}{me.role === 'admin' ? ' · Workspace admin' : ''}</small></div></div>
+        <EditProfile key={saved} person={me} title="Details" onDone={() => setSaved((n) => n + 1)} />
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Notifications
+
+function permission(): NotificationPermission | 'unsupported' {
+  return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
+}
+
+function NotificationSettings() {
+  const prefs = usePrefs();
+  const chat = useChat();
+  const { me, people } = useAuth();
+  const [perm, setPerm] = useState(permission);
+  const muted = chat.conversations.filter((c) => me && c.mutedBy.includes(me.id));
+  const ask = async () => {
+    if (typeof Notification === 'undefined') return;
+    setPerm(await Notification.requestPermission());
+  };
+  const pick = (v: NotifyLevel) => {
+    setPrefs({ notify: v });
+    if (v !== 'none' && perm === 'default') void ask();
+  };
+  return (
+    <>
+      <Card title="Desktop alerts" note="Alerts show when Parley is in the background. Muted chats never alert.">
+        <Choice name="Desktop alerts" value={prefs.notify} onChange={pick} options={[
+          ['all', 'Every new message'],
+          ['mentions', 'Direct messages and @mentions', 'Recommended'],
+          ['none', 'Nothing'],
+        ]} />
+        {prefs.notify !== 'none' && perm !== 'granted' ? (
+          <div className="set-warn">
+            {perm === 'denied' ? 'Your browser is blocking alerts from Parley. Allow them in the browser’s site settings (the lock icon by the address).'
+              : perm === 'unsupported' ? 'This browser can’t show alerts. Parley still shows a badge and plays sounds.'
+                : <>Your browser needs your OK to show alerts. <button type="button" className="btn btn-primary btn-sm" onClick={() => void ask()}>Allow alerts</button></>}
+          </div>
+        ) : null}
+      </Card>
+      <Card title="Sounds">
+        <div className="toggles one">
+          <Toggle icon="music" label="Play sounds for new messages and incoming calls" on={prefs.sounds} onChange={(v) => setPrefs({ sounds: v })} />
+        </div>
+      </Card>
+      <Card title={`Muted chats · ${muted.length}`} note="Mute a chat from its details panel.">
+        {muted.length ? muted.map((c) => (
+          <div className="set-row" key={c.id}>
+            <Icon name={c.kind === 'channel' ? 'hash' : c.kind === 'group' ? 'users' : 'user'} size={16} />
+            <span>{conversationTitle(c, me?.id ?? '', people)}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void chat.setMuted(c.id, false)}>Unmute</button>
+          </div>
+        )) : <p className="muted">No muted chats.</p>}
+      </Card>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Calls and audio
+
+function useDevices() {
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const refresh = () => navigator.mediaDevices?.enumerateDevices?.().then(setDevices, () => setDevices([]));
+  useEffect(() => {
+    void refresh();
+    navigator.mediaDevices?.addEventListener?.('devicechange', refresh);
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', refresh);
+  }, []);
+  return { devices, refresh };
+}
+
+function AudioSettings() {
+  const prefs = usePrefs();
+  const { devices, refresh } = useDevices();
+  const [level, setLevel] = useState<number | null>(null);
+  const [err, setErr] = useState('');
+  const stop = useRef<() => void>(() => {});
+  const mics = devices.filter((d) => d.kind === 'audioinput');
+  const speakers = devices.filter((d) => d.kind === 'audiooutput');
+  const named = devices.some((d) => d.label);
+  const canPickSpeaker = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+
+  useEffect(() => () => stop.current(), []);
+
+  const testMic = async () => {
+    if (level !== null) {
+      stop.current();
+      return;
+    }
+    setErr('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: prefs.micId ? { deviceId: { ideal: prefs.micId } } : true });
+      void refresh(); // labels appear once the microphone is allowed
+      const ctx = new AudioContext();
+      const an = ctx.createAnalyser();
+      an.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      const t = window.setInterval(() => {
+        an.getByteTimeDomainData(buf);
+        let peak = 0;
+        for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+        setLevel(Math.min(1, peak / 64));
+      }, 80);
+      stop.current = () => {
+        window.clearInterval(t);
+        stream.getTracks().forEach((x) => x.stop());
+        void ctx.close();
+        setLevel(null);
+        stop.current = () => {};
+      };
+    } catch {
+      setErr('Parley can’t use your microphone. Allow it in your browser’s site settings, and check one is plugged in.');
+    }
+  };
+
+  const testSpeaker = async () => {
+    const ctx = new AudioContext();
+    const dest = ctx.createMediaStreamDestination();
+    const audio = new Audio();
+    audio.srcObject = dest.stream;
+    if (prefs.speakerId && canPickSpeaker) await (audio as HTMLAudioElement & { setSinkId(id: string): Promise<void> }).setSinkId(prefs.speakerId).catch(() => {});
+    void audio.play();
+    [0, 0.25, 0.5].forEach((at, i) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.value = [523, 659, 784][i];
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + at);
+      g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + at + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.22);
+      o.connect(g).connect(dest);
+      o.start(ctx.currentTime + at);
+      o.stop(ctx.currentTime + at + 0.24);
+    });
+    window.setTimeout(() => { audio.pause(); void ctx.close(); }, 1000);
+  };
+
+  return (
+    <>
+      <Card title="Microphone" note={named ? 'Applies to your next call.' : 'Press “Test microphone” once so your browser shows the device names.'}>
+        <div className="inp">
+          <Icon name="mic" size={16} />
+          <select aria-label="Microphone" value={prefs.micId} onChange={(e) => { stop.current(); setPrefs({ micId: e.target.value }); }}>
+            <option value="">System default</option>
+            {mics.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Microphone ${i + 1}`}</option>)}
+          </select>
+        </div>
+        <div className="set-test">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void testMic()}>{level === null ? 'Test microphone' : 'Stop test'}</button>
+          {level !== null ? <span className="meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${Math.round(level * 100)}%` }} /></span> : <span className="muted">Speak and watch the bar move.</span>}
+        </div>
+        {err ? <p className="form-err" role="alert">{err}</p> : null}
+      </Card>
+      <Card title="Speaker" note={canPickSpeaker ? 'Applies to your next call.' : 'This browser always uses the system speaker. Change it in your computer’s sound settings.'}>
+        {canPickSpeaker ? (
+          <div className="inp">
+            <Icon name="vol" size={16} />
+            <select aria-label="Speaker" value={prefs.speakerId} onChange={(e) => setPrefs({ speakerId: e.target.value })}>
+              <option value="">System default</option>
+              {speakers.filter((d) => d.deviceId && d.deviceId !== 'default').map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Speaker ${i + 1}`}</option>)}
+            </select>
+          </div>
+        ) : null}
+        <div className="set-test"><button type="button" className="btn btn-ghost btn-sm" onClick={() => void testSpeaker()}>Play a test sound</button></div>
+      </Card>
+      <Card title="Joining calls">
+        <div className="toggles one">
+          <Toggle icon="micoff" label="Join calls with my microphone off" on={prefs.joinMuted} onChange={(v) => setPrefs({ joinMuted: v })} />
+        </div>
+      </Card>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Appearance
+
+function AppearanceSettings() {
+  const prefs = usePrefs();
+  return (
+    <>
+      <Card title="Text size" note="Makes everything in Parley bigger on this device.">
+        <Choice<TextSize> name="Text size" value={prefs.textSize} onChange={(v) => setPrefs({ textSize: v })}
+          options={[['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']]} />
+      </Card>
+      <Card title="Motion">
+        <div className="toggles one">
+          <Toggle icon="sparkle" label="Reduce animations" on={prefs.reduceMotion} onChange={(v) => setPrefs({ reduceMotion: v })} />
+        </div>
+      </Card>
+      <Card title="Sending messages">
+        <Choice name="Sending messages" value={prefs.enterSends ? 'enter' : 'ctrl'} onChange={(v) => setPrefs({ enterSends: v === 'enter' })}
+          options={[['enter', 'Enter sends', 'Shift+Enter starts a new line'], ['ctrl', 'Ctrl+Enter sends', 'Enter starts a new line (⌘+Enter on Mac)']]} />
+      </Card>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Privacy and security
+
+function PrivacySettings() {
+  const [pw, setPw] = useState('');
+  const [pw2, setPw2] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const change = async (e: FormEvent) => {
+    e.preventDefault();
+    const v = validateNewPassword(pw);
+    if (v) return setMsg({ ok: false, text: v });
+    if (pw !== pw2) return setMsg({ ok: false, text: 'The two passwords don’t match.' });
+    setBusy(true);
+    try {
+      await backend.setPassword(pw);
+      setPw('');
+      setPw2('');
+      setMsg({ ok: true, text: 'Password changed.' });
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not change the password.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <Card title="Change password" note="At least 10 characters, with a letter and a number. You can also sign in with an emailed link.">
+        <form onSubmit={change} noValidate className="set-form">
+          <div className="field"><label htmlFor="pw-new">New password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-new" type="password" autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); setMsg(null); }} /></div></div>
+          <div className="field"><label htmlFor="pw-again">Type it again</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-again" type="password" autoComplete="new-password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMsg(null); }} /></div></div>
+          {msg ? <p className={msg.ok ? 'set-ok' : 'form-err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p> : null}
+          <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
+        </form>
+      </Card>
+      <Card title="Signed-in devices" note="Lost a laptop or phone? Sign out everywhere, then sign in again here.">
+        <div className="set-acts">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void backend.signOut()}><Icon name="logout" size={15} />Sign out on this device</button>
+          {confirmAll ? (
+            <>
+              <span>Sign out of Parley on every device?</span>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmAll(false)}>Cancel</button>
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => void backend.signOutEverywhere()}>Sign out everywhere</button>
+            </>
+          ) : <button type="button" className="btn btn-ghost btn-sm danger-text" onClick={() => setConfirmAll(true)}>Sign out everywhere</button>}
+        </div>
+      </Card>
+      <Card title="Your data">
+        <p className="set-p">Messages, files and call notes are stored in your workspace’s own database and file storage, and travel encrypted (HTTPS and WebRTC). Call audio is never recorded. Call notes stay private to you unless you share them.</p>
+      </Card>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Workspace
+
+function WorkspaceSettings() {
+  const { me, people, refreshPeople } = useAuth();
+  const chat = useChat();
+  const isAdmin = me?.role === 'admin';
+  const [email, setEmail] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [used, setUsed] = useState<number | null>(null);
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    void chat.storageUsed().then(setUsed, () => setUsed(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const invite = async (e: FormEvent) => {
+    e.preventDefault();
+    const v = validateEmail(email);
+    if (v) return setMsg({ ok: false, text: v });
+    setBusy(true);
+    try {
+      await backend.invite(email);
+      setMsg({ ok: true, text: `Invite sent to ${email.trim()}. They choose a password from the email.` });
+      setEmail('');
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not send the invite.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const setRole = async (p: Profile, role: Profile['role']) => {
+    try {
+      await backend.setWorkspaceRole(p.id, role);
+      await refreshPeople();
+      setMsg({ ok: true, text: `${p.fullName} is now ${role === 'admin' ? 'an admin' : 'a member'}.` });
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not change the role.' });
+    }
+  };
+  const term = q.trim().toLowerCase();
+  const shown = people.filter((p) => !term || p.fullName.toLowerCase().includes(term) || p.email.toLowerCase().includes(term));
+
+  return (
+    <>
+      <Card title={WORKSPACE}>
+        <div className="wstats">
+          <div><b>{people.length}</b><span>Members</span></div>
+          <div><b>{people.filter((p) => p.role === 'admin').length}</b><span>Admins</span></div>
+          <div><b>{used === null ? '—' : formatBytes(used)}</b><span>of {formatBytes(STORAGE_QUOTA_BYTES)} files</span></div>
+        </div>
+      </Card>
+      {isAdmin ? (
+        <Card title="Invite people" note="Only people you invite can join. They get an email with a link to set their password.">
+          <form className="set-inline" onSubmit={invite} noValidate>
+            <div className="inp"><Icon name="mail" size={16} /><input type="email" aria-label="Email to invite" placeholder="name@company.com" value={email} onChange={(e) => { setEmail(e.target.value); setMsg(null); }} /></div>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy}><Icon name="userplus" size={15} />{busy ? 'Sending…' : 'Send invite'}</button>
+          </form>
+        </Card>
+      ) : null}
+      {msg ? <p className={msg.ok ? 'set-ok' : 'form-err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p> : null}
+      <Card title={`Members · ${people.length}`} note={isAdmin ? 'Admins can create channels, invite people and change roles.' : 'Ask a workspace admin to invite people or change roles.'}>
+        <div className="inp" style={{ marginBottom: 10 }}><Icon name="search" size={16} /><input aria-label="Search members" placeholder="Search members" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="set-members">
+          {shown.map((p) => (
+            <div className="set-row" key={p.id}>
+              <Avatar person={p} size={32} />
+              <span><b>{p.fullName}{p.id === me?.id ? ' (you)' : ''}</b><small>{p.email}</small></span>
+              {isAdmin ? (
+                <select aria-label={`Role for ${p.fullName}`} value={p.role} onChange={(e) => void setRole(p, e.target.value as Profile['role'])}>
+                  <option value="member">Member</option>
+                  <option value="admin">Admin</option>
+                </select>
+              ) : <span className={`role-tag ${p.role}`}>{p.role === 'admin' ? 'Admin' : 'Member'}</span>}
+            </div>
+          ))}
+        </div>
+      </Card>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Get the app
+
+function AppSettings() {
+  const offer = useInstallOffer();
+  const available = useAvailable(offer.desktopUrl);
+  return (
+    <>
+      <Card title="Desktop app" note="Calls and alerts keep working when your browser is closed. Sign in with an emailed code.">
+        {offer.desktopUrl && available ? (
+          <a className="btn btn-primary btn-sm" href={offer.desktopUrl} download><Icon name="download" size={15} />Download for {offer.platform === 'mac' ? 'Mac' : 'Windows'}</a>
+        ) : offer.desktopUrl ? <p className="set-p">The desktop app isn’t ready to download yet. Your admin will share it soon.</p>
+          : <p className="set-p">The desktop app is for Windows. Open Parley on a Windows computer to download it.</p>}
+      </Card>
+      <Card title="Phone" note="On iPhone: Safari → Share → Add to Home Screen. On Android: browser menu → Install app.">
+        {offer.canPrompt ? <button type="button" className="btn btn-primary btn-sm" onClick={() => void offer.prompt()}><Icon name="download" size={15} />Install Parley</button>
+          : <p className="set-p">Open Parley in your phone’s browser and add it to your home screen. It opens full screen, like an app.</p>}
+      </Card>
+    </>
+  );
+}

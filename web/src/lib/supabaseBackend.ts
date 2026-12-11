@@ -2,6 +2,7 @@ import { inDesktopApp } from './desktop';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseChat } from './supabaseChat';
 import { createSupabaseCalls } from './supabaseCalls';
+import { createSupabaseMeetings } from './supabaseMeetings';
 import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
 
 /** Row shape of public.profiles (snake_case, as stored). */
@@ -155,6 +156,25 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     calls(userId) {
       return createSupabaseCalls(sb, userId);
+    },
+    meetings(userId) {
+      return createSupabaseMeetings(sb, userId);
+    },
+    async signOutEverywhere() {
+      await sb.auth.signOut({ scope: 'global' });
+    },
+    async setWorkspaceRole(userId, role) {
+      const { error } = await sb.rpc('set_workspace_role', { member: userId, new_role: role });
+      if (error) throw new Error(error.message);
+    },
+    async invite(email) {
+      const { data, error } = await sb.functions.invoke('invite', { body: { email: email.trim() } });
+      if (error) {
+        // The function explains itself in the response body (e.g. "already in the workspace").
+        const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
+        throw new Error((body as { error?: string } | null)?.error ?? 'Could not send the invite. Try again.');
+      }
+      if (!(data as { ok?: boolean })?.ok) throw new Error('Could not send the invite. Try again.');
     },
   };
 }

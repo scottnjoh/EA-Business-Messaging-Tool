@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Call, CallApi, CallNote, CallParticipant, ConnectionQuality, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { surfaceTitle } from './screenShare';
+import { getPrefs } from './prefs';
 
 /**
  * Calls against Supabase. The database keeps who is in which call, rings people
@@ -142,7 +143,13 @@ export function createSupabaseCalls(sb: SupabaseClient, userId: string): CallApi
 /** Connects to a LiveKit room. livekit-client is loaded only when a call starts, to keep the app small. */
 async function livekitMedia(url: string, token: string, userId: string): Promise<MediaSession> {
   const { Room, RoomEvent, Track } = await import('livekit-client');
-  const room = new Room({ adaptiveStream: true, dynacast: true, audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const { micId, speakerId } = getPrefs(); // Settings -> Calls and audio
+  const room = new Room({
+    adaptiveStream: true,
+    dynacast: true,
+    audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, deviceId: micId || undefined },
+    audioOutput: speakerId ? { deviceId: speakerId } : undefined,
+  });
   const subs = new Set<(s: MediaState) => void>();
   const audio = document.createElement('div');
   audio.hidden = true;

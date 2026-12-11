@@ -69,6 +69,7 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 | 4 | Files: upload, preview, download, limits, safe handling | Done (setup: [docs/FILES.md](docs/FILES.md)) |
 | 5 | Audio calls (1:1 and group), call screen with notes | Done (setup: [docs/CALLS.md](docs/CALLS.md)) |
 | 6 | Screen sharing | Done (uses the same LiveKit setup as calls) |
+| 7 | Meetings, Settings, Home, notifications | Done. Run migration 6 and deploy the `invite` function (JWT verification off; secrets ALLOWED_ORIGINS, INVITE_REDIRECT_URL) |
 
 ### Screens added beyond the design (same visual style)
 
@@ -100,6 +101,8 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
   on phones. Parley can be installed on phones from the browser (web app manifest).
 
 ### Design changes (to confirm)
+
+- New screens: Settings (gear in the rail), Home dashboard, notifications list (bell). Meetings follows the design's d-meet screen. No dark theme (it would change the design).
 
 - "Protected by end-to-end encryption" reads "Encrypted in transit", which is accurate.
 - "Continue with company SSO" is hidden until SSO is set up.

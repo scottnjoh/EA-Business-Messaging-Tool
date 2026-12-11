@@ -12,7 +12,7 @@ import { Icon } from '../ui/Icon';
  * NEW PANEL (not in the design): profile view / edit, drawn as the design's
  * right-hand panel (".right" with ".rh" header and ".rsec" sections).
  */
-export function ProfilePanel({ person, onClose, onMessage }: { person: Profile; onClose(): void; onMessage?(): void }) {
+export function ProfilePanel({ person, onClose, onMessage, onCall }: { person: Profile; onClose(): void; onMessage?(): void; onCall?(): void }) {
   const { me, presence, myStatus } = useAuth();
   const isMe = me?.id === person.id;
   const status = isMe ? myStatus : (presence[person.id] ?? 'offline');
@@ -55,7 +55,7 @@ export function ProfilePanel({ person, onClose, onMessage }: { person: Profile; 
             ) : (
               <div className="rsec pp-actions">
                 <button className="btn btn-primary" onClick={onMessage} disabled={!onMessage}><Icon name="msg" size={16} />Message</button>
-                <button className="btn btn-ghost" disabled title="Arrives with audio calls (module 5)"><Icon name="phone" size={16} />Call</button>
+                <button className="btn btn-ghost" onClick={onCall} disabled={!onCall}><Icon name="phone" size={16} />Call</button>
               </div>
             )}
           </>
@@ -65,7 +65,8 @@ export function ProfilePanel({ person, onClose, onMessage }: { person: Profile; 
   );
 }
 
-function EditProfile({ person, onDone }: { person: Profile; onDone(): void }) {
+/** Also used on Settings -> Profile (there, `onDone` runs after saving and Cancel resets). */
+export function EditProfile({ person, onDone, title: heading = 'Edit profile' }: { person: Profile; onDone(): void; title?: string }) {
   const { updateProfile } = useAuth();
   const [fullName, setFullName] = useState(person.fullName);
   const [title, setTitle] = useState(person.title ?? '');
@@ -124,7 +125,7 @@ function EditProfile({ person, onDone }: { person: Profile; onDone(): void }) {
 
   return (
     <form className="rsec pp-form" onSubmit={save} noValidate>
-      <h5>Edit profile</h5>
+      <h5>{heading}</h5>
       <div className="field">
         <span className="flabel">Photo</span>
         <div className="pp-photo">

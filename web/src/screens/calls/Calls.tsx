@@ -1,3 +1,4 @@
+import { getPrefs } from '../../lib/prefs';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
@@ -410,6 +411,7 @@ export function StartCallModal({ onClose }: { onClose(): void }) {
 /** Plays a soft two-tone ring while mounted (silently does nothing if the browser blocks sound). */
 function useRingtone() {
   useEffect(() => {
+    if (!getPrefs().sounds) return; // Settings -> Notifications -> Sounds
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     let ctx: AudioContext | null = null;

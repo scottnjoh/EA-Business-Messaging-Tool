@@ -3,6 +3,7 @@ import { MAX_MESSAGE_LENGTH, QUICK_EMOJI } from '../../lib/chatRules';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/iconPaths';
 import { UploadList, useFileDrop, useUploads } from './Files';
+import { getPrefs } from '../../lib/prefs';
 
 /**
  * The design's message composer (".composer" with ".tools" and ".inrow").
@@ -76,7 +77,8 @@ export function Composer({
   }
 
   function onKey(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    const sendKey = getPrefs().enterSends ? !e.shiftKey && !e.ctrlKey && !e.metaKey : e.ctrlKey || e.metaKey;
+    if (e.key === 'Enter' && sendKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void submit();
     } else if (e.key === 'Escape' && onCancel) {

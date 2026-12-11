@@ -143,3 +143,24 @@ await ok('B rings C (member) and D (not)', B, `select public.ring('${gc}', array
 await ok('only members rung', B, `select user_id from public.call_participants where call_id='${gc}' and state='ringing'`);
 await ok('C declines', C, `select public.decline_call('${gc}')`);
 await ok('group call continues', B, `select ended_at is null as live from public.calls where id='${gc}'`);
+
+// ---------- Module 7: meetings and workspace roles ----------
+const soon = `now() + interval '1 day'`;
+const mt = (await as(A, `select public.schedule_meeting('${dm}', 'Pricing review', 'Agree the numbers', ${soon}, 30) as id`)).rows[0].id;
+await ok('B sees the DM meeting', B, `select title from public.meetings where id='${mt}'`);
+await ok('C cannot see it (0)', C, `select count(*) from public.meetings where id='${mt}'`);
+await expectFail('C schedules in A/B DM', C, `select public.schedule_meeting('${dm}', 'x', '', ${soon}, 30)`);
+await expectFail('meeting in the past', A, `select public.schedule_meeting('${dm}', 'Old', '', now() - interval '1 day', 30)`);
+await expectFail('meeting too long', A, `select public.schedule_meeting('${dm}', 'Long', '', ${soon}, 900)`);
+await expectFail('meeting where calls are off', A, `select public.schedule_meeting('${offc}', 'x', '', ${soon}, 30)`);
+await expectFail('B (not organiser, not admin) edits', B, `select public.update_meeting('${mt}', 'Hacked', '', ${soon}, 30)`);
+await ok('A moves the meeting', A, `select public.update_meeting('${mt}', 'Pricing review v2', '', ${soon}, 45)`);
+await expectFail('B cancels', B, `select public.cancel_meeting('${mt}')`);
+await ok('A cancels', A, `select public.cancel_meeting('${mt}')`);
+await ok('cancelled', B, `select cancelled_at is not null as cancelled from public.meetings where id='${mt}'`);
+await expectFail('write meetings directly', A, `insert into public.meetings (conversation_id, title, starts_at, duration_min) values ('${dm}', 'x', now(), 30)`);
+await expectFail('non-admin changes roles', B, `select public.set_workspace_role('${C}', 'admin')`);
+await expectFail('last admin steps down', D, `select public.set_workspace_role('${D}', 'member')`);
+await ok('admin D makes C admin', D, `select public.set_workspace_role('${C}', 'admin')`);
+await ok('C steps down again', C, `select public.set_workspace_role('${C}', 'member')`);
+await ok('C is a member', A, `select role from public.profiles where id='${C}'`);

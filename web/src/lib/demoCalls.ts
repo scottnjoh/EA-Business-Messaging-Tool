@@ -1,5 +1,6 @@
 import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { surfaceTitle } from './screenShare';
+import { getPrefs } from './prefs';
 
 /**
  * Demo calls: no real audio leaves the browser. Other people are simulated:
@@ -347,7 +348,8 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
   // Your microphone, only to light up your own speaking ring. Nothing is recorded or sent.
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const micId = getPrefs().micId;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: micId ? { deviceId: { ideal: micId } } : true });
     const ctx = new AudioContext();
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 512;

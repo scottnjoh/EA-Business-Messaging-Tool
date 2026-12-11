@@ -3,7 +3,7 @@ import { useInstallOffer } from '../lib/install';
 import { Icon } from '../ui/Icon';
 
 /** Is the installer actually there? (It isn't until the desktop app has been built and uploaded.) */
-function useAvailable(url: string): boolean | null {
+export function useAvailable(url: string): boolean | null {
   const [ok, setOk] = useState<boolean | null>(null);
   useEffect(() => {
     if (!url) return;

@@ -3,6 +3,7 @@ import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-d
 import { AuthProvider, useAuth } from './lib/auth';
 import { ChatProvider } from './lib/chat';
 import { CallsProvider } from './lib/calls';
+import { MeetingsProvider } from './lib/meetings';
 import { takePendingRoute } from './lib/authRedirect';
 import { AppShell } from './screens/AppShell';
 import { Login } from './screens/Login';
@@ -22,7 +23,7 @@ export function App() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<Ready><SetPassword mode="reset" /></Ready>} />
           <Route path="/accept-invite" element={<Ready><SetPassword mode="invite" /></Ready>} />
-          <Route path="/" element={<SignedIn><ChatProvider><CallsProvider><AppShell /></CallsProvider></ChatProvider></SignedIn>} />
+          <Route path="/" element={<SignedIn><ChatProvider><CallsProvider><MeetingsProvider><AppShell /></MeetingsProvider></CallsProvider></ChatProvider></SignedIn>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </HashRouter>

@@ -3,6 +3,7 @@ import { backend } from './backend';
 import { useAuth } from './auth';
 import type { Call, CallApi, CallNote, MediaSession, MediaState } from './types';
 import { shareCancelled } from './screenShare';
+import { getPrefs } from './prefs';
 
 /** How often we tell the server we're still in the call. */
 const HEARTBEAT_MS = 30_000;
@@ -115,6 +116,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         session$.current = s;
         setMedia(s.state());
         s.onChange(setMedia);
+        // Settings -> "Join calls muted".
+        if (getPrefs().joinMuted) {
+          setMuted(true);
+          await s.setMuted(true).catch(() => {});
+        }
       } catch (e) {
         fail(e);
         api.leaveCall(callId).catch(() => {});

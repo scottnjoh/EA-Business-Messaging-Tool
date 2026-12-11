@@ -13,7 +13,7 @@ export function normaliseBody(body: string): string {
 
 /** Display name of a conversation: "#name" for channels, the other person's name for DMs. */
 export function conversationTitle(c: Conversation, meId: string, people: Profile[]): string {
-  if (c.kind === 'channel') return c.name;
+  if (c.kind !== 'dm') return c.name;
   const other = people.find((p) => p.id === (c.memberIds.find((m) => m !== meId) ?? meId));
   return other?.fullName ?? 'Direct message';
 }

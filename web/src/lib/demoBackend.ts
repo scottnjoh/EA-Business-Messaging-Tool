@@ -141,7 +141,7 @@ export function createDemoBackend(): Backend {
       };
     },
     chat(userId) {
-      return createDemoChat(userId);
+      return createDemoChat(userId, () => profiles().find((x) => x.id === userId)?.role === 'admin');
     },
   };
 }

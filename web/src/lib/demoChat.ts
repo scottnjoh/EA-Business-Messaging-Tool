@@ -1,4 +1,4 @@
-import type { ChatApi, ChatEvent, Conversation, Message, SearchHit } from './types';
+import type { ChatApi, ChatEvent, Conversation, Message, PublicConversation, SearchHit } from './types';
 import { MAX_MESSAGE_LENGTH, normaliseBody } from './chatRules';
 
 /**
@@ -12,7 +12,15 @@ interface Store {
   messages: Message[];
 }
 
-const KEY = 'parley.demo.chat.v1';
+const KEY = 'parley.demo.chat.v2';
+
+/** Fills in fields added after a conversation was created (defaults match the database). */
+function withDefaults(c: Partial<Conversation> & Pick<Conversation, 'id' | 'kind' | 'memberIds'>): Conversation {
+  return {
+    name: '', topic: null, isPrivate: false, lastReadAt: {}, pinnedMessageId: null, roles: {}, mutedBy: [],
+    allowCalls: true, allowScreenShare: true, allowFiles: true, posting: 'everyone', ...c,
+  } as Conversation;
+}
 const ME = 'u-sn';
 
 function seed(): Store {
@@ -20,18 +28,24 @@ function seed(): Store {
   day.setHours(0, 0, 0, 0);
   const at = (h: number, m: number, dayOffset = 0) => new Date(day.getTime() + dayOffset * 864e5 + (h * 60 + m) * 6e4).toISOString();
   const all = ['u-sn', 'u-ao', 'u-dm', 'u-lf', 'u-ka', 'u-pn'];
-  const ch = (id: string, name: string, topic: string, memberIds = all, isPrivate = false, readAt = at(10, 45)): Conversation => ({
-    id, kind: 'channel', name, topic, isPrivate, memberIds, pinnedMessageId: null,
-    lastReadAt: Object.fromEntries(memberIds.map((u) => [u, readAt])),
-  });
+  const ch = (id: string, name: string, topic: string, memberIds = all, isPrivate = false, readAt = at(10, 45), kind: Conversation['kind'] = 'channel', admin = 'u-sn'): Conversation =>
+    withDefaults({
+      id, kind, name, topic, isPrivate, memberIds,
+      lastReadAt: Object.fromEntries(memberIds.map((u) => [u, readAt])),
+      roles: Object.fromEntries(memberIds.map((u) => [u, u === admin ? 'admin' : 'member'])),
+    });
   const conversations: Conversation[] = [
     ch('c-general', 'general', 'Company-wide announcements and chat.'),
     { ...ch('c-launch', 'product-launch', 'Everything for the Q1 launch: assets, timelines and daily check-ins. Audio huddles every morning at 9:30.'), pinnedMessageId: 'm-pin' },
     ch('c-cs', 'client-success', 'Client questions, escalations and wins.'),
     ch('c-design', 'design-review', 'Design critiques. Private to the design group.', ['u-sn', 'u-ao', 'u-lf'], true),
     ch('c-finance', 'finance-ops', 'Budgets, invoices and pricing.', ['u-sn', 'u-dm'], true),
-    { id: 'd-ao', kind: 'dm', name: '', topic: null, isPrivate: true, memberIds: ['u-sn', 'u-ao'], pinnedMessageId: null, lastReadAt: { 'u-sn': at(9, 0), 'u-ao': at(9, 13) } },
-    { id: 'd-dm', kind: 'dm', name: '', topic: null, isPrivate: true, memberIds: ['u-sn', 'u-dm'], pinnedMessageId: null, lastReadAt: { 'u-sn': at(9, 31), 'u-dm': at(9, 31) } },
+    withDefaults({ id: 'd-ao', kind: 'dm', isPrivate: true, memberIds: ['u-sn', 'u-ao'], lastReadAt: { 'u-sn': at(9, 0), 'u-ao': at(9, 13) } }),
+    withDefaults({ id: 'd-dm', kind: 'dm', isPrivate: true, memberIds: ['u-sn', 'u-dm'], lastReadAt: { 'u-sn': at(9, 31), 'u-dm': at(9, 31) } }),
+    // Groups, as in the design's sidebar. Brand Studio is public and Scotty isn't in it, so it shows in Browse.
+    ch('g-lead', 'Leadership Circle', 'Weekly priorities for the leadership team.', ['u-sn', 'u-dm', 'u-ka'], true, at(10, 45), 'group'),
+    ch('g-q1', 'Q1 Launch Squad', 'The core launch team.', ['u-sn', 'u-ao', 'u-dm', 'u-lf', 'u-ka'], true, at(9, 0), 'group', 'u-ao'),
+    ch('g-brand', 'Brand Studio', 'Logos, colours and brand questions. Everyone welcome.', ['u-lf', 'u-ao'], false, at(10, 45), 'group', 'u-lf'),
   ];
   // Scotty hasn't read #product-launch since 9am, so it shows unread like the design.
   conversations[1].lastReadAt[ME] = at(9, 0);
@@ -60,6 +74,10 @@ function seed(): Store {
     msg('a2', 'd-ao', 'u-ao', 'Can you check slides 4 to 9 before lunch?', at(9, 13)),
     msg('dm1', 'd-dm', 'u-sn', 'Thanks for the comments on slide 6!', at(9, 30)),
     msg('dm2', 'd-dm', 'u-dm', 'Any time. Ping me when the new tiers are in.', at(9, 31)),
+    msg('q1', 'g-q1', 'u-pn', 'Can someone add me to this group? 🙂', at(9, 5)),
+    msg('q2', 'g-q1', 'u-ao', 'Final deck is up — comments before noon please 🙏', at(9, 12)),
+    msg('l1', 'g-lead', 'u-ka', 'Agenda for Monday: hiring plan and Q1 budget.', at(16, 30, -1)),
+    msg('b1', 'g-brand', 'u-lf', 'New logo lockups are in the brand folder ✨', at(14, 10, -1)),
   ];
   return { conversations, messages };
 }
@@ -67,7 +85,11 @@ function seed(): Store {
 function load(): Store {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as Store;
+    if (raw) {
+      const st = JSON.parse(raw) as Store;
+      st.conversations = st.conversations.map(withDefaults);
+      return st;
+    }
   } catch {
     /* fall through to seed */
   }
@@ -87,7 +109,7 @@ function save(s: Store) {
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 const nowIso = () => new Date().toISOString();
 
-export function createDemoChat(userId: string): ChatApi {
+export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean = () => false): ChatApi {
   const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('parley-chat') : null;
   const listeners = new Set<(e: ChatEvent) => void>();
   let store = load();
@@ -107,7 +129,8 @@ export function createDemoChat(userId: string): ChatApi {
   /** Deliver locally and to other tabs; each tab filters by membership. */
   const emit = (e: ChatEvent) => {
     save(store);
-    listeners.forEach((l) => l(e));
+    // Don't hand this tab a conversation you're no longer in (after leaving or being removed).
+    if (e.type !== 'conversation' || e.conversation.memberIds.includes(userId)) listeners.forEach((l) => l(e));
     bc?.postMessage(e);
   };
   const visible = (e: ChatEvent) => {
@@ -117,10 +140,26 @@ export function createDemoChat(userId: string): ChatApi {
   };
   if (bc) {
     bc.onmessage = (ev: MessageEvent<ChatEvent>) => {
+      const before = store;
       store = load(); // another tab saved first
-      if (visible(ev.data)) listeners.forEach((l) => l(ev.data));
+      const e = ev.data;
+      if (e.type === 'conversation' && !e.conversation.memberIds.includes(userId)) {
+        // You were removed (or it was deleted): tell the UI if you were in it.
+        if (before.conversations.some((c) => c.id === e.conversation.id && c.memberIds.includes(userId))) {
+          listeners.forEach((l) => l({ type: 'removed', conversationId: e.conversation.id }));
+        }
+        return;
+      }
+      if (visible(e)) listeners.forEach((l) => l(e));
     };
   }
+  const isAdminOf = (c: Conversation) => c.kind !== 'dm' && (c.roles[userId] === 'admin' || isWorkspaceAdmin());
+  const requireAdmin = (id: string) => {
+    const c = store.conversations.find((x) => x.id === id);
+    if (!c || !isAdminOf(c)) throw new Error('Only admins can do that.');
+    return c;
+  };
+  const changed = (c: Conversation) => emit({ type: 'conversation', conversation: c });
 
   return {
     async listConversations() {
@@ -131,7 +170,7 @@ export function createDemoChat(userId: string): ChatApi {
       store = load();
       let c = store.conversations.find((x) => x.kind === 'dm' && x.memberIds.length === 2 && x.memberIds.includes(userId) && x.memberIds.includes(other));
       if (!c) {
-        c = { id: `d-${uid()}`, kind: 'dm', name: '', topic: null, isPrivate: true, memberIds: [userId, other], pinnedMessageId: null, lastReadAt: { [userId]: nowIso(), [other]: nowIso() } };
+        c = withDefaults({ id: `d-${uid()}`, kind: 'dm', isPrivate: true, memberIds: [userId, other], lastReadAt: { [userId]: nowIso(), [other]: nowIso() } });
         store.conversations.push(c);
         emit({ type: 'conversation', conversation: c });
       }
@@ -149,6 +188,8 @@ export function createDemoChat(userId: string): ChatApi {
       if (!text) throw new Error('Message is empty.');
       if (text.length > MAX_MESSAGE_LENGTH) throw new Error(`Messages can be up to ${MAX_MESSAGE_LENGTH} characters.`);
       if (parentId && !store.messages.some((m) => m.id === parentId && m.conversationId === conversationId)) throw new Error('Thread not found.');
+      const target = conv(conversationId);
+      if (!parentId && target.posting === 'admins' && !isAdminOf(target)) throw new Error('Only admins can post here.');
       const m: Message = { id: uid(), conversationId, authorId: userId, parentId, body: text, createdAt: nowIso(), editedAt: null, deletedAt: null, reactions: {} };
       store.messages.push(m);
       const c = conv(conversationId);
@@ -207,6 +248,117 @@ export function createDemoChat(userId: string): ChatApi {
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 50)
         .map<SearchHit>((message) => ({ message, conversationId: message.conversationId }));
+    },
+    async createGroup(g) {
+      store = load();
+      const name = g.name.trim();
+      if (!name || name.length > 40) throw new Error('Group names are 1 to 40 characters.');
+      const members = [userId, ...g.memberIds.filter((u) => u !== userId)];
+      const c = withDefaults({
+        id: `g-${uid()}`, kind: 'group', name, topic: g.description?.trim() || null, isPrivate: g.isPrivate, memberIds: members,
+        lastReadAt: Object.fromEntries(members.map((u) => [u, nowIso()])),
+        roles: Object.fromEntries(members.map((u) => [u, u === userId ? 'admin' : 'member'])),
+        allowCalls: g.allowCalls, allowScreenShare: g.allowScreenShare, allowFiles: g.allowFiles,
+      });
+      store.conversations.push(c);
+      changed(c);
+      return c;
+    },
+    async createChannel(name, isPrivate, description) {
+      store = load();
+      if (!isWorkspaceAdmin()) throw new Error('Only workspace admins can create channels.');
+      const n = name.trim().toLowerCase();
+      if (!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(n)) throw new Error('Use lower-case letters, numbers and dashes, like product-launch.');
+      if (store.conversations.some((c) => c.kind === 'channel' && c.name === n)) throw new Error('A channel with that name already exists.');
+      const everyone = isPrivate ? [userId] : ['u-sn', 'u-ao', 'u-dm', 'u-lf', 'u-ka', 'u-pn'];
+      const c = withDefaults({
+        id: `c-${uid()}`, kind: 'channel', name: n, topic: description?.trim() || null, isPrivate, memberIds: everyone,
+        lastReadAt: Object.fromEntries(everyone.map((u) => [u, nowIso()])),
+        roles: { [userId]: 'admin' },
+      });
+      store.conversations.push(c);
+      changed(c);
+      return c;
+    },
+    async browse() {
+      store = load();
+      return store.conversations
+        .filter((c) => c.kind !== 'dm' && !c.isPrivate && !c.memberIds.includes(userId))
+        .map<PublicConversation>((c) => ({ conversation: c, memberCount: c.memberIds.length }));
+    },
+    async join(id) {
+      store = load();
+      const c = store.conversations.find((x) => x.id === id);
+      if (!c || c.kind === 'dm' || c.isPrivate) throw new Error('You can only join public channels and groups.');
+      if (!c.memberIds.includes(userId)) {
+        c.memberIds.push(userId);
+        c.roles[userId] = 'member';
+        c.lastReadAt[userId] = '';
+        changed(c);
+      }
+      return c;
+    },
+    async leave(id) {
+      store = load();
+      const c = conv(id);
+      if (c.kind === 'dm') throw new Error('You can’t leave a direct message.');
+      if (c.kind === 'channel' && c.name === 'general') throw new Error('Everyone stays in #general.');
+      c.memberIds = c.memberIds.filter((u) => u !== userId);
+      delete c.roles[userId];
+      if (!Object.values(c.roles).includes('admin') && c.memberIds.length) c.roles[c.memberIds[0]] = 'admin';
+      if (c.kind === 'group' && c.memberIds.length === 0) store.conversations = store.conversations.filter((x) => x.id !== id);
+      changed(c);
+      listeners.forEach((l) => l({ type: 'removed', conversationId: id }));
+    },
+    async addMembers(id, userIds) {
+      store = load();
+      const c = requireAdmin(id);
+      for (const u of userIds) if (!c.memberIds.includes(u)) {
+        c.memberIds.push(u);
+        c.roles[u] = 'member';
+      }
+      changed(c);
+    },
+    async removeMember(id, member) {
+      store = load();
+      const c = requireAdmin(id);
+      if (member === userId) throw new Error('Use Leave to remove yourself.');
+      if (c.kind === 'channel' && c.name === 'general') throw new Error('Everyone stays in #general.');
+      c.memberIds = c.memberIds.filter((u) => u !== member);
+      delete c.roles[member];
+      changed(c);
+    },
+    async setRole(id, member, role) {
+      store = load();
+      const c = requireAdmin(id);
+      if (!c.memberIds.includes(member)) throw new Error('That person isn’t a member.');
+      if (role === 'member' && c.roles[member] === 'admin' && Object.values(c.roles).filter((r) => r === 'admin').length <= 1) {
+        throw new Error('A group needs at least one admin.');
+      }
+      c.roles[member] = role;
+      changed(c);
+    },
+    async updateConversation(id, st) {
+      store = load();
+      const c = requireAdmin(id);
+      if (st.name !== undefined) {
+        const n = c.kind === 'channel' ? st.name.trim().toLowerCase() : st.name.trim();
+        if (!n || (c.kind === 'group' && n.length > 40) || (c.kind === 'channel' && !/^[a-z0-9][a-z0-9_-]{0,79}$/.test(n))) throw new Error('That name isn’t allowed.');
+        c.name = n;
+      }
+      if (st.topic !== undefined) c.topic = st.topic?.trim() || null;
+      if (st.isPrivate !== undefined && !(c.kind === 'channel' && c.name === 'general')) c.isPrivate = st.isPrivate;
+      if (st.allowCalls !== undefined) c.allowCalls = st.allowCalls;
+      if (st.allowScreenShare !== undefined) c.allowScreenShare = st.allowScreenShare;
+      if (st.allowFiles !== undefined) c.allowFiles = st.allowFiles;
+      if (st.posting !== undefined) c.posting = st.posting;
+      changed(c);
+    },
+    async setMuted(id, muted) {
+      store = load();
+      const c = conv(id);
+      c.mutedBy = muted ? [...new Set([...c.mutedBy, userId])] : c.mutedBy.filter((u) => u !== userId);
+      changed(c);
     },
     subscribe(onEvent) {
       listeners.add(onEvent);

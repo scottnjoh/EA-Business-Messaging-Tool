@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from './backend';
 import { useAuth } from './auth';
-import type { ChatApi, Conversation, Message, SearchHit } from './types';
+import type { ChatApi, Conversation, ConversationSettings, MemberRole, Message, NewGroup, PublicConversation, SearchHit } from './types';
 
 /** How long a "typing" signal shows after the last keystroke. */
 const TYPING_TTL_MS = 4000;
@@ -29,6 +29,18 @@ interface ChatState {
   search(q: string): Promise<SearchHit[]>;
   error: string | null;
   clearError(): void;
+  // Groups and channels (module 3). Each returns true on success; errors show in the toast.
+  /** Returns the new conversation's id, or null if it failed. */
+  createGroup(g: NewGroup): Promise<string | null>;
+  createChannel(name: string, isPrivate: boolean, description?: string): Promise<string | null>;
+  browse(): Promise<PublicConversation[]>;
+  join(conversationId: string): Promise<boolean>;
+  leave(conversationId: string): Promise<boolean>;
+  addMembers(conversationId: string, userIds: string[]): Promise<boolean>;
+  removeMember(conversationId: string, userId: string): Promise<boolean>;
+  setRole(conversationId: string, userId: string, role: MemberRole): Promise<boolean>;
+  updateConversation(conversationId: string, s: ConversationSettings): Promise<boolean>;
+  setMuted(conversationId: string, muted: boolean): Promise<boolean>;
 }
 
 const Ctx = createContext<ChatState | null>(null);
@@ -48,10 +60,38 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const lastTypingSent = useRef(0);
+  /** Conversation ids we have loaded (kept in a ref so event handlers see the latest). */
+  const knownIds = useRef(new Set<string>());
   const activeRef = useRef(activeId);
   activeRef.current = activeId;
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.');
+
+  /** Add or replace a conversation; load its messages the first time we see it. */
+  const putConversation = useCallback(
+    (c: Conversation) => {
+      const isNew = !knownIds.current.has(c.id);
+      knownIds.current.add(c.id);
+      setConversations((cs) => (cs.some((x) => x.id === c.id) ? cs.map((x) => (x.id === c.id ? c : x)) : [...cs, c]));
+      if (isNew && api) void api.listMessages(c.id).then((list) => setMessages((all) => ({ ...all, [c.id]: list })), () => {});
+    },
+    [api],
+  );
+
+  /** Forget a conversation you left or were removed from. */
+  const dropConversation = useCallback((id: string) => {
+    knownIds.current.delete(id);
+    setConversations((cs) => cs.filter((c) => c.id !== id));
+    setMessages((all) => {
+      const next = { ...all };
+      delete next[id];
+      return next;
+    });
+    if (activeRef.current === id) {
+      setActiveId(null);
+      setThreadId(null);
+    }
+  }, []);
 
   /** Upsert a message into state. */
   const putMessage = useCallback((m: Message) => {
@@ -82,6 +122,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         const cs = await api.listConversations();
         const lists = await Promise.all(cs.map((c) => api.listMessages(c.id)));
         if (!live) return;
+        knownIds.current = new Set(cs.map((c) => c.id));
         setConversations(cs);
         setMessages(Object.fromEntries(cs.map((c, i) => [c.id, lists[i]])));
         setReady(true);
@@ -111,13 +152,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       } else if (e.type === 'read') {
         setRead(e.conversationId, e.userId, e.at);
       } else if (e.type === 'conversation') {
-        setConversations((cs) => (cs.some((c) => c.id === e.conversation.id) ? cs.map((c) => (c.id === e.conversation.id ? e.conversation : c)) : [...cs, e.conversation]));
-        void api.listMessages(e.conversation.id).then((list) => setMessages((all) => ({ ...all, [e.conversation.id]: list })), () => {});
+        putConversation(e.conversation);
+      } else if (e.type === 'removed') {
+        dropConversation(e.conversationId);
       } else if (e.type === 'typing' && e.userId !== me) {
         setTypingRaw((t) => ({ ...t, [e.conversationId]: { ...(t[e.conversationId] ?? {}), [e.userId]: Date.now() + TYPING_TTL_MS } }));
       }
     });
-  }, [api, me, putMessage, setRead]);
+  }, [api, me, putMessage, setRead, putConversation, dropConversation]);
 
   // Expire typing indicators.
   useEffect(() => {
@@ -161,6 +203,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       if (!api) return;
       try {
         const c = await api.openDm(userId);
+        knownIds.current.add(c.id);
         setConversations((cs) => (cs.some((x) => x.id === c.id) ? cs : [...cs, c]));
         if (!messages[c.id]) setMessages({ ...messages, [c.id]: await api.listMessages(c.id) });
         value.open(c.id);
@@ -206,7 +249,63 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         return [];
       }
     },
+    async createGroup(g) {
+      let id: string | null = null;
+      await attempt(async (a) => {
+        const c = await a.createGroup(g);
+        putConversation(c);
+        value.open((id = c.id));
+      });
+      return id;
+    },
+    async createChannel(name, isPrivate, description) {
+      let id: string | null = null;
+      await attempt(async (a) => {
+        const c = await a.createChannel(name, isPrivate, description);
+        putConversation(c);
+        value.open((id = c.id));
+      });
+      return id;
+    },
+    async browse() {
+      if (!api) return [];
+      try {
+        return await api.browse();
+      } catch (e) {
+        fail(e);
+        return [];
+      }
+    },
+    async join(id) {
+      return attempt(async (a) => {
+        putConversation(await a.join(id));
+        value.open(id);
+      });
+    },
+    async leave(id) {
+      return attempt(async (a) => {
+        await a.leave(id);
+        dropConversation(id);
+      });
+    },
+    addMembers: (id, users) => attempt((a) => a.addMembers(id, users)),
+    removeMember: (id, user) => attempt((a) => a.removeMember(id, user)),
+    setRole: (id, user, role) => attempt((a) => a.setRole(id, user, role)),
+    updateConversation: (id, st) => attempt((a) => a.updateConversation(id, st)),
+    setMuted: (id, muted) => attempt((a) => a.setMuted(id, muted)),
   };
+
+  /** Run a change; show any error and report whether it worked. */
+  async function attempt(fn: (a: ChatApi) => Promise<unknown>): Promise<boolean> {
+    if (!api) return false;
+    try {
+      await fn(api);
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  }
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -60,10 +60,14 @@ export interface Backend {
 
 // ---------------------------------------------------------------- Chat (module 2)
 
+export type MemberRole = 'member' | 'admin';
+export type PostingPolicy = 'everyone' | 'admins';
+
 export interface Conversation {
   id: string;
-  kind: 'channel' | 'dm';
-  /** Channel name without "#". Empty for DMs (the UI shows the other person's name). */
+  /** channel: workspace-wide, made by admins. group: made by anyone. dm: two people. */
+  kind: 'channel' | 'group' | 'dm';
+  /** Channel name without "#", or the group's name. Empty for DMs (the UI shows the other person's name). */
   name: string;
   topic: string | null;
   isPrivate: boolean;
@@ -71,7 +75,33 @@ export interface Conversation {
   /** userId -> ISO time they last read this conversation (read receipts, unread counts). */
   lastReadAt: Record<string, string>;
   pinnedMessageId: string | null;
+  /** userId -> role in this conversation. */
+  roles: Record<string, MemberRole>;
+  /** userIds who muted notifications here. */
+  mutedBy: string[];
+  allowCalls: boolean;
+  allowScreenShare: boolean;
+  allowFiles: boolean;
+  posting: PostingPolicy;
 }
+
+/** A public channel or group shown in Browse, with its member count. */
+export interface PublicConversation {
+  conversation: Conversation;
+  memberCount: number;
+}
+
+export interface NewGroup {
+  name: string;
+  description?: string;
+  isPrivate: boolean;
+  memberIds: string[];
+  allowCalls: boolean;
+  allowScreenShare: boolean;
+  allowFiles: boolean;
+}
+
+export type ConversationSettings = Partial<Pick<Conversation, 'name' | 'topic' | 'isPrivate' | 'allowCalls' | 'allowScreenShare' | 'allowFiles' | 'posting'>>;
 
 export interface Message {
   id: string;
@@ -96,7 +126,8 @@ export type ChatEvent =
   | { type: 'message'; message: Message } // new or changed (edit, delete, reaction)
   | { type: 'read'; conversationId: string; userId: string; at: string }
   | { type: 'conversation'; conversation: Conversation }
-  | { type: 'typing'; conversationId: string; userId: string };
+  | { type: 'typing'; conversationId: string; userId: string }
+  | { type: 'removed'; conversationId: string }; // you left or were removed
 
 /** Chat operations. Every call is checked server-side: you only see and write conversations you belong to. */
 export interface ChatApi {
@@ -111,6 +142,19 @@ export interface ChatApi {
   markRead(conversationId: string): Promise<void>;
   sendTyping(conversationId: string): void;
   search(query: string): Promise<SearchHit[]>;
+  // ---- Groups (module 3) ----
+  createGroup(g: NewGroup): Promise<Conversation>;
+  /** Workspace admins only. */
+  createChannel(name: string, isPrivate: boolean, description?: string): Promise<Conversation>;
+  /** Public channels and groups you haven't joined. */
+  browse(): Promise<PublicConversation[]>;
+  join(conversationId: string): Promise<Conversation>;
+  leave(conversationId: string): Promise<void>;
+  addMembers(conversationId: string, userIds: string[]): Promise<void>;
+  removeMember(conversationId: string, userId: string): Promise<void>;
+  setRole(conversationId: string, userId: string, role: MemberRole): Promise<void>;
+  updateConversation(conversationId: string, s: ConversationSettings): Promise<void>;
+  setMuted(conversationId: string, muted: boolean): Promise<void>;
   /** Live updates for every conversation you belong to. Returns an unsubscribe function. */
   subscribe(onEvent: (e: ChatEvent) => void): () => void;
 }

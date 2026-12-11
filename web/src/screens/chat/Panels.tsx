@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
 import { conversationTitle, listTime, preview, threadIndex } from '../../lib/chatRules';
-import { presenceRank } from '../../lib/presence';
 import type { Conversation, SearchHit } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { Composer } from './Composer';
 import { MessageItem } from './MessageItem';
+import { ConversationAdmin } from './Groups';
 
 /** NEW: thread panel, in the design's right-panel style. */
 export function ThreadPanel({ c }: { c: Conversation }) {
@@ -33,36 +33,14 @@ export function ThreadPanel({ c }: { c: Conversation }) {
   );
 }
 
-/** Channel details, as the design's right panel (About, Online now). */
+/** Channel or group details, as the design's right panel, with members and (for admins) settings. */
 export function DetailsPanel({ c, onClose }: { c: Conversation; onClose(): void }) {
-  const { people, presence } = useAuth();
-  const members = people
-    .filter((p) => c.memberIds.includes(p.id))
-    .sort((a, b) => presenceRank(presence[a.id] ?? 'offline') - presenceRank(presence[b.id] ?? 'offline'));
-  const online = members.filter((p) => (presence[p.id] ?? 'offline') !== 'offline');
+  const label = c.kind === 'group' ? 'Group details' : 'Channel details';
   return (
-    <aside className="right" aria-label="Channel details">
-      <div className="rh">Channel details<button type="button" className="icon-btn" onClick={onClose} aria-label="Close details"><Icon name="x" /></button></div>
+    <aside className="right" aria-label={label}>
+      <div className="rh">{label}<button type="button" className="icon-btn" onClick={onClose} aria-label="Close details"><Icon name="x" /></button></div>
       <div className="pp-scroll">
-        <div className="rsec"><h5>About</h5><p className="about">{c.topic || 'No description yet.'}</p></div>
-        <div className="rsec">
-          <h5>Online now · {online.length}</h5>
-          {online.map((p) => (
-            <div className="mem" key={p.id}>
-              <Avatar person={p} size={30} status={presence[p.id] ?? 'offline'} />
-              <div><b>{p.fullName}</b><small>{p.department ?? p.title ?? ''}</small></div>
-            </div>
-          ))}
-        </div>
-        <div className="rsec">
-          <h5>Members · {members.length}</h5>
-          {members.filter((p) => !online.includes(p)).map((p) => (
-            <div className="mem" key={p.id}>
-              <Avatar person={p} size={30} status="offline" />
-              <div><b>{p.fullName}</b><small>{p.department ?? p.title ?? ''}</small></div>
-            </div>
-          ))}
-        </div>
+        <ConversationAdmin key={c.id} c={c} onClose={onClose} />
         <div className="rsec"><h5>Shared files</h5><p className="about muted">File sharing arrives in module 4.</p></div>
       </div>
     </aside>

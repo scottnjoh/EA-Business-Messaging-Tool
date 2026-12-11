@@ -7,11 +7,14 @@ import type { Conversation, Message } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
+import { ConversationAdmin, useIsAdmin } from './Groups';
 
-type Filter = 'all' | 'unread' | 'channels' | 'dms';
+type Filter = 'all' | 'unread' | 'groups' | 'channels' | 'dms';
 
 /** The design's mobile Chats list (m-home). */
-export function MobileHome({ onOpen, onPerson, onProfile, onSearch, unread }: {
+export function MobileHome({ onOpen, onPerson, onProfile, onSearch, onNewGroup, onBrowse, unread }: {
+  onNewGroup(): void;
+  onBrowse(): void;
   onOpen(id: string): void;
   onPerson(uid: string): void;
   onProfile(): void;
@@ -27,7 +30,7 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, unread }: {
     return l[l.length - 1];
   };
   const rows = chat.conversations
-    .filter((c) => (filter === 'unread' ? unread(c) > 0 : filter === 'channels' ? c.kind === 'channel' : filter === 'dms' ? c.kind === 'dm' : true))
+    .filter((c) => (filter === 'unread' ? unread(c) > 0 : filter === 'channels' ? c.kind === 'channel' : filter === 'groups' ? c.kind === 'group' : filter === 'dms' ? c.kind === 'dm' : true))
     .sort((a, b) => (last(b)?.createdAt ?? '').localeCompare(last(a)?.createdAt ?? ''));
   const withoutDm = people.filter((p) => p.id !== meId && !chat.conversations.some((c) => c.kind === 'dm' && dmPartner(c, meId) === p.id));
   const unreadTotal = chat.conversations.filter((c) => unread(c) > 0).length;
@@ -38,10 +41,11 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, unread }: {
       <div className="mh2">
         <h1>Chats</h1>
         <button type="button" className="round" onClick={onSearch} aria-label="Search"><Icon name="search" /></button>
+        <button type="button" className="round acc" onClick={onNewGroup} aria-label="New group"><Icon name="edit" /></button>
         <button type="button" className="round mh2-me" onClick={onProfile} aria-label="Your profile"><Avatar person={me} size={38} status={myStatus} /></button>
       </div>
       <div className="fchips" role="tablist" aria-label="Filter chats">
-        {([['all', 'All'], ['unread', `Unread${unreadTotal ? ` · ${unreadTotal}` : ''}`], ['channels', 'Channels'], ['dms', 'People']] as const).map(([k, l]) => (
+        {([['all', 'All'], ['unread', `Unread${unreadTotal ? ` · ${unreadTotal}` : ''}`], ['groups', 'Groups'], ['channels', 'Channels'], ['dms', 'People']] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={filter === k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
         ))}
       </div>
@@ -57,7 +61,7 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, unread }: {
               {partner ? (
                 <Avatar person={partner} size={52} status={presence[partner.id] ?? 'offline'} />
               ) : (
-                <span className="av sq chan-av" style={{ width: 52, height: 52 }} aria-hidden="true"><Icon name={c.isPrivate ? 'lock' : 'hash'} size={22} /></span>
+                <span className="av sq chan-av" style={{ width: 52, height: 52 }} aria-hidden="true"><Icon name={c.kind === 'group' ? 'users' : c.isPrivate ? 'lock' : 'hash'} size={22} /></span>
               )}
               <div className="tx">
                 <b>{c.kind === 'channel' ? '#' : ''}{conversationTitle(c, meId, people)}{c.isPrivate && c.kind === 'channel' ? <Icon name="lock" /> : null}</b>
@@ -65,7 +69,7 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, unread }: {
                   <p className="ty"><span className="typing"><i /><i /><i /></span>{people.find((p) => p.id === typers[0])?.fullName.split(' ')[0]} is typing…</p>
                 ) : (
                   <p className={n ? 'bold' : ''}>
-                    {m ? `${m.authorId === meId ? 'You' : c.kind === 'channel' ? author?.fullName.split(' ')[0] : ''}${m.authorId === meId || c.kind === 'channel' ? ': ' : ''}${m.deletedAt ? 'Message deleted' : preview(m.body)}` : 'No messages yet'}
+                    {m ? `${m.authorId === meId ? 'You' : c.kind !== 'dm' ? author?.fullName.split(' ')[0] : ''}${m.authorId === meId || c.kind !== 'dm' ? ': ' : ''}${m.deletedAt ? 'Message deleted' : preview(m.body)}` : 'No messages yet'}
                   </p>
                 )}
               </div>
@@ -76,8 +80,8 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, unread }: {
             </button>
           );
         })}
-        {filter !== 'channels' && filter !== 'unread' && withoutDm.length ? <div className="mob-sect">Start a chat</div> : null}
-        {filter !== 'channels' && filter !== 'unread'
+        {(filter === 'all' || filter === 'dms') && withoutDm.length ? <div className="mob-sect">Start a chat</div> : null}
+        {(filter === 'all' || filter === 'dms')
           ? withoutDm.map((p) => (
               <button key={p.id} type="button" className="crow" onClick={() => onPerson(p.id)}>
                 <Avatar person={p} size={52} status={presence[p.id] ?? 'offline'} />
@@ -86,6 +90,12 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, unread }: {
             ))
           : null}
         {rows.length === 0 && filter === 'unread' ? <p className="muted pad">You’re all caught up ✨</p> : null}
+        {filter === 'all' || filter === 'groups' || filter === 'channels' ? (
+          <button type="button" className="crow mob-browse" onClick={onBrowse}>
+            <span className="av sq chan-av" style={{ width: 52, height: 52 }} aria-hidden="true"><Icon name="plus" size={22} /></span>
+            <div className="tx"><b>Browse channels and groups</b><p>Join public ones or start a new group</p></div>
+          </button>
+        ) : null}
       </div>
     </>
   );
@@ -99,6 +109,8 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
   const all = useMemo(() => chat.messages[c.id] ?? [], [chat.messages, c.id]);
   const threads = useMemo(() => threadIndex(all), [all]);
   const [threadOf, setThreadOf] = useState<string | null>(null);
+  const [info, setInfo] = useState(false);
+  const isAdmin = useIsAdmin(c);
   const shown = threadOf ? all.filter((m) => m.id === threadOf || m.parentId === threadOf) : all.filter((m) => !m.parentId);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
@@ -135,6 +147,21 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
     }
   };
 
+  // NEW: mobile group / channel info, with the same member and admin tools as desktop.
+  if (info && c.kind !== 'dm') {
+    return (
+      <div className="mob-info">
+        <div className="navbar">
+          <button type="button" onClick={() => setInfo(false)}><Icon name="left" size={22} />Back</button>
+          <b>{c.kind === 'group' ? 'Group info' : 'Channel info'}</b>
+          <span style={{ width: 52 }} />
+        </div>
+        <div className="mob-scroll"><ConversationAdmin c={c} onClose={() => setInfo(false)} /></div>
+      </div>
+    );
+  }
+  const locked = c.posting === 'admins' && !isAdmin && !threadOf && !editing;
+
   return (
     <>
       <div className="chead">
@@ -142,7 +169,9 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
         {partner ? (
           <button type="button" className="chead-who" onClick={() => onProfile(partner.id)}><Avatar person={partner} size={42} radius={14} status={presence[partner.id] ?? 'offline'} /></button>
         ) : (
-          <span className="av chan-av" style={{ width: 42, height: 42, borderRadius: 14 }} aria-hidden="true"><Icon name={c.isPrivate ? 'lock' : 'hash'} size={20} /></span>
+          <button type="button" className="chead-who" onClick={() => setInfo(true)} aria-label={c.kind === 'group' ? 'Group info' : 'Channel info'}>
+            <span className="av chan-av" style={{ width: 42, height: 42, borderRadius: 14 }} aria-hidden="true"><Icon name={c.kind === 'group' ? 'users' : c.isPrivate ? 'lock' : 'hash'} size={20} /></span>
+          </button>
         )}
         <div>
           <b>{threadOf ? 'Thread' : `${c.kind === 'channel' ? '#' : ''}${conversationTitle(c, meId, people)}`}</b>
@@ -162,7 +191,7 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
           const read = mine && m.id === lastMine?.id && seenBy(c, m).length > 0;
           const bubble = (
             <button type="button" className={`bub ${mine ? 'out' : 'in'} ${selected === m.id ? 'sel' : ''} ${m.deletedAt ? 'gone' : ''}`} onClick={() => setSelected(selected === m.id ? null : m.id)} aria-expanded={selected === m.id}>
-              {!mine && c.kind === 'channel' ? <span className="nm">{a?.fullName.split(' ')[0]}</span> : null}
+              {!mine && c.kind !== 'dm' ? <span className="nm">{a?.fullName.split(' ')[0]}</span> : null}
               {m.deletedAt ? <i>This message was deleted.</i> : <RichText text={m.body} names={names} />}
               <time dateTime={m.createdAt}>{m.editedAt && !m.deletedAt ? 'edited · ' : ''}{timeLabel(m.createdAt)}{mine ? (read ? ' ✓✓' : ' ✓') : ''}</time>
               {reacts.length ? <span className="mreact">{reacts.map(([e, u]) => `${e} ${u.length}`).join('  ')}</span> : null}
@@ -196,14 +225,14 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
         ) : null}
       </div>
       {editing ? <div className="mob-editing">Editing message <button type="button" className="link" onClick={() => { setEditing(null); setText(''); }}>Cancel</button></div> : null}
-      <div className="mcomp">
+      {locked ? <p className="composer-locked" role="note"><Icon name="lock" size={16} />Only admins can post here.</p> : <div className="mcomp">
         <button type="button" className="round" disabled aria-label="Attach (module 4)" style={{ width: 40, height: 40 }}><Icon name="plus" /></button>
         <label className="in">
           <span className="sr-only">Message</span>
           <textarea ref={ta} rows={1} value={text} placeholder={threadOf ? 'Reply in thread…' : 'Message…'} onChange={(e) => { setText(e.target.value); chat.notifyTyping(); }} onKeyDown={onKey} />
         </label>
         <button type="button" className="round acc" onClick={() => void submit()} disabled={!text.trim()} aria-label={editing ? 'Save edit' : 'Send'}><Icon name={editing ? 'check' : 'send'} /></button>
-      </div>
+      </div>}
     </>
   );
 }

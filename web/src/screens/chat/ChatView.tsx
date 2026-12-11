@@ -8,6 +8,7 @@ import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { Composer } from './Composer';
 import { MessageItem } from './MessageItem';
+import { useIsAdmin } from './Groups';
 
 /** Main chat column of the design's d-chat screen: top bar, pinned bar, messages, typing row, composer. */
 export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation; detailsOpen: boolean; onToggleDetails(): void }) {
@@ -23,6 +24,9 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
   const partner = people.find((p) => p.id === partnerId);
   const members = people.filter((p) => c.memberIds.includes(p.id));
   const typers = (chat.typing[c.id] ?? []).map((u) => people.find((p) => p.id === u)?.fullName.split(' ')[0]).filter(Boolean) as string[];
+  const isAdmin = useIsAdmin(c);
+  const locked = c.posting === 'admins' && !isAdmin;
+  const isDm = c.kind === 'dm';
   const pinned = c.pinnedMessageId ? list.find((m) => m.id === c.pinnedMessageId && !m.deletedAt) : undefined;
 
   // Your newest top-level message gets the read receipt.
@@ -47,28 +51,28 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
   }, [c.id, chat.focusMessageId]);
 
   return (
-    <main className="main" aria-label={c.kind === 'channel' ? `#${title}` : `Chat with ${title}`}>
+    <main className="main" aria-label={c.kind === 'channel' ? `#${title}` : c.kind === 'group' ? title : `Chat with ${title}`}>
       <div className="top">
         <div>
           <h2>
-            {c.kind === 'channel' ? <Icon name={c.isPrivate ? 'lock' : 'hash'} size={20} /> : partner ? <Avatar person={partner} size={26} status={presence[partner.id] ?? 'offline'} /> : null}
+            {c.kind === 'channel' ? <Icon name={c.isPrivate ? 'lock' : 'hash'} size={20} /> : c.kind === 'group' ? <Icon name="users" size={20} /> : partner ? <Avatar person={partner} size={26} status={presence[partner.id] ?? 'offline'} /> : null}
             {title}
           </h2>
           <div className="sub">
-            {c.kind === 'channel' ? `${c.topic ? `${c.topic.split('.')[0]} · ` : ''}${plural(members.length, 'member')}` : partner ? `${statusLabel(presence[partner.id] ?? 'offline')}${partner.title ? ` · ${partner.title}` : ''}` : ''}
+            {!isDm ? `${c.kind === 'group' ? (c.isPrivate ? 'Private group · ' : 'Public group · ') : ''}${c.topic ? `${c.topic.split('.')[0]} · ` : ''}${plural(members.length, 'member')}` : partner ? `${statusLabel(presence[partner.id] ?? 'offline')}${partner.title ? ` · ${partner.title}` : ''}` : ''}
           </div>
         </div>
         <div className="sp" />
-        {c.kind === 'channel' ? (
+        {!isDm ? (
           <div className="stack" aria-hidden="true">
             {members.slice(0, 4).map((p) => <Avatar key={p.id} person={p} size={28} />)}
             {members.length > 4 ? <span className="av more" style={{ width: 28, height: 28 }}>+{members.length - 4}</span> : null}
           </div>
         ) : null}
-        <button type="button" className="btn btn-primary" disabled title="Audio calls arrive in module 5"><Icon name="phone" size={16} />{c.kind === 'channel' ? 'Start huddle' : 'Call'}</button>
-        <button type="button" className="icon-btn" disabled aria-label="Share screen (module 6)" title="Screen sharing arrives in module 6"><Icon name="share" /></button>
-        <button type="button" className="icon-btn" disabled aria-label="Files (module 4)" title="Files arrive in module 4"><Icon name="folder" /></button>
-        <button type="button" className={`icon-btn ${detailsOpen ? 'on' : ''}`} onClick={onToggleDetails} aria-label={c.kind === 'channel' ? 'Channel details' : 'Profile'} aria-pressed={detailsOpen}><Icon name="more" /></button>
+        {c.allowCalls ? <button type="button" className="btn btn-primary" disabled title="Audio calls arrive in module 5"><Icon name="phone" size={16} />{!isDm ? 'Start huddle' : 'Call'}</button> : null}
+        {c.allowScreenShare ? <button type="button" className="icon-btn" disabled aria-label="Share screen (module 6)" title="Screen sharing arrives in module 6"><Icon name="share" /></button> : null}
+        {c.allowFiles ? <button type="button" className="icon-btn" disabled aria-label="Files (module 4)" title="Files arrive in module 4"><Icon name="folder" /></button> : null}
+        <button type="button" className={`icon-btn ${detailsOpen ? 'on' : ''}`} onClick={onToggleDetails} aria-label={isDm ? 'Profile' : c.kind === 'group' ? 'Group details' : 'Channel details'} aria-pressed={detailsOpen}><Icon name="more" /></button>
       </div>
       {pinned ? (
         <button type="button" className="pinned" onClick={() => chat.open(c.id, pinned.id)}>
@@ -78,8 +82,8 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
       <div className="msgs" ref={scroller} role="log" aria-live="polite" aria-relevant="additions">
         {top.length === 0 ? (
           <div className="empty chat-empty">
-            <span className="empty-ic"><Icon name={c.kind === 'channel' ? 'hash' : 'msg'} size={30} /></span>
-            <h3>{c.kind === 'channel' ? `This is the start of #${title}` : `This is the start of your chat with ${title}`}</h3>
+            <span className="empty-ic"><Icon name={c.kind === 'channel' ? 'hash' : c.kind === 'group' ? 'users' : 'msg'} size={30} /></span>
+            <h3>{c.kind === 'channel' ? `This is the start of #${title}` : c.kind === 'group' ? `This is the start of ${title}` : `This is the start of your chat with ${title}`}</h3>
             <p>{c.topic ?? 'Say hello 👋'}</p>
           </div>
         ) : (
@@ -103,7 +107,11 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
           </>
         ) : null}
       </div>
-      <Composer key={c.id} placeholder={`Message ${c.kind === 'channel' ? `#${title}` : title}`} onSend={(t) => chat.send(t)} onTyping={chat.notifyTyping} />
+      {locked ? (
+        <p className="composer-locked" role="note"><Icon name="lock" size={16} />Only admins can post here. You can still react and reply in threads.</p>
+      ) : (
+        <Composer key={c.id} placeholder={`Message ${c.kind === 'channel' ? `#${title}` : title}`} onSend={(t) => chat.send(t)} onTyping={chat.notifyTyping} />
+      )}
     </main>
   );
 }

@@ -66,7 +66,7 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 |---|---|---|
 | 1 | Sign-in, profiles, presence (online / away / offline) | Done |
 | 2 | Chat: DMs, channels, typing, receipts, edit/delete, reactions, threads, search | Done |
-| 3 | Groups: create/join/leave, admins, permissions | |
+| 3 | Groups: create/join/leave, admins, permissions | Done |
 | 4 | Files: upload, preview, download, limits, safe handling | |
 | 5 | Audio calls (1:1 and group), call screen with notes | |
 | 6 | Screen sharing | |
@@ -82,12 +82,19 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 - Search window (Ctrl/⌘+K or "Search everything"), in the design's modal style.
 - Message hover actions (react, reply, edit, delete) and a delete confirmation.
 - Mobile layout uses the design's mobile Chats list and tab bar.
+- Browse window to join public channels and groups (workspace admins can create channels there).
+- Group and channel admin tools in the details panel: edit name and description, privacy,
+  permissions, add and remove people, make or remove admins, mute, leave.
+- "Only admins can post" setting (announcement-style groups); thread replies stay open.
+- Mobile "Group info" screen with the same tools.
 
 ### Design changes (to confirm)
 
 - "Protected by end-to-end encryption" reads "Encrypted in transit", which is accurate.
 - "Continue with company SSO" is hidden until SSO is set up.
 - Light theme only, as in the design.
+- The mobile "New group" screen leaves out the group photo camera badge until photos
+  can be uploaded (module 4).
 
 ## Branches
 

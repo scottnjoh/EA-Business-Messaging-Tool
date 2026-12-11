@@ -90,3 +90,27 @@ await expectFail('leave #general', A, `select public.leave_conversation('${gen}'
 await expectFail('join a DM', C, `select public.join_conversation('${dm}')`);
 await ok('mute own', C, `select public.set_muted('${pub}', true)`);
 await expectFail('bad group name', A, `select public.create_group('   ', false)`);
+
+// ---------- Module 4: files ----------
+const f1 = (await as(A, `select public.begin_upload('${dm}', 'deck.pdf', 'application/pdf', 1000) as id`)).rows[0].id;
+await ok('uploader sees own pending file', A, `select status from public.files where id='${f1}'`);
+await ok('B cannot see pending file (0)', B, `select count(*) from public.files where id='${f1}'`);
+await expectFail('C uploads to A/B DM', C, `select public.begin_upload('${dm}', 'x.pdf', 'application/pdf', 10)`);
+await expectFail('blocked type .exe', A, `select public.begin_upload('${dm}', 'setup.exe', 'application/octet-stream', 10)`);
+await expectFail('blocked type .html', A, `select public.begin_upload('${dm}', 'page.HTML', 'text/html', 10)`);
+await expectFail('over 25 MB', A, `select public.begin_upload('${dm}', 'big.zip', 'application/zip', 26214401)`);
+await expectFail('people cannot mark files ready', A, `update public.files set status='ready' where id='${f1}'`);
+await expectFail('send with pending file', A, `select public.send_message('${dm}', '', null, array['${f1}']::uuid[])`);
+await q(`update public.files set status='ready' where id='${f1}'`); // what the Edge Function does after checking R2
+await expectFail('B sends A’s file', B, `select public.send_message('${dm}', 'mine now', null, array['${f1}']::uuid[])`);
+const fm = (await as(A, `select public.send_message('${dm}', '', null, array['${f1}']::uuid[]) as id`)).rows[0].id;
+await ok('files-only message', B, `select file_count, body from public.messages where id='${fm}'`);
+await ok('B sees the shared file', B, `select name from public.files where message_id='${fm}'`);
+await ok('C cannot see it (0)', C, `select count(*) from public.files where id='${f1}'`);
+await expectFail('empty message without files', A, `select public.send_message('${dm}', '  ')`);
+await expectFail('set file_count directly', A, `insert into public.messages (conversation_id, body, file_count) values ('${dm}', '', 1)`);
+await ok('delete message hides its file', A, `update public.messages set deleted_at=now() where id='${fm}' returning id`);
+await ok('file gone (0)', B, `select count(*) from public.files where id='${f1}'`);
+await ok('storage used', A, `select public.storage_used()`);
+const off = (await as(A, `select public.create_group('No files', true, array['${B}']::uuid[], null, true, true, false) as id`)).rows[0].id;
+await expectFail('upload where files are off', B, `select public.begin_upload('${off}', 'a.pdf', 'application/pdf', 10)`);

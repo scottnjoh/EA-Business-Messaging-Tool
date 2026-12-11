@@ -114,3 +114,32 @@ await ok('file gone (0)', B, `select count(*) from public.files where id='${f1}'
 await ok('storage used', A, `select public.storage_used()`);
 const off = (await as(A, `select public.create_group('No files', true, array['${B}']::uuid[], null, true, true, false) as id`)).rows[0].id;
 await expectFail('upload where files are off', B, `select public.begin_upload('${off}', 'a.pdf', 'application/pdf', 10)`);
+
+// ---------- Module 5: calls ----------
+const call = (await as(A, `select public.start_call('${dm}') as id`)).rows[0].id;
+await ok('B is rung in the DM', B, `select state from public.call_participants where call_id='${call}' and user_id='${B}'`);
+await ok('C cannot see the call (0)', C, `select count(*) from public.calls where id='${call}'`);
+await expectFail('C joins A/B call', C, `select public.join_call('${call}')`);
+const again = (await as(B, `select public.start_call('${dm}') as id`)).rows[0].id;
+console.log(again === call ? 'ok: one live call per conversation' : 'FAIL: second live call');
+await ok('B in call', B, `select state from public.call_participants where call_id='${call}' and user_id='${B}'`);
+const note = (await as(A, `select public.save_call_note('${call}', null, 'Agree pricing by Friday') as id`)).rows[0].id;
+await ok('A autosaves note', A, `select public.save_call_note('${call}', '${note}', 'Agree pricing by Friday. Owner: Daniel')`);
+await ok('B cannot see A note (0)', B, `select count(*) from public.call_notes where id='${note}'`);
+await expectFail('B edits A note', B, `select public.save_call_note('${call}', '${note}', 'hacked')`);
+await ok('A shares note to chat', A, `select public.share_call_note('${note}') is not null as shared`);
+await ok('B sees shared note message', B, `select count(*) from public.messages where conversation_id='${dm}' and body like '%Owner: Daniel%'`);
+await ok('A leaves', A, `select public.leave_call('${call}')`);
+await ok('call still live with B', B, `select ended_at is null as live from public.calls where id='${call}'`);
+await ok('B leaves; call ends', B, `select public.leave_call('${call}')`);
+await ok('call ended', A, `select ended_at is not null as ended from public.calls where id='${call}'`);
+await expectFail('join ended call', A, `select public.join_call('${call}')`);
+await expectFail('write calls directly', A, `insert into public.calls (conversation_id, started_by) values ('${dm}', '${A}')`);
+const offc = (await as(A, `select public.create_group('Quiet', true, array['${B}']::uuid[], null, false) as id`)).rows[0].id;
+await expectFail('call where calls are off', A, `select public.start_call('${offc}')`);
+const gc = (await as(B, `select public.start_call('${pub}') as id`)).rows[0].id;
+await ok('group call: nobody rung', B, `select count(*) from public.call_participants where call_id='${gc}' and state='ringing'`);
+await ok('B rings C (member) and D (not)', B, `select public.ring('${gc}', array['${C}','${D}']::uuid[])`);
+await ok('only members rung', B, `select user_id from public.call_participants where call_id='${gc}' and state='ringing'`);
+await ok('C declines', C, `select public.decline_call('${gc}')`);
+await ok('group call continues', B, `select ended_at is null as live from public.calls where id='${gc}'`);

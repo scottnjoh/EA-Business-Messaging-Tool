@@ -155,7 +155,12 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string, workspace
       check(await sb.from('messages').update({ body: text }).eq('id', id));
     },
     async deleteMessage(id) {
-      check(await sb.from('messages').update({ deleted_at: new Date().toISOString() }).eq('id', id));
+      check(await sb.rpc('delete_message', { mid: id }));
+    },
+    async deleteFile(fileId) {
+      const f = check(await sb.from('files').select('message_id').eq('id', fileId).maybeSingle<{ message_id: string | null }>());
+      check(await sb.rpc('delete_file', { fid: fileId }));
+      return f?.message_id ? getMessage(f.message_id) : null;
     },
     async toggleReaction(messageId, emoji) {
       const existing = check(

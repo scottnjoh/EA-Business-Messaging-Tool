@@ -30,6 +30,8 @@ interface ChatState {
   storageUsed(): Promise<number>;
   edit(messageId: string, body: string): Promise<void>;
   remove(messageId: string): Promise<void>;
+  /** Delete a shared file (whoever shared it, or an admin). */
+  removeFile(fileId: string): Promise<void>;
   react(messageId: string, emoji: string): Promise<void>;
   notifyTyping(): void;
   search(q: string): Promise<SearchHit[]>;
@@ -258,6 +260,16 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     },
     async remove(id) {
       if (api) await api.deleteMessage(id).catch(fail);
+    },
+    async removeFile(id) {
+      if (!api) return;
+      try {
+        const m = await api.deleteFile(id);
+        if (m) putMessage(m);
+      } catch (e) {
+        fail(e);
+        throw e;
+      }
     },
     async react(id, emoji) {
       if (api) await api.toggleReaction(id, emoji).catch(fail);

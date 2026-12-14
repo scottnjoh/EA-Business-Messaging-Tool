@@ -231,3 +231,37 @@ await expectFail('write workspaces directly', D, `insert into public.workspaces 
 await expectFail('join a workspace directly', E, `insert into public.workspace_members (workspace_id, user_id) values ('${W2}', '${E}')`);
 await ok('storage used per workspace', A, `select public.storage_used('${W1}')`);
 await ok('no storage figure for others’ workspaces (0)', A, `select public.storage_used('${W2}')`);
+
+// ---------- Fix: DM after being removed and added back ----------
+await ok('B adds E to W2 again', B, `select public.add_workspace_member('${W2}', 'e@x.com')`);
+const dmBE = (await as(E, `select public.open_dm('${W2}', '${B}') as id`)).rows[0].id;
+await ok('B removes E again', B, `select public.remove_workspace_member('${W2}', '${E}')`);
+await ok('B adds E back', B, `select public.add_workspace_member('${W2}', 'e@x.com')`);
+const dmBE2 = (await as(E, `select public.open_dm('${W2}', '${B}') as id`)).rows[0].id;
+if (dmBE !== dmBE2) { console.log('FAIL  same DM reopened'); process.exitCode = 1; } else console.log('ok    same DM reopened');
+await ok('E can see the reopened DM (1)', E, `select count(*) from public.conversations where id='${dmBE2}'`);
+
+// ---------- Fix: admins delete messages and files ----------
+// In W2, B is a workspace admin and E a plain member.
+const genW2 = (await as(B, `select id from public.conversations where workspace_id='${W2}' and name='general'`)).rows[0].id;
+const upload = async (who, name) => {
+  const id = (await as(who, `select public.begin_upload('${genW2}', '${name}', 'application/pdf', 100) as id`)).rows[0].id;
+  await as(who, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${genW2}/${id}', '{"size":100}')`);
+  await as(who, `select public.finish_upload('${id}')`);
+  await as(who, `select public.send_message('${genW2}', '', null, array['${id}']::uuid[])`);
+  return id;
+};
+const mB = (await as(B, `select public.send_message('${genW2}', 'from B', null, '{}'::uuid[]) as id`)).rows[0].id;
+await expectFail('E (member) deletes B’s message', E, `select public.delete_message('${mB}')`);
+const mE = (await as(E, `select public.send_message('${genW2}', 'hello', null, '{}'::uuid[]) as id`)).rows[0].id;
+await ok('B (workspace admin) deletes E’s message', B, `select public.delete_message('${mE}')`);
+await ok('it is deleted', E, `select body, deleted_at is not null as gone from public.messages where id='${mE}'`);
+const fB = await upload(B, 'b.pdf');
+await expectFail('E (member) deletes B’s file', E, `select public.delete_file('${fB}')`);
+const fE = await upload(E, 'plan.pdf');
+await ok('B (admin) deletes E’s file', B, `select public.delete_file('${fE}')`);
+await ok('nobody sees the deleted file (0)', E, `select count(*) from public.files where id='${fE}'`);
+await ok('its bytes can’t be read (0)', E, `select count(*) from storage.objects where name='${genW2}/${fE}'`);
+await ok('E deletes own file', E, `select public.delete_file('${await upload(E, 'mine.pdf')}')`);
+const mE2 = (await as(E, `select public.send_message('${genW2}', 'oops', null, '{}'::uuid[]) as id`)).rows[0].id;
+await ok('E deletes own message', E, `select public.delete_message('${mE2}')`);

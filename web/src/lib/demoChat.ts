@@ -266,7 +266,7 @@ export function createDemoChat(
     async deleteMessage(id) {
       store = load();
       const m = messageForWrite(id);
-      if (m.authorId !== userId) throw new Error('You can only delete your own messages.');
+      if (m.authorId !== userId && !isAdminOf(conv(m.conversationId))) throw new Error('You can only delete your own messages.');
       m.body = '';
       m.deletedAt = nowIso();
       m.reactions = {};
@@ -319,6 +319,16 @@ export function createDemoChat(
       if (!f) throw new Error('File not found.');
       const blob = await blobFor(f);
       return URL.createObjectURL(inline ? blob : new Blob([blob], { type: 'application/octet-stream' }));
+    },
+    async deleteFile(fileId) {
+      store = load();
+      const m = store.messages.find((x) => !x.deletedAt && x.files.some((f) => f.id === fileId));
+      if (!m) throw new Error('File not found.');
+      const f = m.files.find((x) => x.id === fileId)!;
+      if (f.uploaderId !== userId && !isAdminOf(conv(m.conversationId))) throw new Error('Only the person who shared it or an admin can delete this file.');
+      m.files = m.files.filter((x) => x.id !== fileId);
+      emit({ type: 'message', message: m });
+      return m;
     },
     async listFiles() {
       store = load();

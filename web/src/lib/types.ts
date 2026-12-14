@@ -209,7 +209,10 @@ export interface ChatApi {
   /** Bytes used by all shared files in the workspace. */
   storageUsed(): Promise<number>;
   editMessage(messageId: string, body: string): Promise<void>;
+  /** Your own messages; admins of a group or channel can delete anyone's there. */
   deleteMessage(messageId: string): Promise<void>;
+  /** Whoever shared it, or an admin of its group or channel. Returns the message it was on. */
+  deleteFile(fileId: string): Promise<Message | null>;
   toggleReaction(messageId: string, emoji: string): Promise<void>;
   markRead(conversationId: string): Promise<void>;
   sendTyping(conversationId: string): void;

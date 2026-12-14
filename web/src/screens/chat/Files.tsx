@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
+import { FileViewer } from './FileViewer';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
 import { conversationTitle, dayLabel, timeLabel } from '../../lib/chatRules';
 import {
-  MAX_FILES_PER_MESSAGE, STORAGE_QUOTA_BYTES, canPreview, fileBadge, fileProblem, formatBytes, isImage, type FileGroup,
+  MAX_FILES_PER_MESSAGE, STORAGE_QUOTA_BYTES, fileBadge, fileProblem, formatBytes, isImage, type FileGroup,
 } from '../../lib/files';
 import type { Conversation, FileMeta } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
@@ -85,10 +86,34 @@ export function useSharedIn() {
   };
 }
 
-/** NEW: full-size preview for images and PDFs, in the design's modal style. */
+/** NEW: who may delete a shared file (whoever shared it, or an admin of its group or channel), and doing it. */
+export function useFileDelete() {
+  const chat = useChat();
+  const { me } = useAuth();
+  const can = (f: FileMeta) => {
+    if (!me) return false;
+    if (f.uploaderId === me.id) return true;
+    const c = chat.conversations.find((x) => x.id === f.conversationId);
+    return !!c && c.kind !== 'dm' && (c.roles[me.id] === 'admin' || me.role === 'admin');
+  };
+  const remove = async (f: FileMeta) => {
+    if (!window.confirm(`Delete ${f.name} for everyone? This can’t be undone.`)) return false;
+    try {
+      await chat.removeFile(f.id);
+      return true;
+    } catch {
+      return false; // the error is shown as a toast
+    }
+  };
+  return { can, remove };
+}
+
+/** NEW: full-size preview of any file (see FileViewer), in the design's modal style. */
 export function FilePreview({ f, onClose }: { f: FileMeta; onClose(): void }) {
-  const url = useFileUrl(f, true);
+  // The bytes are fetched and drawn by FileViewer, so every kind of file uses the same link.
+  const url = useFileUrl(f, false);
   const download = useDownload();
+  const del = useFileDelete();
   const { people } = useAuth();
   const sharedIn = useSharedIn();
   const owner = people.find((p) => p.id === f.uploaderId);
@@ -100,11 +125,12 @@ export function FilePreview({ f, onClose }: { f: FileMeta; onClose(): void }) {
         <div className="pv-head">
           <FileIcon f={f} />
           <div><b>{f.name}</b><small>{formatBytes(f.size)} · {owner?.fullName.split(' ')[0] ?? 'Someone'} · {sharedIn(f.conversationId)}</small></div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void download(f)}><Icon name="download" size={15} />Download</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void download(f)}><Icon name="download" size={15} /><span>Download</span></button>
+          {del.can(f) ? <button type="button" className="icon-btn" onClick={() => void del.remove(f).then((ok) => ok && onClose())} aria-label={`Delete ${f.name}`} title="Delete"><Icon name="trash" /></button> : null}
           <button type="button" className="icon-btn" ref={close} onClick={onClose} aria-label="Close preview"><Icon name="x" /></button>
         </div>
         <div className="pv-body">
-          {!url ? <p className="muted">Loading…</p> : isImage(f) ? <img src={url} alt={f.name} /> : <iframe src={url} title={f.name} />}
+          {!url ? <p className="muted">Loading…</p> : <FileViewer f={f} url={url} />}
         </div>
       </div>
     </div>
@@ -127,7 +153,7 @@ export function Attachments({ files, mobile = false }: { files: FileMeta[]; mobi
           <div className={mobile ? 'mfile' : 'file'} key={f.id}>
             <FileIcon f={f} />
             <div className="fmeta"><b>{f.name}</b><small>{formatBytes(f.size)}</small></div>
-            {canPreview(f) ? <button type="button" className="icon-btn" onClick={() => setPreview(f)} aria-label={`Preview ${f.name}`}><Icon name="eye" /></button> : null}
+            <button type="button" className="icon-btn" onClick={() => setPreview(f)} aria-label={`Preview ${f.name}`}><Icon name="eye" /></button>
             <button type="button" className="icon-btn" style={{ margin: 0 }} onClick={() => void download(f)} aria-label={`Download ${f.name}`}><Icon name="download" /></button>
           </div>
         ),
@@ -238,7 +264,6 @@ export function SharedFiles({ c }: { c: Conversation }) {
   const chat = useChat();
   const { people } = useAuth();
   const [preview, setPreview] = useState<FileMeta | null>(null);
-  const download = useDownload();
   const files = useMemo(
     () => (chat.messages[c.id] ?? []).filter((m) => !m.deletedAt).flatMap((m) => m.files).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [chat.messages, c.id],
@@ -249,7 +274,7 @@ export function SharedFiles({ c }: { c: Conversation }) {
       {!c.allowFiles ? <p className="about muted">File sharing is turned off here.</p> : null}
       {c.allowFiles && !files.length ? <p className="about muted">No files yet. Use the paperclip to share one.</p> : null}
       {files.slice(0, 6).map((f) => (
-        <button type="button" className="rfile" key={f.id} onClick={() => (canPreview(f) ? setPreview(f) : void download(f))} aria-label={`${canPreview(f) ? 'Preview' : 'Download'} ${f.name}`}>
+        <button type="button" className="rfile" key={f.id} onClick={() => setPreview(f)} aria-label={`Preview ${f.name}`}>
           <FileIcon f={f} />
           <div><b>{f.name}</b><small>{formatBytes(f.size)} · {people.find((p) => p.id === f.uploaderId)?.fullName.split(' ')[0] ?? ''}</small></div>
         </button>
@@ -367,6 +392,7 @@ export function FilesPage({ onOpenConversation }: { onOpenConversation(id: strin
   const chat = useChat();
   const sharedIn = useSharedIn();
   const download = useDownload();
+  const del = useFileDelete();
   const [tab, setTab] = useState<Tab>('all');
   const [q, setQ] = useState('');
   const [selId, setSelId] = useState<string | null>(null);
@@ -410,7 +436,7 @@ export function FilesPage({ onOpenConversation }: { onOpenConversation(id: strin
                 return (
                   <tr key={f.id} className={sel?.id === f.id ? 'sel' : ''} onClick={() => setSelId(f.id)}>
                     <td>
-                      <button type="button" className="fname" onClick={() => setSelId(f.id)} onDoubleClick={() => (canPreview(f) ? setPreview(f) : void download(f))} aria-label={`${f.name}, select`}>
+                      <button type="button" className="fname" onClick={() => setSelId(f.id)} onDoubleClick={() => setPreview(f)} aria-label={`${f.name}, select`}>
                         <FileIcon f={f} />{f.name}{stars.stars.includes(f.id) ? <span className="star" aria-label="Starred">★</span> : null}
                       </button>
                     </td>
@@ -418,7 +444,10 @@ export function FilesPage({ onOpenConversation }: { onOpenConversation(id: strin
                     <td><div className="owner">{o ? <Avatar person={o} size={24} /> : null}{o?.fullName.split(' ')[0] ?? ''}</div></td>
                     <td>{formatBytes(f.size)}</td>
                     <td>{fileWhen(f.createdAt)}</td>
-                    <td><button type="button" className="icon-btn" onClick={(e) => { e.stopPropagation(); void download(f); }} aria-label={`Download ${f.name}`}><Icon name="download" /></button></td>
+                    <td className="fact">
+                      <button type="button" className="icon-btn" onClick={(e) => { e.stopPropagation(); void download(f); }} aria-label={`Download ${f.name}`}><Icon name="download" /></button>
+                      {del.can(f) ? <button type="button" className="icon-btn" onClick={(e) => { e.stopPropagation(); void del.remove(f); }} aria-label={`Delete ${f.name}`} title="Delete"><Icon name="trash" /></button> : null}
+                    </td>
                   </tr>
                 );
               })}
@@ -433,13 +462,14 @@ export function FilesPage({ onOpenConversation }: { onOpenConversation(id: strin
           {sel ? (
             <>
               <div className="prev" style={{ marginTop: 16 }}>
-                <FileThumb f={sel} onOpen={() => (canPreview(sel) ? setPreview(sel) : void download(sel))} />
+                <FileThumb f={sel} onOpen={() => setPreview(sel)} />
                 <div style={{ padding: '12px 14px' }}>
                   <b className="prev-name">{sel.name}</b>
                   <div className="prev-sub">{fileBadge(sel).label} · {formatBytes(sel.size)}</div>
                   <div className="prev-btns">
                     <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={() => { onOpenConversation(sel.conversationId); if (sel.messageId) chat.open(sel.conversationId, sel.messageId); }}><Icon name="send" size={15} />Show in chat</button>
                     <button type="button" className="btn btn-ghost" onClick={() => void download(sel)} aria-label="Download"><Icon name="download" size={15} /></button>
+                    {del.can(sel) ? <button type="button" className="btn btn-ghost" onClick={() => void del.remove(sel)} aria-label={`Delete ${sel.name}`} title="Delete"><Icon name="trash" size={15} /></button> : null}
                     <button type="button" className={`btn btn-ghost ${stars.stars.includes(sel.id) ? 'on' : ''}`} onClick={() => stars.toggle(sel.id)} aria-pressed={stars.stars.includes(sel.id)} aria-label="Star">{stars.stars.includes(sel.id) ? '★' : '☆'}</button>
                   </div>
                 </div>
@@ -461,7 +491,7 @@ export function FilesPage({ onOpenConversation }: { onOpenConversation(id: strin
 function FileThumb({ f, onOpen }: { f: FileMeta; onOpen(): void }) {
   const url = useFileUrl(isImage(f) ? f : null, true);
   return (
-    <button type="button" className="pg" onClick={onOpen} aria-label={canPreview(f) ? `Preview ${f.name}` : `Download ${f.name}`}>
+    <button type="button" className="pg" onClick={onOpen} aria-label={`Preview ${f.name}`}>
       {url ? <img src={url} alt="" /> : <div className="sheet"><i className="h" /><i /><i style={{ width: '80%' }} /><i /><i style={{ width: '60%' }} /><i /><i style={{ width: '70%' }} /></div>}
     </button>
   );
@@ -512,6 +542,7 @@ export function MobileFiles() {
   const { people } = useAuth();
   const sharedIn = useSharedIn();
   const download = useDownload();
+  const del = useFileDelete();
   const [tab, setTab] = useState<Tab>('all');
   const [preview, setPreview] = useState<FileMeta | null>(null);
   const share = useShareTarget();
@@ -545,11 +576,12 @@ export function MobileFiles() {
           {shown.map((f) => (
             <div className="frow" key={f.id}>
               <FileIcon f={f} />
-              <button type="button" className="frow-main" onClick={() => (canPreview(f) ? setPreview(f) : void download(f))}>
+              <button type="button" className="frow-main" onClick={() => setPreview(f)}>
                 <b>{f.name}</b>
                 <small>{people.find((p) => p.id === f.uploaderId)?.fullName.split(' ')[0] ?? ''} · {sharedIn(f.conversationId)} · {formatBytes(f.size)}</small>
               </button>
               <button type="button" className="icon-btn" onClick={() => void download(f)} aria-label={`Download ${f.name}`}><Icon name="download" /></button>
+              {del.can(f) ? <button type="button" className="icon-btn" onClick={() => void del.remove(f)} aria-label={`Delete ${f.name}`}><Icon name="trash" /></button> : null}
             </div>
           ))}
           {files !== null && !shown.length ? <p className="muted pad">No files yet.</p> : null}

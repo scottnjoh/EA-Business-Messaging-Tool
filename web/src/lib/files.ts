@@ -22,7 +22,26 @@ export function fileProblem(file: { name: string; size: number }): string | null
   return null;
 }
 
-/** Can it open inside the app? Images and PDFs only. */
+export type ViewerKind = 'image' | 'pdf' | 'audio' | 'video' | 'text' | 'docx' | 'sheet' | 'none';
+const TEXT_EXT = new Set(['txt', 'md', 'csv', 'tsv', 'json', 'log', 'xml', 'yaml', 'yml', 'ini']);
+const SHEET_EXT = new Set(['xlsx', 'xls', 'ods', 'xlsm']);
+
+/** How the in-app viewer shows a file (by type, or by name when the type is unknown). */
+export function viewerKind(f: Pick<FileMeta, 'name' | 'mime'>): ViewerKind {
+  const ext = extension(f.name);
+  const m = f.mime || '';
+  if (PREVIEW.has(m) && m.startsWith('image/')) return 'image';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'image';
+  if (m === 'application/pdf' || ext === 'pdf') return 'pdf';
+  if (m.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'aac'].includes(ext)) return 'audio';
+  if (m.startsWith('video/') || ['mp4', 'webm', 'mov'].includes(ext)) return 'video';
+  if (ext === 'docx') return 'docx';
+  if (SHEET_EXT.has(ext)) return 'sheet';
+  if (m.startsWith('text/') || TEXT_EXT.has(ext)) return ext === 'csv' ? 'sheet' : 'text';
+  return 'none';
+}
+
+/** Can the browser open it directly (signed link without "download")? Images and PDFs only. */
 export const canPreview = (f: Pick<FileMeta, 'mime'>) => PREVIEW.has(f.mime);
 export const isImage = (f: Pick<FileMeta, 'mime'>) => f.mime.startsWith('image/') && PREVIEW.has(f.mime);
 

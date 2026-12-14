@@ -42,8 +42,10 @@ Deno.serve(async (req) => {
 
   const auth = req.headers.get('authorization') ?? '';
   if (!auth.startsWith('Bearer ')) return reply(401, { error: 'Sign in first' });
+  const token = auth.slice('Bearer '.length).trim();
   const asCaller = createClient(SUPABASE_URL, PUBLIC_KEY, { global: { headers: { authorization: auth } }, auth: { persistSession: false } });
-  const { data: who } = await asCaller.auth.getUser();
+  // Pass the token itself: with no saved session, getUser() without it finds nobody.
+  const { data: who } = await asCaller.auth.getUser(token);
   if (!who.user) return reply(401, { error: 'Sign in first' });
   let email = '';
   let workspaceId = '';

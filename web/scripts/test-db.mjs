@@ -21,7 +21,11 @@ alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name, '/') $$;
 create publication supabase_realtime;
 `);
-for (const f of readdirSync(dir).sort()) { await q(readFileSync(`${dir}/${f}`, 'utf8')); console.log('applied', f); }
+// Modules 1-7 first, tested as they were; module 8 (workspaces) is applied on top of that
+// data further down, the same way it is applied to the live database.
+const files = readdirSync(dir).sort();
+const LATER = (f) => f >= '20261216000008';
+for (const f of files.filter((f) => !LATER(f))) { await q(readFileSync(`${dir}/${f}`, 'utf8')); console.log('applied', f); }
 
 const A = '11111111-1111-1111-1111-111111111111', B = '22222222-2222-2222-2222-222222222222', C = '33333333-3333-3333-3333-333333333333';
 await q(`insert into auth.users (id,email,raw_user_meta_data) values ('${A}','a@x.com','{"full_name":"Ann A"}'),('${B}','b@x.com','{}'),('${C}','c@x.com','{}')`);
@@ -177,3 +181,53 @@ await expectFail('last admin steps down', D, `select public.set_workspace_role('
 await ok('admin D makes C admin', D, `select public.set_workspace_role('${C}', 'admin')`);
 await ok('C steps down again', C, `select public.set_workspace_role('${C}', 'member')`);
 await ok('C is a member', A, `select role from public.profiles where id='${C}'`);
+
+// ---------- Module 8: workspaces ----------
+for (const f of files.filter(LATER)) { await q(readFileSync(`${dir}/${f}`, 'utf8')); console.log('applied', f); }
+const W1 = (await ok('existing data moved into one workspace', A, `select id, name from public.workspaces`)).rows[0].id;
+await ok('everyone is in it, D (old admin) is its admin', A, `select count(*) filter (where role='admin') as admins, count(*) as all from public.workspace_members where workspace_id='${W1}'`);
+await ok('every conversation belongs to it (0 without)', D, `select count(*) from public.conversations where workspace_id is null`);
+await expectFail('A (not owner) creates a workspace', A, `select public.create_workspace('Side project')`);
+const W2 = (await as(D, `select public.create_workspace('Elite Advisors Ghana') as id`)).rows[0].id;
+await ok('owner D is admin of the new workspace', D, `select role from public.workspace_members where workspace_id='${W2}' and user_id='${D}'`);
+await ok('new workspace has #general, D is its admin', D, `select c.name, m.role from public.conversations c join public.conversation_members m on m.conversation_id=c.id where c.workspace_id='${W2}' and m.user_id='${D}'`);
+await ok('A cannot see W2 (0)', A, `select count(*) from public.workspaces where id='${W2}'`);
+await ok('A cannot see W2 #general (0)', A, `select count(*) from public.conversations where workspace_id='${W2}'`);
+await expectFail('A adds people to W2', A, `select public.add_workspace_member('${W2}', 'b@x.com')`);
+await ok('D adds B to W2', D, `select public.add_workspace_member('${W2}', 'B@X.com ')`);
+await ok('unknown email returns false (invite instead)', D, `select public.add_workspace_member('${W2}', 'nobody@x.com') as added`);
+await expectFail('add B twice', D, `select public.add_workspace_member('${W2}', 'b@x.com')`);
+await ok('B joined W2 #general automatically', B, `select count(*) from public.conversation_members m join public.conversations c on c.id=m.conversation_id where c.workspace_id='${W2}' and m.user_id='${B}'`);
+await ok('channel names can repeat across workspaces', D, `select public.create_channel('${W2}', 'random', false) is not null as ok`);
+await expectFail('B (member) creates a channel in W2', B, `select public.create_channel('${W2}', 'ideas', false)`);
+await expectFail('C opens a DM in W2 (not a member)', C, `select public.open_dm('${W2}', '${D}')`);
+await expectFail('B opens a DM in W2 with C (not in W2)', B, `select public.open_dm('${W2}', '${C}')`);
+const dmW2 = (await as(B, `select public.open_dm('${W2}', '${D}') as id`)).rows[0].id;
+await ok('a separate B/D DM per workspace', B, `select count(*) from public.conversations where kind='dm' and dm_key like '%${B}%' and dm_key like '%${D}%'`);
+const gW2 = (await as(B, `select public.create_group('${W2}', 'Accra team', false, array['${C}','${D}']::uuid[]) as id`)).rows[0].id;
+await ok('C (not in W2) is not added to its group', B, `select user_id from public.conversation_members where conversation_id='${gW2}' order by user_id`);
+await expectFail('C joins a W2 public group', C, `select public.join_conversation('${gW2}')`);
+await ok('B does not see C’s profile through W2 only... but shares W1 (1)', B, `select count(*) from public.profiles where id='${C}'`);
+const E = '55555555-5555-5555-5555-555555555555';
+await q(`insert into auth.users (id,email) values ('${E}','e@x.com')`);
+await ok('new account E is in no workspace and sees only itself', E, `select count(*) from public.profiles`);
+await ok('E sees no conversations (0)', E, `select count(*) from public.conversations`);
+await ok('D adds E to W2', D, `select public.add_workspace_member('${W2}', 'e@x.com')`);
+await ok('E now sees W2 people only (B, D, E)', E, `select email from public.profiles order by email`);
+await expectFail('B (member) makes self admin', B, `select public.set_workspace_role('${W2}', '${B}', 'admin')`);
+await ok('D makes B a W2 admin', D, `select public.set_workspace_role('${W2}', '${B}', 'admin')`);
+await ok('B renames W2', B, `select public.update_workspace('${W2}', 'EA Ghana')`);
+await ok('B sets a logo', B, `select public.update_workspace('${W2}', null, 'https://x.supabase.co/storage/v1/object/public/avatars/workspaces/${W2}/logo.png')`);
+await expectFail('logo must be https', B, `select public.update_workspace('${W2}', null, 'javascript:alert(1)')`);
+await expectFail('E (member) renames W2', E, `select public.update_workspace('${W2}', 'Mine')`);
+await ok('B uploads a W2 logo file', B, `insert into storage.objects (bucket_id, name) values ('avatars', 'workspaces/${W2}/logo-1.png')`);
+await expectFail('E uploads a W2 logo file', E, `insert into storage.objects (bucket_id, name) values ('avatars', 'workspaces/${W2}/logo-2.png')`);
+await expectFail('A uploads a W2 logo file', A, `insert into storage.objects (bucket_id, name) values ('avatars', 'workspaces/${W2}/logo-3.png')`);
+await ok('B removes E from W2', B, `select public.remove_workspace_member('${W2}', '${E}')`);
+await ok('E sees nothing again (0)', E, `select count(*) from public.conversations`);
+await ok('D steps down; B is still admin', D, `select public.set_workspace_role('${W2}', '${D}', 'member')`);
+await expectFail('last admin B steps down', B, `select public.set_workspace_role('${W2}', '${B}', 'member')`);
+await expectFail('write workspaces directly', D, `insert into public.workspaces (name) values ('x')`);
+await expectFail('join a workspace directly', E, `insert into public.workspace_members (workspace_id, user_id) values ('${W2}', '${E}')`);
+await ok('storage used per workspace', A, `select public.storage_used('${W1}')`);
+await ok('no storage figure for others’ workspaces (0)', A, `select public.storage_used('${W2}')`);

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { backend } from './backend';
 import { useAuth } from './auth';
+import { useChat } from './chat';
 import type { Meeting, MeetingApi, NewMeeting } from './types';
 
 interface MeetingsState {
@@ -35,10 +36,17 @@ export function durationLabel(min: number): string {
 }
 
 export function MeetingsProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, workspace } = useAuth();
+  const wsId = workspace?.id ?? null;
   const api = useMemo<MeetingApi | null>(() => (session ? backend.meetings(session.userId) : null), [session]);
-  const chatApi = useMemo(() => (session ? backend.chat(session.userId) : null), [session]);
-  const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const chatApi = useMemo(() => (session && wsId ? backend.chat(session.userId, wsId) : null), [session, wsId]);
+  const [allMeetings, setMeetings] = useState<Meeting[]>([]);
+  // Only this workspace's meetings (the ones in its conversations).
+  const { conversations } = useChat();
+  const meetings = useMemo(() => {
+    const here = new Set(conversations.map((c) => c.id));
+    return allMeetings.filter((m) => here.has(m.conversationId));
+  }, [allMeetings, conversations]);
   const [error, setError] = useState<string | null>(null);
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong.');
 

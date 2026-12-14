@@ -9,11 +9,14 @@ export function validateEmail(email: string): string | null {
   return null;
 }
 
-/** Password rule: at least 10 characters, with a letter and a number. */
+/**
+ * Password rule: at least 6 characters, with a capital letter, a small letter and a number.
+ * (Set the same rule in Supabase: Authentication -> Providers -> Email.)
+ */
 export function validateNewPassword(pw: string): string | null {
-  if (pw.length < 10) return 'Use at least 10 characters.';
+  if (pw.length < 6) return 'Use at least 6 characters.';
   if (pw.length > 72) return 'Use 72 characters or fewer.';
-  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return 'Include at least one letter and one number.';
+  if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/\d/.test(pw)) return 'Include a capital letter, a small letter and a number.';
   return null;
 }
 

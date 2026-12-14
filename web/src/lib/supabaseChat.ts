@@ -37,6 +37,7 @@ const toFile = (r: FileRow): FileMeta => ({
 interface ConversationRow {
   id: string;
   kind: 'channel' | 'group' | 'dm';
+  workspace_id: string;
   name: string;
   topic: string | null;
   is_private: boolean;
@@ -50,7 +51,7 @@ interface ConversationRow {
 
 const MESSAGE_SELECT = `id,conversation_id,author_id,parent_id,body,created_at,edited_at,deleted_at,reactions(emoji,user_id),files(${FILE_COLS})`;
 const CONVERSATION_SELECT =
-  'id,kind,name,topic,is_private,pinned_message_id,allow_calls,allow_screen_share,allow_files,posting,conversation_members(user_id,last_read_at,role,muted)';
+  'id,workspace_id,kind,name,topic,is_private,pinned_message_id,allow_calls,allow_screen_share,allow_files,posting,conversation_members(user_id,last_read_at,role,muted)';
 
 const toMessage = (r: MessageRow): Message => {
   const reactions: Record<string, string[]> = {};
@@ -71,6 +72,7 @@ const toMessage = (r: MessageRow): Message => {
 
 const toConversation = (r: ConversationRow): Conversation => ({
   id: r.id,
+  workspaceId: r.workspace_id,
   kind: r.kind,
   name: r.name,
   topic: r.topic,
@@ -91,7 +93,8 @@ function check<T>(res: { data: T | null; error: { message: string } | null }): T
   return res.data as T;
 }
 
-export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi {
+/** Chat inside one workspace: lists, creates and live updates are limited to it. */
+export function createSupabaseChat(sb: SupabaseClient, userId: string, workspaceId: string): ChatApi {
   const getMessage = async (id: string) => toMessage(check(await sb.from('messages').select(MESSAGE_SELECT).eq('id', id).single<MessageRow>()));
   // Last known state of each conversation, so a member-row update can tell a role or
   // mute change (re-read the conversation) from a read receipt (cheap event).
@@ -116,11 +119,11 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
   return {
     async listConversations() {
       // RLS also returns public channels you haven't joined; keep only yours.
-      const rows = check(await sb.from('conversations').select(CONVERSATION_SELECT).returns<ConversationRow[]>());
+      const rows = check(await sb.from('conversations').select(CONVERSATION_SELECT).eq('workspace_id', workspaceId).returns<ConversationRow[]>());
       return rows.map(toConversation).filter((c) => c.memberIds.includes(userId)).map(remember);
     },
     async openDm(other) {
-      const id = check(await sb.rpc('open_dm', { other })) as string;
+      const id = check(await sb.rpc('open_dm', { ws: workspaceId, other })) as string;
       return getConversation(id);
     },
     async listMessages(conversationId) {
@@ -170,7 +173,7 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
     async search(query) {
       const q = query.trim();
       if (!q) return [];
-      const rows = check(await sb.rpc('search_messages', { q })) as MessageRow[];
+      const rows = (check(await sb.rpc('search_messages', { q })) as MessageRow[]).filter((r) => known.get(r.conversation_id)?.workspaceId === workspaceId);
       return rows.map((r) => ({ message: toMessage(r), conversationId: r.conversation_id }));
     },
     async uploadFile(conversationId, file, onProgress) {
@@ -202,16 +205,17 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
     },
     async listFiles() {
       const rows = check(
-        await sb.from('files').select(FILE_COLS).not('message_id', 'is', null).order('created_at', { ascending: false }).limit(500).returns<FileRow[]>(),
+        await sb.from('files').select(`${FILE_COLS},conversations!inner(workspace_id)`).eq('conversations.workspace_id', workspaceId).not('message_id', 'is', null).order('created_at', { ascending: false }).limit(500).returns<FileRow[]>(),
       );
       return rows.map(toFile);
     },
     async storageUsed() {
-      return Number(check(await sb.rpc('storage_used')) ?? 0);
+      return Number(check(await sb.rpc('storage_used', { ws: workspaceId })) ?? 0);
     },
     async createGroup(g) {
       const id = check(
         await sb.rpc('create_group', {
+          ws: workspaceId,
           group_name: g.name.trim(), is_private: g.isPrivate, member_ids: g.memberIds, description: g.description?.trim() || null,
           allow_calls: g.allowCalls, allow_screen_share: g.allowScreenShare, allow_files: g.allowFiles,
         }),
@@ -219,12 +223,12 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
       return getConversation(id);
     },
     async createChannel(name, isPrivate, description) {
-      const id = check(await sb.rpc('create_channel', { channel_name: name.trim().toLowerCase(), is_private: isPrivate, description: description?.trim() || null })) as string;
+      const id = check(await sb.rpc('create_channel', { ws: workspaceId, channel_name: name.trim().toLowerCase(), is_private: isPrivate, description: description?.trim() || null })) as string;
       return getConversation(id);
     },
     async browse() {
       // RLS lets you read public channels and groups and their member lists.
-      const rows = check(await sb.from('conversations').select(CONVERSATION_SELECT).neq('kind', 'dm').eq('is_private', false).returns<ConversationRow[]>());
+      const rows = check(await sb.from('conversations').select(CONVERSATION_SELECT).eq('workspace_id', workspaceId).neq('kind', 'dm').eq('is_private', false).returns<ConversationRow[]>());
       return rows
         .map(toConversation)
         .filter((c) => !c.memberIds.includes(userId))
@@ -264,7 +268,15 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
     async setMuted(id, muted) {
       check(await sb.rpc('set_muted', { conv: id, is_muted: muted }));
     },
-    subscribe(onEvent) {
+    subscribe(send) {
+      // Only pass on what belongs to this workspace (RLS sends changes from all of yours).
+      const inHere = (cid: string) => known.get(cid)?.workspaceId === workspaceId;
+      const onEvent = (e: ChatEvent) => {
+        if (e.type === 'conversation') { if (e.conversation.workspaceId === workspaceId) send(e); }
+        else if (e.type === 'message') { if (inHere(e.message.conversationId)) send(e); }
+        else if (e.type === 'read' || e.type === 'typing' || e.type === 'removed') { if (inHere(e.conversationId)) send(e); }
+        else send(e);
+      };
       typingListeners.add(onEvent);
       // Row changes arrive only for rows RLS lets you read. We re-read the affected
       // message or conversation so the event always carries the full, current state.

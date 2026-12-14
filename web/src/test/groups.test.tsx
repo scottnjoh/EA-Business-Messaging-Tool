@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { DEMO_PASSWORD } from '../lib/demoBackend';
-import { createDemoChat } from '../lib/demoChat';
+import { DEMO_WORKSPACE_ID, createDemoChat, seedAccess } from '../lib/demoChat';
 
 beforeEach(() => {
   localStorage.clear();
@@ -27,7 +27,7 @@ describe('demo group rules match the database rules', () => {
   const notAdmin = () => false;
 
   it('makes the creator admin and adds the chosen people', async () => {
-    const amara = createDemoChat('u-ao', notAdmin);
+    const amara = createDemoChat('u-ao', DEMO_WORKSPACE_ID, seedAccess(notAdmin));
     const g = await amara.createGroup({ name: '  Ops crew ', isPrivate: true, memberIds: ['u-ka'], allowCalls: true, allowScreenShare: false, allowFiles: true });
     expect(g.kind).toBe('group');
     expect(g.name).toBe('Ops crew');
@@ -38,14 +38,14 @@ describe('demo group rules match the database rules', () => {
   });
 
   it('only lets workspace admins create channels', async () => {
-    await expect(createDemoChat('u-ao', notAdmin).createChannel('ops', false)).rejects.toThrow(/admins/);
-    const c = await createDemoChat('u-sn', admin).createChannel('Ops', false);
+    await expect(createDemoChat('u-ao', DEMO_WORKSPACE_ID, seedAccess(notAdmin)).createChannel('ops', false)).rejects.toThrow(/admins/);
+    const c = await createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(admin)).createChannel('Ops', false);
     expect(c.name).toBe('ops');
     expect(c.memberIds.length).toBe(6);
   });
 
   it('lets anyone join public groups but not private ones', async () => {
-    const pat = createDemoChat('u-pn', notAdmin);
+    const pat = createDemoChat('u-pn', DEMO_WORKSPACE_ID, seedAccess(notAdmin));
     const browse = await pat.browse();
     expect(browse.map((b) => b.conversation.name)).toContain('Brand Studio');
     expect(browse.map((b) => b.conversation.name)).not.toContain('Leadership Circle');
@@ -54,30 +54,30 @@ describe('demo group rules match the database rules', () => {
   });
 
   it('only lets group admins manage members, and keeps one admin', async () => {
-    const kofi = createDemoChat('u-ka', notAdmin);
+    const kofi = createDemoChat('u-ka', DEMO_WORKSPACE_ID, seedAccess(notAdmin));
     await expect(kofi.addMembers('g-q1', ['u-pn'])).rejects.toThrow(/admins/);
-    const amara = createDemoChat('u-ao', notAdmin);
+    const amara = createDemoChat('u-ao', DEMO_WORKSPACE_ID, seedAccess(notAdmin));
     await amara.addMembers('g-q1', ['u-pn']);
     await amara.setRole('g-q1', 'u-ka', 'admin');
     await amara.removeMember('g-q1', 'u-pn');
     await amara.setRole('g-q1', 'u-ka', 'member');
     await expect(amara.setRole('g-q1', 'u-ao', 'member')).rejects.toThrow(/at least one admin/);
-    const list = await createDemoChat('u-ao', notAdmin).listConversations();
+    const list = await createDemoChat('u-ao', DEMO_WORKSPACE_ID, seedAccess(notAdmin)).listConversations();
     expect(list.find((c) => c.id === 'g-q1')?.memberIds).not.toContain('u-pn');
   });
 
   it('hands admin on when the last admin leaves, and nobody leaves #general', async () => {
-    const lina = createDemoChat('u-lf', notAdmin);
+    const lina = createDemoChat('u-lf', DEMO_WORKSPACE_ID, seedAccess(notAdmin));
     await lina.leave('g-brand');
-    const amara = createDemoChat('u-ao', notAdmin);
+    const amara = createDemoChat('u-ao', DEMO_WORKSPACE_ID, seedAccess(notAdmin));
     expect((await amara.listConversations()).find((c) => c.id === 'g-brand')?.roles['u-ao']).toBe('admin');
     await expect(amara.leave('c-general')).rejects.toThrow();
   });
 
   it('enforces admins-only posting, but allows thread replies', async () => {
-    const amara = createDemoChat('u-ao', notAdmin);
+    const amara = createDemoChat('u-ao', DEMO_WORKSPACE_ID, seedAccess(notAdmin));
     await amara.updateConversation('g-q1', { posting: 'admins' });
-    const kofi = createDemoChat('u-ka', notAdmin);
+    const kofi = createDemoChat('u-ka', DEMO_WORKSPACE_ID, seedAccess(notAdmin));
     await expect(kofi.sendMessage('g-q1', 'hi')).rejects.toThrow(/admins/);
     const top = (await kofi.listMessages('g-q1')).find((m) => !m.parentId)!;
     await expect(kofi.sendMessage('g-q1', 'reply', top.id)).resolves.toBeTruthy();

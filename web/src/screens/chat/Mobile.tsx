@@ -11,11 +11,14 @@ import { ConversationAdmin, useIsAdmin } from './Groups';
 import { Attachments, UploadList, useUploads } from './Files';
 import { useCalls } from '../../lib/calls';
 import { MobileGetApp } from '../GetApp';
+import { WorkspaceButton } from '../Workspaces';
 
 type Filter = 'all' | 'unread' | 'groups' | 'channels' | 'dms';
 
 /** The design's mobile Chats list (m-home). */
-export function MobileHome({ onOpen, onPerson, onProfile, onSearch, onNewGroup, onBrowse, unread }: {
+export function MobileHome({ onOpen, onPerson, onProfile, onSearch, onNewGroup, onBrowse, onSettings, unread }: {
+  /** Opens Settings at the workspace section. */
+  onSettings(): void;
   onNewGroup(): void;
   onBrowse(): void;
   onOpen(id: string): void;
@@ -42,6 +45,7 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, onNewGroup, 
   return (
     <>
       <div className="mh2">
+        <WorkspaceButton onSettings={onSettings} />
         <h1>Chats</h1>
         <button type="button" className="round" onClick={onSearch} aria-label="Search"><Icon name="search" /></button>
         <button type="button" className="round acc" onClick={onNewGroup} aria-label="New group"><Icon name="edit" /></button>

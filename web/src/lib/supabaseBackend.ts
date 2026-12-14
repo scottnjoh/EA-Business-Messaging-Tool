@@ -3,7 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseChat } from './supabaseChat';
 import { createSupabaseCalls } from './supabaseCalls';
 import { createSupabaseMeetings } from './supabaseMeetings';
-import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
+import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace } from './types';
 
 /** Row shape of public.profiles (snake_case, as stored). */
 interface ProfileRow {
@@ -28,7 +28,14 @@ const toProfile = (r: ProfileRow): Profile => ({
   color: r.color,
   statusText: r.status_text,
   role: r.role,
+  owner: r.role === 'admin',
 });
+
+interface WorkspaceRow { role: 'member' | 'admin'; workspaces: { id: string; name: string; logo_url: string | null } }
+const toWorkspace = (r: WorkspaceRow): Workspace => ({ id: r.workspaces.id, name: r.workspaces.name, logoUrl: r.workspaces.logo_url, myRole: r.role });
+
+/** Safe image extension for an upload. */
+const imageExt = (file: File) => (file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg');
 
 const toRow = (u: ProfileUpdate): Partial<ProfileRow> => {
   const r: Partial<ProfileRow> = {};
@@ -107,10 +114,52 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       const { error } = await sb.auth.updateUser({ password });
       if (error) throw new Error(error.message);
     },
-    async listProfiles() {
-      const { data, error } = await sb.from('profiles').select(PROFILE_COLUMNS).order('full_name');
+    async listProfiles(workspaceId) {
+      // Everyone in the workspace, with their role there (profiles.role means "owner").
+      const { data, error } = await sb
+        .from('workspace_members')
+        .select(`role,profiles(${PROFILE_COLUMNS})`)
+        .eq('workspace_id', workspaceId)
+        .returns<{ role: 'member' | 'admin'; profiles: ProfileRow }[]>();
       if (error) throw new Error(error.message);
-      return (data as ProfileRow[]).map(toProfile);
+      return data
+        .map((r) => ({ ...toProfile(r.profiles), role: r.role }))
+        .sort((a, b) => a.fullName.localeCompare(b.fullName));
+    },
+    async myProfile(userId) {
+      const { data } = await sb.from('profiles').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle<ProfileRow>();
+      return data ? toProfile(data) : null;
+    },
+    async listWorkspaces() {
+      const { data: s } = await sb.auth.getSession();
+      if (!s.session) return [];
+      const { data, error } = await sb
+        .from('workspace_members')
+        .select('role,workspaces(id,name,logo_url)')
+        .eq('user_id', s.session.user.id)
+        .returns<WorkspaceRow[]>();
+      if (error) throw new Error(error.message);
+      return data.map(toWorkspace).sort((a, b) => a.name.localeCompare(b.name));
+    },
+    async createWorkspace(name) {
+      const { data, error } = await sb.rpc('create_workspace', { ws_name: name.trim() });
+      if (error) throw new Error(error.message);
+      return { id: data as string, name: name.trim(), logoUrl: null, myRole: 'admin' };
+    },
+    async updateWorkspace(workspaceId, patch) {
+      const { error } = await sb.rpc('update_workspace', { ws: workspaceId, new_name: patch.name ?? null, new_logo_url: patch.logoUrl ?? null });
+      if (error) throw new Error(error.message);
+    },
+    async uploadWorkspaceLogo(workspaceId, file) {
+      // Storage rules allow this folder only for the workspace's admins.
+      const path = `workspaces/${workspaceId}/logo-${Date.now()}.${imageExt(file)}`;
+      const { error } = await sb.storage.from('avatars').upload(path, file, { contentType: file.type, upsert: false });
+      if (error) throw new Error(error.message);
+      return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+    },
+    async removeFromWorkspace(workspaceId, userId) {
+      const { error } = await sb.rpc('remove_workspace_member', { ws: workspaceId, member: userId });
+      if (error) throw new Error(error.message);
     },
     async updateMyProfile(userId, patch) {
       const { data, error } = await sb.from('profiles').update(toRow(patch)).eq('id', userId).select(PROFILE_COLUMNS).single();
@@ -119,8 +168,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     async uploadAvatar(userId, file) {
       // Storage policy only allows writes inside the folder named after your own user id.
-      const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
-      const path = `${userId}/avatar-${Date.now()}.${ext}`;
+      const path = `${userId}/avatar-${Date.now()}.${imageExt(file)}`;
       const { error } = await sb.storage.from('avatars').upload(path, file, { contentType: file.type, upsert: false });
       if (error) throw new Error(error.message);
       return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
@@ -151,8 +199,8 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
         },
       };
     },
-    chat(userId) {
-      return createSupabaseChat(sb, userId);
+    chat(userId, workspaceId) {
+      return createSupabaseChat(sb, userId, workspaceId);
     },
     calls(userId) {
       return createSupabaseCalls(sb, userId);
@@ -163,18 +211,24 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     async signOutEverywhere() {
       await sb.auth.signOut({ scope: 'global' });
     },
-    async setWorkspaceRole(userId, role) {
-      const { error } = await sb.rpc('set_workspace_role', { member: userId, new_role: role });
+    async setWorkspaceRole(workspaceId, userId, role) {
+      const { error } = await sb.rpc('set_workspace_role', { ws: workspaceId, member: userId, new_role: role });
       if (error) throw new Error(error.message);
     },
-    async invite(email) {
-      const { data, error } = await sb.functions.invoke('invite', { body: { email: email.trim() } });
+    async invite(workspaceId, email) {
+      // People who already have an account are simply added.
+      const { data: added, error: addError } = await sb.rpc('add_workspace_member', { ws: workspaceId, member_email: email.trim() });
+      if (addError) throw new Error(addError.message);
+      if (added) return 'added';
+      // Everyone else gets an email invite from the "invite" Edge Function.
+      const { data, error } = await sb.functions.invoke('invite', { body: { email: email.trim(), workspaceId } });
       if (error) {
         // The function explains itself in the response body (e.g. "already in the workspace").
         const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
         throw new Error((body as { error?: string } | null)?.error ?? 'Could not send the invite. Try again.');
       }
       if (!(data as { ok?: boolean })?.ok) throw new Error('Could not send the invite. Try again.');
+      return 'invited';
     },
   };
 }

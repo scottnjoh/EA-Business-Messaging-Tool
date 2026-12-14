@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { DEMO_PASSWORD } from '../lib/demoBackend';
-import { createDemoChat } from '../lib/demoChat';
+import { DEMO_WORKSPACE_ID, createDemoChat, seedAccess } from '../lib/demoChat';
 import { createDemoCalls } from '../lib/demoCalls';
 import { callClock, callLength } from '../lib/calls';
 
@@ -15,7 +15,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const isAdmin = () => false;
-const callsFor = (uid: string, opts = {}) => createDemoCalls(uid, createDemoChat(uid, isAdmin), { answerMs: 20, ...opts });
+const callsFor = (uid: string, opts = {}) => createDemoCalls(uid, createDemoChat(uid, DEMO_WORKSPACE_ID, seedAccess(isAdmin)), { answerMs: 20, ...opts });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('call helpers', () => {
@@ -50,7 +50,7 @@ describe('demo call rules match the database rules', () => {
   });
 
   it('refuses calls where calls are turned off', async () => {
-    const chat = createDemoChat('u-sn', isAdmin);
+    const chat = createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(isAdmin));
     const g = await chat.createGroup({ name: 'Quiet', isPrivate: true, memberIds: ['u-ao'], allowCalls: false, allowScreenShare: false, allowFiles: true });
     await expect(createDemoCalls('u-sn', chat).startCall(g.id)).rejects.toThrow(/turned off/);
   });
@@ -65,7 +65,7 @@ describe('demo call rules match the database rules', () => {
   });
 
   it('keeps notes private and shares them to the call chat on request', async () => {
-    const chat = createDemoChat('u-sn', isAdmin);
+    const chat = createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(isAdmin));
     const calls = createDemoCalls('u-sn', chat);
     const id = await calls.startCall('c-launch');
     const n = await calls.saveNote(id, null, 'First draft');
@@ -73,8 +73,8 @@ describe('demo call rules match the database rules', () => {
     expect(n2.id).toBe(n.id);
     expect(n2.sharedMessageId).toBeNull();
     // Someone else's notes stay hidden.
-    expect(await createDemoCalls('u-ao', createDemoChat('u-ao', isAdmin)).listNotes(id)).toEqual([]);
-    await expect(createDemoCalls('u-ao', createDemoChat('u-ao', isAdmin)).saveNote(id, n.id, 'hacked')).rejects.toThrow();
+    expect(await createDemoCalls('u-ao', createDemoChat('u-ao', DEMO_WORKSPACE_ID, seedAccess(isAdmin))).listNotes(id)).toEqual([]);
+    await expect(createDemoCalls('u-ao', createDemoChat('u-ao', DEMO_WORKSPACE_ID, seedAccess(isAdmin))).saveNote(id, n.id, 'hacked')).rejects.toThrow();
     const mid = await calls.shareNote(n.id);
     const msgs = await chat.listMessages('c-launch');
     expect(msgs.find((m) => m.id === mid)?.body).toContain('Owner: Priya');

@@ -43,10 +43,12 @@ describe('validation', () => {
     expect(validateEmail(' scotty@acme.com ')).toBeNull();
   });
   it('requires strong-enough passwords', () => {
-    expect(validateNewPassword('short1')).toMatch(/10/);
-    expect(validateNewPassword('longpassword')).toMatch(/number/);
-    expect(validateNewPassword('longpassw0rd')).toBeNull();
-    expect(validateNewPassword('a1'.repeat(40))).toMatch(/72/);
+    expect(validateNewPassword('Ab1')).toMatch(/6/);
+    expect(validateNewPassword('abcdef1')).toMatch(/capital/);
+    expect(validateNewPassword('ABCDEF1')).toMatch(/small/);
+    expect(validateNewPassword('Abcdefg')).toMatch(/number/);
+    expect(validateNewPassword('Abcde1')).toBeNull();
+    expect(validateNewPassword('Aa1'.repeat(30))).toMatch(/72/);
   });
   it('checks names', () => {
     expect(validateName(' ')).not.toBeNull();

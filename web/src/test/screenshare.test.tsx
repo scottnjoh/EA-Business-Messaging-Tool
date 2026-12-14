@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { DEMO_PASSWORD } from '../lib/demoBackend';
-import { createDemoChat } from '../lib/demoChat';
+import { DEMO_WORKSPACE_ID, createDemoChat, seedAccess } from '../lib/demoChat';
 import { createDemoCalls } from '../lib/demoCalls';
 import { shareCancelled, surfaceTitle } from '../lib/screenShare';
 
@@ -44,7 +44,7 @@ describe('screen share helpers', () => {
 describe('demo screen sharing', () => {
   it('shares, shows you as the presenter, and stops (also from the browser’s own Stop button)', async () => {
     const fake = fakeDisplayMedia('window');
-    const calls = createDemoCalls('u-sn', createDemoChat('u-sn', () => false));
+    const calls = createDemoCalls('u-sn', createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(() => false)));
     const id = await calls.startCall('d-ao');
     const media = await calls.connect(id);
     expect(media.state().screen).toBeNull();
@@ -61,7 +61,7 @@ describe('demo screen sharing', () => {
 
   it('explains when the browser cannot share screens', async () => {
     vi.stubGlobal('navigator', { ...navigator, mediaDevices: {} });
-    const calls = createDemoCalls('u-sn', createDemoChat('u-sn', () => false));
+    const calls = createDemoCalls('u-sn', createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(() => false)));
     const media = await calls.connect(await calls.startCall('d-ao'));
     await expect(media.startScreenShare()).rejects.toThrow(/can’t share screens/);
     media.disconnect();

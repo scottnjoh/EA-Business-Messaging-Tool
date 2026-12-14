@@ -19,11 +19,19 @@ const KEY = 'parley.demo.chat.v3';
 /** Fills in fields added after a conversation was created (defaults match the database). */
 function withDefaults(c: Partial<Conversation> & Pick<Conversation, 'id' | 'kind' | 'memberIds'>): Conversation {
   return {
-    name: '', topic: null, isPrivate: false, lastReadAt: {}, pinnedMessageId: null, roles: {}, mutedBy: [],
+    workspaceId: DEMO_WORKSPACE_ID, name: '', topic: null, isPrivate: false, lastReadAt: {}, pinnedMessageId: null, roles: {}, mutedBy: [],
     allowCalls: true, allowScreenShare: true, allowFiles: true, posting: 'everyone', ...c,
   } as Conversation;
 }
 const ME = 'u-sn';
+/** The demo's first workspace; everything seeded lives in it. */
+export const DEMO_WORKSPACE_ID = 'w-acme';
+
+/** Who is in the chat's workspace, and is the signed-in person one of its admins? */
+export interface DemoWorkspaceAccess {
+  isAdmin(): boolean;
+  memberIds(): string[];
+}
 
 function seed(): Store {
   const day = new Date();
@@ -124,14 +132,30 @@ function save(s: Store) {
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 const nowIso = () => new Date().toISOString();
 
-export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean = () => false): ChatApi {
+/** The seeded workspace's people; isAdmin says whether you're one of its admins. */
+export const seedAccess = (isAdmin: () => boolean = () => false): DemoWorkspaceAccess => ({
+  isAdmin,
+  memberIds: () => ['u-sn', 'u-ao', 'u-dm', 'u-lf', 'u-ka', 'u-pn'],
+});
+
+/**
+ * workspaceId limits everything to one workspace; null sees all of yours (used by calls
+ * and meetings, which work across workspaces).
+ */
+export function createDemoChat(
+  userId: string,
+  workspaceId: string | null = DEMO_WORKSPACE_ID,
+  access: DemoWorkspaceAccess = seedAccess(),
+): ChatApi {
+  const isWorkspaceAdmin = access.isAdmin;
+  const inWs = (c: Conversation) => workspaceId === null || c.workspaceId === workspaceId;
   const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('parley-chat') : null;
   const listeners = new Set<(e: ChatEvent) => void>();
   let store = load();
   /** Your uploads that haven't been sent yet (like 'pending' rows in the database). */
   const pending = new Map<string, FileMeta>();
 
-  const isMember = (c: Conversation) => c.memberIds.includes(userId);
+  const isMember = (c: Conversation) => c.memberIds.includes(userId) && inWs(c);
   const conv = (id: string) => {
     const c = store.conversations.find((x) => x.id === id);
     if (!c || !isMember(c)) throw new Error('You are not a member of this conversation.');
@@ -147,19 +171,20 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
   const emit = (e: ChatEvent) => {
     save(store);
     // Don't hand this tab a conversation you're no longer in (after leaving or being removed).
-    if (e.type !== 'conversation' || e.conversation.memberIds.includes(userId)) listeners.forEach((l) => l(e));
+    if (visible(e)) listeners.forEach((l) => l(e));
     bc?.postMessage(e);
   };
   const visible = (e: ChatEvent) => {
     const cid = e.type === 'message' ? e.message.conversationId : e.type === 'conversation' ? e.conversation.id : e.conversationId;
     const c = (e.type === 'conversation' ? e.conversation : store.conversations.find((x) => x.id === cid));
-    return !!c && c.memberIds.includes(userId);
+    return !!c && c.memberIds.includes(userId) && inWs(c);
   };
   if (bc) {
     bc.onmessage = (ev: MessageEvent<ChatEvent>) => {
       const before = store;
       store = load(); // another tab saved first
       const e = ev.data;
+      if (e.type === 'conversation' && !inWs(e.conversation)) return;
       if (e.type === 'conversation' && !e.conversation.memberIds.includes(userId)) {
         // You were removed (or it was deleted): tell the UI if you were in it.
         if (before.conversations.some((c) => c.id === e.conversation.id && c.memberIds.includes(userId))) {
@@ -190,9 +215,9 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
     },
     async openDm(other) {
       store = load();
-      let c = store.conversations.find((x) => x.kind === 'dm' && x.memberIds.length === 2 && x.memberIds.includes(userId) && x.memberIds.includes(other));
+      let c = store.conversations.find((x) => x.kind === 'dm' && inWs(x) && x.memberIds.length === 2 && x.memberIds.includes(userId) && x.memberIds.includes(other));
       if (!c) {
-        c = withDefaults({ id: `d-${uid()}`, kind: 'dm', isPrivate: true, memberIds: [userId, other], lastReadAt: { [userId]: nowIso(), [other]: nowIso() } });
+        c = withDefaults({ id: `d-${uid()}`, workspaceId: workspaceId ?? DEMO_WORKSPACE_ID, kind: 'dm', isPrivate: true, memberIds: [userId, other], lastReadAt: { [userId]: nowIso(), [other]: nowIso() } });
         store.conversations.push(c);
         emit({ type: 'conversation', conversation: c });
       }
@@ -301,7 +326,8 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
     },
     async storageUsed() {
       store = load();
-      return store.messages.reduce((n, m) => n + (m.deletedAt ? 0 : m.files.reduce((k, f) => k + f.size, 0)), 0);
+      const here = new Set(store.conversations.filter(inWs).map((c) => c.id));
+      return store.messages.reduce((n, m) => n + (m.deletedAt || !here.has(m.conversationId) ? 0 : m.files.reduce((k, f) => k + f.size, 0)), 0);
     },
     async search(query) {
       store = load();
@@ -319,9 +345,10 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
       store = load();
       const name = g.name.trim();
       if (!name || name.length > 40) throw new Error('Group names are 1 to 40 characters.');
-      const members = [userId, ...g.memberIds.filter((u) => u !== userId)];
+      const inHere = new Set(access.memberIds());
+      const members = [userId, ...g.memberIds.filter((u) => u !== userId && (workspaceId === null || inHere.has(u)))];
       const c = withDefaults({
-        id: `g-${uid()}`, kind: 'group', name, topic: g.description?.trim() || null, isPrivate: g.isPrivate, memberIds: members,
+        id: `g-${uid()}`, workspaceId: workspaceId ?? DEMO_WORKSPACE_ID, kind: 'group', name, topic: g.description?.trim() || null, isPrivate: g.isPrivate, memberIds: members,
         lastReadAt: Object.fromEntries(members.map((u) => [u, nowIso()])),
         roles: Object.fromEntries(members.map((u) => [u, u === userId ? 'admin' : 'member'])),
         allowCalls: g.allowCalls, allowScreenShare: g.allowScreenShare, allowFiles: g.allowFiles,
@@ -335,10 +362,10 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
       if (!isWorkspaceAdmin()) throw new Error('Only workspace admins can create channels.');
       const n = name.trim().toLowerCase();
       if (!/^[a-z0-9][a-z0-9_-]{0,79}$/.test(n)) throw new Error('Use lower-case letters, numbers and dashes, like product-launch.');
-      if (store.conversations.some((c) => c.kind === 'channel' && c.name === n)) throw new Error('A channel with that name already exists.');
-      const everyone = isPrivate ? [userId] : ['u-sn', 'u-ao', 'u-dm', 'u-lf', 'u-ka', 'u-pn'];
+      if (store.conversations.some((c) => c.kind === 'channel' && inWs(c) && c.name === n)) throw new Error('A channel with that name already exists.');
+      const everyone = isPrivate ? [userId] : [...new Set([userId, ...access.memberIds()])];
       const c = withDefaults({
-        id: `c-${uid()}`, kind: 'channel', name: n, topic: description?.trim() || null, isPrivate, memberIds: everyone,
+        id: `c-${uid()}`, workspaceId: workspaceId ?? DEMO_WORKSPACE_ID, kind: 'channel', name: n, topic: description?.trim() || null, isPrivate, memberIds: everyone,
         lastReadAt: Object.fromEntries(everyone.map((u) => [u, nowIso()])),
         roles: { [userId]: 'admin' },
       });
@@ -349,13 +376,13 @@ export function createDemoChat(userId: string, isWorkspaceAdmin: () => boolean =
     async browse() {
       store = load();
       return store.conversations
-        .filter((c) => c.kind !== 'dm' && !c.isPrivate && !c.memberIds.includes(userId))
+        .filter((c) => c.kind !== 'dm' && inWs(c) && !c.isPrivate && !c.memberIds.includes(userId))
         .map<PublicConversation>((c) => ({ conversation: c, memberCount: c.memberIds.length }));
     },
     async join(id) {
       store = load();
       const c = store.conversations.find((x) => x.id === id);
-      if (!c || c.kind === 'dm' || c.isPrivate) throw new Error('You can only join public channels and groups.');
+      if (!c || c.kind === 'dm' || c.isPrivate || !inWs(c)) throw new Error('You can only join public channels and groups.');
       if (!c.memberIds.includes(userId)) {
         c.memberIds.push(userId);
         c.roles[userId] = 'member';

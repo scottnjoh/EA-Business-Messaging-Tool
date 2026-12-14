@@ -3,12 +3,12 @@ import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
 import { useChat } from '../lib/chat';
 import { conversationTitle } from '../lib/chatRules';
-import { WORKSPACE } from '../lib/config';
 import { formatBytes, STORAGE_QUOTA_BYTES } from '../lib/files';
 import { useInstallOffer } from '../lib/install';
 import { setPrefs, usePrefs, type NotifyLevel, type TextSize } from '../lib/prefs';
 import type { Profile } from '../lib/types';
-import { validateEmail, validateNewPassword } from '../lib/validation';
+import { validateAvatar, validateEmail, validateNewPassword } from '../lib/validation';
+import { CreateWorkspaceModal, WorkspaceLogo } from './Workspaces';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
@@ -24,14 +24,15 @@ const SECTIONS: [SettingsSection, IconName, string, string][] = [
   ['audio', 'mic', 'Calls and audio', 'Microphone, speaker and joining calls'],
   ['appearance', 'type', 'Appearance', 'Text size, motion and sending'],
   ['privacy', 'shield', 'Privacy and security', 'Password and signed-in devices'],
-  ['workspace', 'users', 'Workspace', 'Members, admins and invites'],
+  ['workspace', 'users', 'Workspace', 'Name, picture, people and admins'],
   ['app', 'download', 'Get the app', 'Desktop app and phone install'],
 ];
 
 /** NEW SCREEN (not in the design): Settings, in the design's main area style with a section list. */
-export function SettingsPage({ mobile = false, onBack }: { mobile?: boolean; onBack?(): void }) {
-  const [section, setSection] = useState<SettingsSection | null>(mobile ? null : 'profile');
+export function SettingsPage({ mobile = false, onBack, initial }: { mobile?: boolean; onBack?(): void; initial?: SettingsSection }) {
+  const [section, setSection] = useState<SettingsSection | null>(initial ?? (mobile ? null : 'profile'));
   const current = SECTIONS.find((s) => s[0] === section);
+  const { workspace } = useAuth();
 
   if (mobile && !current) {
     return (
@@ -70,7 +71,7 @@ export function SettingsPage({ mobile = false, onBack }: { mobile?: boolean; onB
       <div className="top">
         <div>
           <h2><Icon name="settings" size={20} />Settings</h2>
-          <div className="sub">Your account, this device and the {WORKSPACE} workspace</div>
+          <div className="sub">Your account, this device and the {workspace?.name} workspace</div>
         </div>
       </div>
       <div className="set-wrap">
@@ -367,7 +368,7 @@ function PrivacySettings() {
   };
   return (
     <>
-      <Card title="Change password" note="At least 10 characters, with a letter and a number. You can also sign in with an emailed link.">
+      <Card title="Change password" note="At least 6 characters, with a capital letter, a small letter and a number. You can also sign in with an emailed link.">
         <form onSubmit={change} noValidate className="set-form">
           <div className="field"><label htmlFor="pw-new">New password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-new" type="password" autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); setMsg(null); }} /></div></div>
           <div className="field"><label htmlFor="pw-again">Type it again</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-again" type="password" autoComplete="new-password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMsg(null); }} /></div></div>
@@ -397,41 +398,95 @@ function PrivacySettings() {
 // ---------------------------------------------------------------- Workspace
 
 function WorkspaceSettings() {
-  const { me, people, refreshPeople } = useAuth();
+  const { me, people, refreshPeople, workspace, workspaces, refreshWorkspaces } = useAuth();
   const chat = useChat();
-  const isAdmin = me?.role === 'admin';
+  const isAdmin = workspace?.myRole === 'admin';
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [used, setUsed] = useState<number | null>(null);
   const [q, setQ] = useState('');
+  const [name, setName] = useState(workspace?.name ?? '');
+  const [creating, setCreating] = useState(false);
+  const logoInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     void chat.storageUsed().then(setUsed, () => setUsed(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  if (!workspace) return null;
+  const ws = workspace;
+  const say = (ok: boolean, text: string) => setMsg({ ok, text });
+  const errText = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
+  const rename = async (e: FormEvent) => {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n || n === ws.name) return;
+    try {
+      await backend.updateWorkspace(ws.id, { name: n });
+      await refreshWorkspaces();
+      say(true, `The workspace is now called ${n}.`);
+    } catch (err) {
+      say(false, errText(err, 'Could not rename the workspace.'));
+    }
+  };
+  const setLogo = async (file: File | undefined) => {
+    if (!file) return;
+    const v = validateAvatar(file);
+    if (v) return say(false, v);
+    try {
+      const url = await backend.uploadWorkspaceLogo(ws.id, file);
+      await backend.updateWorkspace(ws.id, { logoUrl: url });
+      await refreshWorkspaces();
+      say(true, 'Workspace picture updated.');
+    } catch (err) {
+      say(false, errText(err, 'Could not upload the picture.'));
+    }
+  };
+  const removeLogo = async () => {
+    try {
+      await backend.updateWorkspace(ws.id, { logoUrl: '' });
+      await refreshWorkspaces();
+      say(true, 'Workspace picture removed.');
+    } catch (err) {
+      say(false, errText(err, 'Could not remove the picture.'));
+    }
+  };
   const invite = async (e: FormEvent) => {
     e.preventDefault();
     const v = validateEmail(email);
-    if (v) return setMsg({ ok: false, text: v });
+    if (v) return say(false, v);
     setBusy(true);
     try {
-      await backend.invite(email);
-      setMsg({ ok: true, text: `Invite sent to ${email.trim()}. They choose a password from the email.` });
+      const how = await backend.invite(ws.id, email);
+      say(true, how === 'added'
+        ? `${email.trim()} already had an account and is now in ${ws.name}.`
+        : `Invite sent to ${email.trim()}. They choose their own password from the email.`);
       setEmail('');
+      await refreshPeople();
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not send the invite.' });
+      say(false, errText(err, 'Could not send the invite.'));
     } finally {
       setBusy(false);
     }
   };
   const setRole = async (p: Profile, role: Profile['role']) => {
     try {
-      await backend.setWorkspaceRole(p.id, role);
+      await backend.setWorkspaceRole(ws.id, p.id, role);
       await refreshPeople();
-      setMsg({ ok: true, text: `${p.fullName} is now ${role === 'admin' ? 'an admin' : 'a member'}.` });
+      say(true, `${p.fullName} is now ${role === 'admin' ? 'an admin' : 'a member'} of ${ws.name}.`);
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not change the role.' });
+      say(false, errText(err, 'Could not change the role.'));
+    }
+  };
+  const remove = async (p: Profile) => {
+    if (!window.confirm(`Remove ${p.fullName} from ${ws.name}? They leave its channels and groups. Their account stays.`)) return;
+    try {
+      await backend.removeFromWorkspace(ws.id, p.id);
+      await refreshPeople();
+      say(true, `${p.fullName} was removed from ${ws.name}.`);
+    } catch (err) {
+      say(false, errText(err, 'Could not remove them.'));
     }
   };
   const term = q.trim().toLowerCase();
@@ -439,34 +494,63 @@ function WorkspaceSettings() {
 
   return (
     <>
-      <Card title={WORKSPACE}>
-        <div className="wstats">
-          <div><b>{people.length}</b><span>Members</span></div>
-          <div><b>{people.filter((p) => p.role === 'admin').length}</b><span>Admins</span></div>
-          <div><b>{used === null ? '—' : formatBytes(used)}</b><span>of {formatBytes(STORAGE_QUOTA_BYTES)} files</span></div>
+      <Card title="This workspace">
+        <div className="ws-head">
+          <WorkspaceLogo ws={ws} size={64} />
+          <div className="wstats">
+            <div><b>{people.length}</b><span>Members</span></div>
+            <div><b>{people.filter((p) => p.role === 'admin').length}</b><span>Admins</span></div>
+            <div><b>{used === null ? '—' : formatBytes(used)}</b><span>of {formatBytes(STORAGE_QUOTA_BYTES)} files</span></div>
+          </div>
         </div>
+        {isAdmin ? (
+          <>
+            <form className="set-inline" onSubmit={rename} noValidate style={{ marginTop: 12 }}>
+              <div className="inp"><Icon name="edit" size={16} /><input aria-label="Workspace name" maxLength={60} value={name} onChange={(e) => { setName(e.target.value); setMsg(null); }} /></div>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={!name.trim() || name.trim() === ws.name}>Rename</button>
+            </form>
+            <div className="set-inline" style={{ marginTop: 10 }}>
+              <input ref={logoInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { void setLogo(e.target.files?.[0]); e.target.value = ''; }} />
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => logoInput.current?.click()}><Icon name="camera" size={15} />{ws.logoUrl ? 'Change picture' : 'Add a picture'}</button>
+              {ws.logoUrl ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => void removeLogo()}>Remove picture</button> : null}
+            </div>
+          </>
+        ) : null}
+      </Card>
+      <Card title="Your workspaces" note={me?.owner ? 'As the owner, you can create as many workspaces as you need.' : undefined}>
+        {(workspaces ?? []).map((w) => (
+          <div className="set-row" key={w.id}>
+            <WorkspaceLogo ws={w} size={32} className="logo ws-mini" />
+            <span><b>{w.name}{w.id === ws.id ? ' (open)' : ''}</b><small>{w.myRole === 'admin' ? 'Admin' : 'Member'}</small></span>
+          </div>
+        ))}
+        {me?.owner ? <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={() => setCreating(true)}><Icon name="plus" size={15} />New workspace</button> : null}
+        {creating ? <CreateWorkspaceModal onClose={() => setCreating(false)} /> : null}
       </Card>
       {isAdmin ? (
-        <Card title="Invite people" note="Only people you invite can join. They get an email with a link to set their password.">
+        <Card title="Add people" note="Only people you add can sign in. New people get an email to set their own password; people with an account are added straight away.">
           <form className="set-inline" onSubmit={invite} noValidate>
             <div className="inp"><Icon name="mail" size={16} /><input type="email" aria-label="Email to invite" placeholder="name@company.com" value={email} onChange={(e) => { setEmail(e.target.value); setMsg(null); }} /></div>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={busy}><Icon name="userplus" size={15} />{busy ? 'Sending…' : 'Send invite'}</button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy}><Icon name="userplus" size={15} />{busy ? 'Adding…' : 'Add'}</button>
           </form>
         </Card>
       ) : null}
       {msg ? <p className={msg.ok ? 'set-ok' : 'form-err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p> : null}
-      <Card title={`Members · ${people.length}`} note={isAdmin ? 'Admins can create channels, invite people and change roles.' : 'Ask a workspace admin to invite people or change roles.'}>
+      <Card title={`Members · ${people.length}`} note={isAdmin ? 'Admins can add and remove people, create channels and change roles in this workspace.' : 'Ask a workspace admin to add people or change roles.'}>
         <div className="inp" style={{ marginBottom: 10 }}><Icon name="search" size={16} /><input aria-label="Search members" placeholder="Search members" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <div className="set-members">
           {shown.map((p) => (
             <div className="set-row" key={p.id}>
               <Avatar person={p} size={32} />
-              <span><b>{p.fullName}{p.id === me?.id ? ' (you)' : ''}</b><small>{p.email}</small></span>
+              <span><b>{p.fullName}{p.id === me?.id ? ' (you)' : ''}{p.owner ? ' · Owner' : ''}</b><small>{p.email}</small></span>
               {isAdmin ? (
-                <select aria-label={`Role for ${p.fullName}`} value={p.role} onChange={(e) => void setRole(p, e.target.value as Profile['role'])}>
-                  <option value="member">Member</option>
-                  <option value="admin">Admin</option>
-                </select>
+                <>
+                  <select aria-label={`Role for ${p.fullName}`} value={p.role} onChange={(e) => void setRole(p, e.target.value as Profile['role'])}>
+                    <option value="member">Member</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  {p.id !== me?.id ? <button type="button" className="icon-btn" onClick={() => void remove(p)} aria-label={`Remove ${p.fullName} from the workspace`} title="Remove from workspace"><Icon name="x" size={15} /></button> : null}
+                </>
               ) : <span className={`role-tag ${p.role}`}>{p.role === 'admin' ? 'Admin' : 'Member'}</span>}
             </div>
           ))}

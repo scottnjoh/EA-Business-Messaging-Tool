@@ -708,3 +708,26 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
   .meetings-page .mwrap .mcol { overflow: visible !important; }
 }
 .set-test .btn { white-space: nowrap; }
+
+/* ---------- Workspaces (module 8, new) ---------- */
+.rail .ws-btn { width: auto; padding: 0; margin-bottom: 14px; border-radius: 13px; }
+.rail .ws-btn .logo { margin-bottom: 0; }
+.rail .ws-btn:focus-visible { outline: 2px solid #FFB79F; outline-offset: 3px; }
+.logo.ws-img { object-fit: cover; padding: 0; background: #fff; }
+.logo.ws-mini { margin: 0; flex: none; border-radius: 10px; box-shadow: none; }
+.ws-pop { top: 14px; bottom: auto; width: 320px; }
+.ws-pop .np-item svg { color: var(--accent); flex: none; }
+.ws-actions { display: flex; gap: 8px; justify-content: space-between; padding: 10px 12px; border-top: 1px solid var(--line); }
+.ws-head { display: flex; gap: 16px; align-items: center; }
+.ws-head .logo { margin: 0; flex: none; border-radius: 18px; }
+.ws-head .wstats { flex: 1; }
+.ws-none { padding: 16px; }
+.ws-none .modal { width: min(520px, 94vw); }
+.mh2 .ws-btn { padding: 0; border-radius: 12px; flex: none; }
+.mh2 .ws-btn .logo { margin: 0; box-shadow: none; }
+@media (max-width: 760px) {
+  .ws-pop { left: 12px; right: 12px; top: 64px; width: auto; }
+}
+.set-row > .logo.ws-mini { flex: 0 0 auto; }
+.ws-actions .btn { white-space: nowrap; }
+@media (max-width: 1100px) { .ws-head { align-items: flex-start; } }

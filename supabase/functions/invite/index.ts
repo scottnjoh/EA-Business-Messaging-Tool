@@ -1,6 +1,7 @@
 // Parley "invite" Edge Function (Deno, runs on Supabase).
 //
-//   POST { email } -> { ok }   Emails an invite to join the workspace. Workspace admins only.
+//   POST { email, workspaceId } -> { ok }   Emails an invite to join a workspace. Its admins only.
+//   (People who already have an account are added in the app, without this function.)
 //
 // Inviting needs Supabase's secret key, which only exists here on the server and never
 // in the browser. Whether the caller is an admin is read *as the caller* first.
@@ -44,22 +45,29 @@ Deno.serve(async (req) => {
   const asCaller = createClient(SUPABASE_URL, PUBLIC_KEY, { global: { headers: { authorization: auth } }, auth: { persistSession: false } });
   const { data: who } = await asCaller.auth.getUser();
   if (!who.user) return reply(401, { error: 'Sign in first' });
-  const { data: isAdmin } = await asCaller.rpc('is_workspace_admin');
-  if (isAdmin !== true) return reply(403, { error: 'Only workspace admins can invite people' });
-
   let email = '';
+  let workspaceId = '';
   try {
-    email = String(((await req.json()) as { email?: unknown }).email ?? '').trim().toLowerCase();
+    const body = (await req.json()) as { email?: unknown; workspaceId?: unknown };
+    email = String(body.email ?? '').trim().toLowerCase();
+    workspaceId = String(body.workspaceId ?? '');
   } catch {
     return reply(400, { error: 'Bad request' });
   }
+  if (!/^[0-9a-f-]{36}$/i.test(workspaceId)) return reply(400, { error: 'Bad workspace' });
+  // Read as the caller: are they an admin of this workspace?
+  const { data: isAdmin } = await asCaller.rpc('is_ws_admin', { ws: workspaceId });
+  if (isAdmin !== true) return reply(403, { error: 'Only workspace admins can invite people' });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return reply(400, { error: 'Enter a valid email address' });
 
   const admin = createClient(SUPABASE_URL, SECRET_KEY, { auth: { persistSession: false } });
-  const { error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: env('INVITE_REDIRECT_URL') || undefined });
-  if (error) {
-    const already = /already/i.test(error.message);
-    return reply(already ? 409 : 400, { error: already ? 'That person is already in the workspace' : 'Could not send the invite. Try again.' });
+  const { data: invited, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: env('INVITE_REDIRECT_URL') || undefined });
+  if (error || !invited.user) {
+    const already = /already/i.test(error?.message ?? '');
+    return reply(already ? 409 : 400, { error: already ? 'That person already has an account. Add them again in a minute.' : 'Could not send the invite. Try again.' });
   }
+  // Their profile was made by the sign-up trigger; put them in the workspace.
+  const { error: addError } = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: invited.user.id });
+  if (addError) return reply(500, { error: 'The invite was sent, but adding them to the workspace failed. Add them again.' });
   return reply(200, { ok: true });
 });

@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { DEMO_PASSWORD } from '../lib/demoBackend';
-import { createDemoChat } from '../lib/demoChat';
+import { DEMO_WORKSPACE_ID, createDemoChat, seedAccess } from '../lib/demoChat';
 import { createDemoMeetings } from '../lib/demoMeetings';
 import { durationLabel, meetingIsOn } from '../lib/meetings';
 import { mentionsMe, shouldAlert } from '../lib/notify';
@@ -19,7 +19,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 const meetingsFor = (uid: string) => {
-  const chat = createDemoChat(uid, () => uid === 'u-sn');
+  const chat = createDemoChat(uid, DEMO_WORKSPACE_ID, seedAccess(() => uid === 'u-sn'));
   return { chat, meetings: createDemoMeetings(uid, chat) };
 };
 const tomorrow = () => new Date(Date.now() + 864e5).toISOString();
@@ -149,14 +149,60 @@ describe('screens', () => {
     // Workspace: Scotty is the admin, so he can make Amara an admin and invite people.
     await user.click(within(nav).getByRole('button', { name: /Workspace/ }));
     await user.selectOptions(await screen.findByLabelText('Role for Amara Okafor'), 'admin');
-    expect(await screen.findByText('Amara Okafor is now an admin.')).toBeInTheDocument();
+    expect(await screen.findByText(/Amara Okafor is now an admin of/)).toBeInTheDocument();
     await user.type(screen.getByLabelText('Email to invite'), 'kofi@acme.com');
-    await user.click(screen.getByRole('button', { name: 'Send invite' }));
-    expect(await screen.findByText(/already in the workspace/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText(/already in this workspace/)).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Email to invite'));
     await user.type(screen.getByLabelText('Email to invite'), 'new.person@acme.com');
-    await user.click(screen.getByRole('button', { name: 'Send invite' }));
+    await user.click(screen.getByRole('button', { name: 'Add' }));
     expect(await screen.findByText(/Invite sent to new.person@acme.com/)).toBeInTheDocument();
+  });
+
+  it('lets the owner create, name and switch workspaces', async () => {
+    const { user, rail } = await signIn();
+    // The rail's logo is the workspace's first letter until a picture is added.
+    await user.click(within(rail).getByRole('button', { name: /Workspace: Acme Advisory/ }));
+    const pop = await screen.findByRole('dialog', { name: 'Workspaces' });
+    await user.click(within(pop).getByRole('button', { name: /New workspace/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create a workspace' });
+    await user.type(within(dialog).getByLabelText('Workspace name'), 'Elite Advisors Ghana');
+    await user.click(within(dialog).getByRole('button', { name: 'Create workspace' }));
+    // The new workspace opens with only #general, and only Scotty in it.
+    expect(await screen.findByRole('main', { name: '#general' }, { timeout: 3000 })).toBeInTheDocument();
+    const side = screen.getAllByRole('complementary', { name: 'Workspace navigation' })[0];
+    expect(within(side).getByText('Elite Advisors Ghana')).toBeInTheDocument();
+    expect(within(side).queryByText('product-launch')).not.toBeInTheDocument();
+    // Add Amara, who already has an account; she's added straight away.
+    const rail2 = screen.getAllByRole('navigation', { name: 'Main' })[0];
+    await user.click(within(rail2).getByRole('button', { name: /Workspace: Elite Advisors Ghana/ }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Workspaces' })).getByRole('button', { name: /Workspace settings/ }));
+    await user.type(await screen.findByLabelText('Email to invite'), 'amara@acme.com');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText(/amara@acme.com already had an account/)).toBeInTheDocument();
+    expect(await screen.findByLabelText('Role for Amara Okafor')).toBeInTheDocument();
+    // Rename it.
+    await user.clear(screen.getByLabelText('Workspace name'));
+    await user.type(screen.getByLabelText('Workspace name'), 'EA Ghana');
+    await user.click(screen.getByRole('button', { name: 'Rename' }));
+    expect(await screen.findByText(/now called EA Ghana/)).toBeInTheDocument();
+    // Switch back.
+    await user.click(within(rail2).getByRole('button', { name: /Workspace: EA Ghana/ }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Workspaces' })).getByRole('button', { name: /Acme Advisory/ }));
+    const side2 = await screen.findAllByRole('complementary', { name: 'Workspace navigation' });
+    expect(await within(side2[0]).findByText('product-launch')).toBeInTheDocument();
+  });
+
+  it('does not let a member create workspaces', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(await screen.findByLabelText('Work email'), 'amara@acme.com');
+    await user.type(screen.getByLabelText('Password'), DEMO_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    const rail = (await screen.findAllByRole('navigation', { name: 'Main' }, { timeout: 3000 }))[0];
+    await user.click(within(rail).getByRole('button', { name: /Workspace:/ }));
+    const pop = await screen.findByRole('dialog', { name: 'Workspaces' });
+    expect(within(pop).queryByRole('button', { name: /New workspace/ })).not.toBeInTheDocument();
   });
 
   it('shows Home and the notifications list', async () => {

@@ -1,7 +1,8 @@
-import { createDemoChat } from './demoChat';
+import { DEMO_WORKSPACE_ID, createDemoChat } from './demoChat';
 import { createDemoCalls } from './demoCalls';
 import { createDemoMeetings } from './demoMeetings';
-import type { Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session } from './types';
+import type { Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace } from './types';
+import { WORKSPACE } from './config';
 
 /**
  * In-browser demo backend. Used when VITE_SUPABASE_URL is not set, so the app
@@ -33,6 +34,18 @@ function p(id: string, email: string, fullName: string, title: string, departmen
 }
 
 const K_PROFILES = 'parley.demo.profiles';
+const K_WORKSPACES = 'parley.demo.workspaces.v1';
+
+/** A demo workspace and its people (userId -> role). profiles.role 'admin' means owner. */
+interface DemoWorkspace {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  members: Record<string, Profile['role']>;
+}
+const SEED_WORKSPACES: DemoWorkspace[] = [
+  { id: DEMO_WORKSPACE_ID, name: WORKSPACE, logoUrl: null, members: Object.fromEntries(SEED.map((x) => [x.id, x.role])) },
+];
 const K_SESSION = 'parley.demo.session';
 
 function load<T>(storage: Storage, key: string, fallback: T): T {
@@ -49,13 +62,28 @@ const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 export function createDemoBackend(): Backend {
   // One chat per person, shared by chat and calls (sharing a call note posts a message).
   const chats = new Map<string, ChatApi>();
-  const chatFor = (userId: string) => {
-    let c = chats.get(userId);
+  /** workspaceId null: every workspace of yours (calls and meetings). */
+  const chatFor = (userId: string, workspaceId: string | null = null) => {
+    const key = `${userId}:${workspaceId}`;
+    let c = chats.get(key);
     if (!c) {
-      c = createDemoChat(userId, () => profiles().find((x) => x.id === userId)?.role === 'admin');
-      chats.set(userId, c);
+      c = createDemoChat(userId, workspaceId, {
+        isAdmin: () => !!workspaceId && workspaces().find((w) => w.id === workspaceId)?.members[userId] === 'admin',
+        memberIds: () => Object.keys(workspaces().find((w) => w.id === workspaceId)?.members ?? {}),
+      });
+      chats.set(key, c);
     }
     return c;
+  };
+  const workspaces = (): DemoWorkspace[] => load(localStorage, K_WORKSPACES, SEED_WORKSPACES);
+  const saveWorkspaces = (list: DemoWorkspace[]) => localStorage.setItem(K_WORKSPACES, JSON.stringify(list));
+  const me = () => readSession()?.userId ?? '';
+  /** The workspace, if you're one of its admins. */
+  const adminOf = (workspaceId: string) => {
+    const list = workspaces();
+    const w = list.find((x) => x.id === workspaceId);
+    if (!w || w.members[me()] !== 'admin') throw new Error('Only workspace admins can do that');
+    return { list, w };
   };
   const listeners = new Set<(s: Session | null) => void>();
   const profiles = (): Profile[] => load(localStorage, K_PROFILES, SEED);
@@ -103,8 +131,57 @@ export function createDemoBackend(): Backend {
     async setPassword() {
       await wait();
     },
-    async listProfiles() {
-      return profiles();
+    async listProfiles(workspaceId) {
+      const w = workspaces().find((x) => x.id === workspaceId);
+      if (!w || !w.members[me()]) return [];
+      return profiles()
+        .filter((x) => w.members[x.id])
+        .map((x) => ({ ...x, owner: x.role === 'admin', role: w.members[x.id] }));
+    },
+    async myProfile(userId) {
+      const x = profiles().find((y) => y.id === userId);
+      return x ? { ...x, owner: x.role === 'admin' } : null;
+    },
+    async listWorkspaces() {
+      return workspaces()
+        .filter((w) => w.members[me()])
+        .map<Workspace>((w) => ({ id: w.id, name: w.name, logoUrl: w.logoUrl, myRole: w.members[me()] }));
+    },
+    async createWorkspace(name) {
+      await wait();
+      if (profiles().find((x) => x.id === me())?.role !== 'admin') throw new Error('Only the owner can create workspaces');
+      const n = name.trim();
+      if (!n || n.length > 60) throw new Error('Workspace names are 1 to 60 characters.');
+      const w: DemoWorkspace = { id: `w-${Math.random().toString(36).slice(2, 10)}`, name: n, logoUrl: null, members: { [me()]: 'admin' } };
+      saveWorkspaces([...workspaces(), w]);
+      await chatFor(me(), w.id).createChannel('general', false, 'Announcements and chat for everyone here.');
+      return { id: w.id, name: n, logoUrl: null, myRole: 'admin' };
+    },
+    async updateWorkspace(workspaceId, patch) {
+      await wait();
+      const { list, w } = adminOf(workspaceId);
+      if (patch.name !== undefined && patch.name.trim()) w.name = patch.name.trim().slice(0, 60);
+      if (patch.logoUrl !== undefined) w.logoUrl = patch.logoUrl || null;
+      saveWorkspaces(list);
+    },
+    async uploadWorkspaceLogo(workspaceId, file) {
+      adminOf(workspaceId);
+      return await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new Error('Could not read that image.'));
+        r.readAsDataURL(file);
+      });
+    },
+    async removeFromWorkspace(workspaceId, userId) {
+      await wait();
+      const { list, w } = adminOf(workspaceId);
+      if (userId === me()) throw new Error('You can’t remove yourself');
+      if (w.members[userId] === 'admin' && Object.values(w.members).filter((r) => r === 'admin').length <= 1) {
+        throw new Error('The workspace needs at least one admin');
+      }
+      delete w.members[userId];
+      saveWorkspaces(list);
     },
     async updateMyProfile(userId, patch: ProfileUpdate) {
       const list = profiles();
@@ -165,8 +242,8 @@ export function createDemoBackend(): Backend {
         },
       };
     },
-    chat(userId) {
-      return chatFor(userId);
+    chat(userId, workspaceId) {
+      return chatFor(userId, workspaceId);
     },
     calls(userId) {
       // Daniel rings you 40 seconds after sign-in in the preview (not in tests).
@@ -181,25 +258,30 @@ export function createDemoBackend(): Backend {
       sessionStorage.removeItem(K_SESSION);
       emit();
     },
-    async setWorkspaceRole(userId, role) {
+    async setWorkspaceRole(workspaceId, userId, role) {
       await wait();
-      const session = readSession();
-      const list = profiles();
-      if (list.find((x) => x.id === session?.userId)?.role !== 'admin') throw new Error('Only workspace admins can change roles');
-      const i = list.findIndex((x) => x.id === userId);
-      if (i < 0) throw new Error('Person not found');
-      if (role === 'member' && list[i].role === 'admin' && list.filter((x) => x.role === 'admin').length <= 1) {
+      const { list, w } = adminOf(workspaceId);
+      if (!w.members[userId]) throw new Error('That person isn’t in this workspace');
+      if (role === 'member' && w.members[userId] === 'admin' && Object.values(w.members).filter((r) => r === 'admin').length <= 1) {
         throw new Error('The workspace needs at least one admin');
       }
-      list[i] = { ...list[i], role };
-      saveProfiles(list);
+      w.members[userId] = role;
+      saveWorkspaces(list);
     },
-    async invite(email) {
+    async invite(workspaceId, email) {
       await wait();
-      const session = readSession();
-      if (profiles().find((x) => x.id === session?.userId)?.role !== 'admin') throw new Error('Only workspace admins can invite people');
-      if (profiles().some((x) => x.email.toLowerCase() === email.trim().toLowerCase())) throw new Error('That person is already in the workspace');
-      // The preview sends no email.
+      const { list, w } = adminOf(workspaceId);
+      const person = profiles().find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
+      if (!person) return 'invited'; // the preview sends no email
+      if (w.members[person.id]) throw new Error('That person is already in this workspace');
+      w.members[person.id] = 'member';
+      saveWorkspaces(list);
+      // Like the database: new members join the workspace's public channels.
+      const chat = chatFor(me(), workspaceId);
+      for (const c of await chat.listConversations()) {
+        if (c.kind === 'channel' && !c.isPrivate) await chat.addMembers(c.id, [person.id]).catch(() => {});
+      }
+      return 'added';
     },
   };
 }

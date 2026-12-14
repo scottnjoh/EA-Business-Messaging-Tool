@@ -52,8 +52,9 @@ interface ChatState {
 const Ctx = createContext<ChatState | null>(null);
 
 export function ChatProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
-  const api = useMemo<ChatApi | null>(() => (session ? backend.chat(session.userId) : null), [session]);
+  const { session, workspace } = useAuth();
+  const wsId = workspace?.id ?? null;
+  const api = useMemo<ChatApi | null>(() => (session && wsId ? backend.chat(session.userId, wsId) : null), [session, wsId]);
   const me = session?.userId ?? '';
 
   const [ready, setReady] = useState(false);

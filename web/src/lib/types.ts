@@ -13,7 +13,19 @@ export interface Profile {
   /** Index into AVATAR_COLORS, so every person keeps the same colour. */
   color: number;
   statusText: string | null;
+  /** Role in the workspace you're looking at (from listProfiles(workspaceId)). */
   role: 'member' | 'admin';
+  /** The owner may create workspaces (the first account; profiles.role = 'admin'). */
+  owner?: boolean;
+}
+
+/** A workspace you belong to (module 8). */
+export interface Workspace {
+  id: string;
+  name: string;
+  logoUrl: string | null;
+  /** Your role in it. */
+  myRole: 'member' | 'admin';
 }
 
 /** The fields a person may change on their own profile. */
@@ -50,7 +62,20 @@ export interface Backend {
   requestPasswordReset(email: string): Promise<void>;
   /** Sets a new password for the signed-in user (after a reset or invite link). */
   setPassword(password: string): Promise<void>;
-  listProfiles(): Promise<Profile[]>;
+  /** The people in a workspace, with their role there. Includes you. */
+  listProfiles(workspaceId: string): Promise<Profile[]>;
+  /** Your own profile, whatever workspace you're in (or none). */
+  myProfile(userId: string): Promise<Profile | null>;
+  // ---- Workspaces (module 8) ----
+  listWorkspaces(): Promise<Workspace[]>;
+  /** Owner only. Returns the new workspace (you are its admin; it starts with #general). */
+  createWorkspace(name: string): Promise<Workspace>;
+  /** Workspace admins: rename, or set the logo ('' removes it). */
+  updateWorkspace(workspaceId: string, patch: { name?: string; logoUrl?: string }): Promise<void>;
+  /** Workspace admins: upload a logo image; returns its public URL. */
+  uploadWorkspaceLogo(workspaceId: string, file: File): Promise<string>;
+  /** Workspace admins: remove someone from the workspace. */
+  removeFromWorkspace(workspaceId: string, userId: string): Promise<void>;
   updateMyProfile(userId: string, patch: ProfileUpdate): Promise<Profile>;
   uploadAvatar(userId: string, file: File): Promise<string>;
   /**
@@ -62,7 +87,7 @@ export interface Backend {
     leave(): void;
   };
   /** Chat for the signed-in user. Only valid while signed in. */
-  chat(userId: string): ChatApi;
+  chat(userId: string, workspaceId: string): ChatApi;
   /** Audio calls for the signed-in user (module 5). */
   calls(userId: string): CallApi;
   /** Scheduled meetings for the signed-in user. */
@@ -70,9 +95,12 @@ export interface Backend {
   /** Signs you out on every device and browser, not just this one. */
   signOutEverywhere(): Promise<void>;
   /** Workspace admins: make someone an admin or a member. The last admin can't step down. */
-  setWorkspaceRole(userId: string, role: Profile['role']): Promise<void>;
-  /** Workspace admins: email someone an invite to join. */
-  invite(email: string): Promise<void>;
+  setWorkspaceRole(workspaceId: string, userId: string, role: Profile['role']): Promise<void>;
+  /**
+   * Workspace admins: add someone by email. People with an account are added straight away
+   * ('added'); anyone else is emailed an invite to set a password ('invited').
+   */
+  invite(workspaceId: string, email: string): Promise<'added' | 'invited'>;
 }
 
 // ---------------------------------------------------------------- Chat (module 2)
@@ -82,6 +110,8 @@ export type PostingPolicy = 'everyone' | 'admins';
 
 export interface Conversation {
   id: string;
+  /** The workspace it belongs to (module 8). */
+  workspaceId: string;
   /** channel: workspace-wide, made by admins. group: made by anyone. dm: two people. */
   kind: 'channel' | 'group' | 'dm';
   /** Channel name without "#", or the group's name. Empty for DMs (the UI shows the other person's name). */

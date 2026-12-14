@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
-import { WORKSPACE } from '../../lib/config';
 import { plural } from '../../lib/chatRules';
 import type { Conversation, Profile, PublicConversation } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
@@ -29,13 +28,14 @@ export function Toggle({ icon, label, on, onChange, disabled }: { icon: IconName
 
 /** The design's Private / Public segmented choice. */
 function Privacy({ isPrivate, onChange, compact }: { isPrivate: boolean; onChange(v: boolean): void; compact?: boolean }) {
+  const { workspace } = useAuth();
   return (
     <div className="seg" role="radiogroup" aria-label="Privacy">
       <button type="button" role="radio" aria-checked={isPrivate} className={isPrivate ? 'on' : ''} onClick={() => onChange(true)}>
         <Icon name="lock" /><div><b>Private</b>{compact ? null : <small>Invite only, hidden from search</small>}</div>
       </button>
       <button type="button" role="radio" aria-checked={!isPrivate} className={!isPrivate ? 'on' : ''} onClick={() => onChange(false)}>
-        <Icon name="globe" /><div><b>Public</b>{compact ? null : <small>Anyone in {WORKSPACE} can join</small>}</div>
+        <Icon name="globe" /><div><b>Public</b>{compact ? null : <small>Anyone in {workspace?.name ?? 'the workspace'} can join</small>}</div>
       </button>
     </div>
   );
@@ -164,7 +164,7 @@ export function CreateGroupModal({ onClose }: { onClose(): void }) {
  */
 export function BrowseModal({ onClose, onNewGroup }: { onClose(): void; onNewGroup(): void }) {
   const chat = useChat();
-  const { me } = useAuth();
+  const { me, workspace } = useAuth();
   const [list, setList] = useState<PublicConversation[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -194,7 +194,7 @@ export function BrowseModal({ onClose, onNewGroup }: { onClose(): void; onNewGro
     <Modal label="Browse channels and groups" onClose={onClose}>
       <div className="mh">
         <span className="gi"><Icon name="hash" size={24} /></span>
-        <div><h3>Browse channels and groups</h3><p>Join any public channel or group in {WORKSPACE}.</p></div>
+        <div><h3>Browse channels and groups</h3><p>Join any public channel or group in {workspace?.name ?? 'the workspace'}.</p></div>
         <button type="button" className="icon-btn" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close"><Icon name="x" /></button>
       </div>
       {creating ? (
@@ -446,3 +446,4 @@ export function MobileNewGroup({ onCancel }: { onCancel(): void }) {
     </div>
   );
 }
+

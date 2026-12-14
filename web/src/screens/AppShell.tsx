@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
-import { WORKSPACE } from '../lib/config';
 import { presenceRank, statusLabel } from '../lib/presence';
 import type { Conversation, PresenceStatus, Profile } from '../lib/types';
 import { useChat } from '../lib/chat';
@@ -20,7 +19,8 @@ import { ProfilePanel } from './ProfilePanel';
 import { GetAppCard } from './GetApp';
 import { HomePage, NotificationsPopover } from './Home';
 import { MeetingsPage, MobileMeetings, ScheduleModal } from './Meetings';
-import { SettingsPage } from './Settings';
+import { SettingsPage, type SettingsSection } from './Settings';
+import { WorkspaceButton } from './Workspaces';
 import { useMeetings } from '../lib/meetings';
 import { AlertsWatcher, useNotificationFeed } from '../lib/notify';
 
@@ -29,7 +29,7 @@ type Tab = 'home' | 'chat' | 'calls' | 'files' | 'meet' | 'settings' | 'me';
 
 /** Signed-in app: the design's desktop layout (rail + brown sidebar + main), and its mobile layout under 760px. */
 export function AppShell() {
-  const { me, people, presence, myStatus } = useAuth();
+  const { me, people, presence, myStatus, workspace } = useAuth();
   const chat = useChat();
   const [tab, setTab] = useState<Tab>('chat');
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -38,6 +38,8 @@ export function AppShell() {
   const [modal, setModal] = useState<'group' | 'browse' | 'call' | 'schedule' | null>(null);
   const [bellOpen, setBellOpen] = useState(false);
   const [mobileSettings, setMobileSettings] = useState(false);
+  /** Which Settings section to open (bumped to reopen it). */
+  const [settingsAt, setSettingsAt] = useState<{ section: SettingsSection; n: number }>({ section: 'profile', n: 0 });
   const meetings = useMeetings();
   const calls = useCalls();
   const [callPanel, setCallPanel] = useState<'chat' | 'notes' | null>(null);
@@ -109,7 +111,7 @@ export function AppShell() {
   /** Profile's Call button: finds or makes the DM, then calls. */
   const callPerson = async (uid: string) => {
     try {
-      const c = dmWith(uid) ?? (await backend.chat(meId).openDm(uid));
+      const c = dmWith(uid) ?? (await backend.chat(meId, workspace?.id ?? '').openDm(uid));
       await calls.start(c.id);
     } catch {
       /* calls shows its own error */
@@ -163,13 +165,14 @@ export function AppShell() {
 
       {/* ---------- Desktop ---------- */}
       <div className="d-app desk-only">
-        <Rail tab={tab} setTab={(t) => { setProfileId(null); setTab(t); }} unread={totalUnread} bellOpen={bellOpen} setBellOpen={setBellOpen} />
+        <Rail tab={tab} setTab={(t) => { setProfileId(null); setTab(t); }} unread={totalUnread} bellOpen={bellOpen} setBellOpen={setBellOpen}
+          onWorkspaceSettings={() => { setProfileId(null); setSettingsAt((s) => ({ section: 'workspace', n: s.n + 1 })); setTab('settings'); }} />
         {bellOpen ? <NotificationsPopover onClose={() => setBellOpen(false)} onOpenConversation={openAt} onTab={(t) => setTab(t)} /> : null}
         <aside className="side" aria-label="Workspace navigation">
           <div className="side-h">
             <div>
-              <b>{WORKSPACE}</b>
-              <small>Parley workspace · {plural(people.length, 'member')}</small>
+              <b>{workspace?.name}</b>
+              <small>{workspace?.myRole === 'admin' ? 'Admin' : 'Workspace'} · {plural(people.length, 'member')}</small>
             </div>
           </div>
           <button type="button" className="search" onClick={() => setSearchOpen(true)}>
@@ -231,7 +234,7 @@ export function AppShell() {
         ) : tab === 'meet' ? (
           <MeetingsPage onStartInstant={() => setModal('call')} onOpenConversation={openConversation} />
         ) : tab === 'settings' ? (
-          <SettingsPage />
+          <SettingsPage key={settingsAt.n} initial={settingsAt.section} />
         ) : tab === 'home' ? (
           <HomePage onOpenConversation={openConversation} onTab={setTab} onNewGroup={() => setModal('group')} onStartCall={() => setModal('call')} onSchedule={() => setModal('schedule')} />
         ) : tab === 'chat' && active ? (
@@ -257,7 +260,7 @@ export function AppShell() {
         ) : mobileNewGroup ? (
           <MobileNewGroup onCancel={() => setMobileNewGroup(false)} />
         ) : tab === 'me' && mobileSettings && !profile ? (
-          <SettingsPage mobile onBack={() => setMobileSettings(false)} />
+          <SettingsPage key={settingsAt.n} mobile initial={settingsAt.n ? settingsAt.section : undefined} onBack={() => setMobileSettings(false)} />
         ) : profile || tab === 'me' ? (
           <div className="mob-profile">
             <ProfilePanel key={(profile ?? me).id} person={profile ?? me} onClose={() => { setProfileId(null); if (tab === 'me') setTab('chat'); }}
@@ -274,7 +277,7 @@ export function AppShell() {
         ) : tab === 'meet' ? (
           <MobileMeetings onStartInstant={() => setModal('call')} onOpenConversation={openConversation} />
         ) : tab === 'chat' ? (
-          <MobileHome onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} unread={unread} />
+          <MobileHome onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} onSettings={() => { setSettingsAt((x) => ({ section: 'workspace', n: x.n + 1 })); setMobileSettings(true); setTab('me'); }} unread={unread} />
         ) : (
           <Empty name={me.fullName} />
         )}
@@ -294,12 +297,12 @@ export function AppShell() {
   );
 }
 
-function Rail({ tab, setTab, unread, bellOpen, setBellOpen }: { tab: Tab; setTab(t: Tab): void; unread: number; bellOpen: boolean; setBellOpen(o: boolean): void }) {
+function Rail({ tab, setTab, unread, bellOpen, setBellOpen, onWorkspaceSettings }: { tab: Tab; setTab(t: Tab): void; unread: number; bellOpen: boolean; setBellOpen(o: boolean): void; onWorkspaceSettings(): void }) {
   const feed = useNotificationFeed();
   const items: [IconName, string, Tab][] = [['home', 'Home', 'home'], ['msg', 'Chat', 'chat'], ['phone', 'Calls', 'calls'], ['folder', 'Files', 'files'], ['cal', 'Meetings', 'meet']];
   return (
     <nav className="rail" aria-label="Main">
-      <div className="logo" aria-hidden="true">P</div>
+      <WorkspaceButton onSettings={onWorkspaceSettings} />
       {items.map(([i, l, k]) => (
         <button key={k} type="button" className={tab === k ? 'on' : ''} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}>
           <Icon name={i} />{l}

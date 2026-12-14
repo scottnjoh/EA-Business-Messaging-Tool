@@ -16,9 +16,9 @@ An internal, Slack-like business messaging app for the team.
 |---|---|
 | Web app | React + TypeScript + Vite, Tailwind mapped to the design tokens (`web/`) |
 | Database, sign-in, live updates | Supabase (PostgreSQL, Auth, Realtime) (`supabase/`) |
-| File storage | Cloudflare R2 (module 4) |
+| File storage | Supabase Storage, private `files` bucket (moved from R2 in migration 7) |
 | Calls and screen share (WebRTC, with its own TURN relays) | LiveKit Cloud, free plan (modules 5 and 6) |
-| Web hosting | Cloudflare Pages |
+| Web hosting | Cloudflare Worker `ea-meetingapp` (static files, `wrangler.jsonc`) |
 | Later | Tauri (Windows), Capacitor (iOS / Android) |
 
 The design source of truth is `demo-ui/parley-demo.html` and `Parley-Demo-Interface.pdf`
@@ -70,6 +70,7 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 | 5 | Audio calls (1:1 and group), call screen with notes | Done (setup: [docs/CALLS.md](docs/CALLS.md)) |
 | 6 | Screen sharing | Done (uses the same LiveKit setup as calls) |
 | 7 | Meetings, Settings, Home, notifications | Done. Run migration 6 and deploy the `invite` function (JWT verification off; secrets ALLOWED_ORIGINS, INVITE_REDIRECT_URL) |
+| 8 | Workspaces: the owner creates and names them; each has its own logo, people, admins, channels and meetings. Invite-only. Password rule: 6+ characters with a capital, a small letter and a number | Done. Run migration 8 (setup: [docs/WORKSPACES.md](docs/WORKSPACES.md)) |
 
 ### Screens added beyond the design (same visual style)
 
@@ -78,6 +79,8 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 - Profile panel (right-hand panel) to view anyone's profile and edit your own.
 - Status menu on your card at the bottom of the sidebar (Active / Away / Profile / Sign out).
 - Empty states for areas later modules fill.
+- Workspaces (module 8): the workspace picture in place of the "P" opens a switcher; "Create a workspace"
+  window; Settings -> Workspace (rename, picture, add and remove people, roles); and a "not in a workspace yet" screen.
 - Thread panel (right-hand panel) for replies.
 - Search window (Ctrl/⌘+K or "Search everything"), in the design's modal style.
 - Message hover actions (react, reply, edit, delete) and a delete confirmation.

@@ -105,7 +105,7 @@ export function SetPassword({ mode }: { mode: 'reset' | 'invite' }) {
         ) : null}
         <Field id="pw" label="New password" icon="lock" type="password" autoComplete="new-password" value={pw} onChange={setPw} error={errs.pw} autoFocus={mode === 'reset'} />
         <Field id="pw2" label="Confirm password" icon="lock" type="password" autoComplete="new-password" value={pw2} onChange={setPw2} error={errs.pw2} />
-        <p className="hint">At least 10 characters, with a letter and a number.</p>
+        <p className="hint">At least 6 characters, with a capital letter, a small letter and a number.</p>
         {errs.form ? <p className="form-err" role="alert">{errs.form}</p> : null}
         <button className="btn btn-primary btn-block" type="submit" disabled={busy}>{busy ? 'Saving…' : mode === 'invite' ? 'Finish and sign in' : 'Save password'}</button>
       </form>

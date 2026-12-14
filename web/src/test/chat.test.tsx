@@ -29,7 +29,7 @@ describe('chat rules', () => {
   const m = (id: string, authorId: string, createdAt: string, parentId: string | null = null): Message => ({
     id, conversationId: 'c', authorId, parentId, body: 'x', createdAt, editedAt: null, deletedAt: null, reactions: {}, files: [],
   });
-  const c: Conversation = { id: 'c', kind: 'channel', name: 'general', topic: null, isPrivate: false, memberIds: ['a', 'b'], pinnedMessageId: null, lastReadAt: { a: '2026-01-01T10:00:00Z', b: '2026-01-01T12:00:00Z' }, roles: {}, mutedBy: [], allowCalls: true, allowScreenShare: true, allowFiles: true, posting: 'everyone' };
+  const c: Conversation = { id: 'c', workspaceId: 'w', kind: 'channel', name: 'general', topic: null, isPrivate: false, memberIds: ['a', 'b'], pinnedMessageId: null, lastReadAt: { a: '2026-01-01T10:00:00Z', b: '2026-01-01T12:00:00Z' }, roles: {}, mutedBy: [], allowCalls: true, allowScreenShare: true, allowFiles: true, posting: 'everyone' };
 
   it('counts unread top-level messages from others only', () => {
     const list = [m('1', 'b', '2026-01-01T09:00:00Z'), m('2', 'b', '2026-01-01T11:00:00Z'), m('3', 'a', '2026-01-01T11:30:00Z'), m('4', 'b', '2026-01-01T11:40:00Z', '2')];

@@ -8,6 +8,7 @@ import { takePendingRoute } from './lib/authRedirect';
 import { AppShell } from './screens/AppShell';
 import { Login } from './screens/Login';
 import { ForgotPassword, SetPassword } from './screens/PasswordScreens';
+import { NoWorkspace } from './screens/Workspaces';
 
 /**
  * Routes. A hash router is used so the app works on any static host with no
@@ -23,7 +24,7 @@ export function App() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<Ready><SetPassword mode="reset" /></Ready>} />
           <Route path="/accept-invite" element={<Ready><SetPassword mode="invite" /></Ready>} />
-          <Route path="/" element={<SignedIn><ChatProvider><CallsProvider><MeetingsProvider><AppShell /></MeetingsProvider></CallsProvider></ChatProvider></SignedIn>} />
+          <Route path="/" element={<SignedIn><InWorkspace /></SignedIn>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </HashRouter>
@@ -53,6 +54,22 @@ function SignedIn({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   if (session === undefined) return <Loading />;
   return session ? <>{children}</> : <Navigate to="/login" replace />;
+}
+
+/** Everything inside a workspace starts afresh when you switch workspaces (the key). */
+function InWorkspace() {
+  const { workspaces, workspace } = useAuth();
+  if (workspaces === undefined) return <Loading />;
+  if (!workspace) return <NoWorkspace />;
+  return (
+    <ChatProvider key={workspace.id}>
+      <CallsProvider>
+        <MeetingsProvider>
+          <AppShell />
+        </MeetingsProvider>
+      </CallsProvider>
+    </ChatProvider>
+  );
 }
 
 function SignedOut({ children }: { children: ReactNode }) {

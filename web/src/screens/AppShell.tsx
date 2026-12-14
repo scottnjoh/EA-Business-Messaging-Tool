@@ -21,6 +21,7 @@ import { HomePage, NotificationsPopover } from './Home';
 import { MeetingsPage, MobileMeetings, ScheduleModal } from './Meetings';
 import { SettingsPage, type SettingsSection } from './Settings';
 import { WorkspaceButton } from './Workspaces';
+import { isPhoneLayout } from '../lib/phoneLayout';
 import { useMeetings } from '../lib/meetings';
 import { AlertsWatcher, useNotificationFeed } from '../lib/notify';
 
@@ -64,7 +65,7 @@ export function AppShell() {
 
   // Open a channel by default on desktop once chat has loaded.
   useEffect(() => {
-    if (chat.ready && !chat.activeId && window.innerWidth > 760) {
+    if (chat.ready && !chat.activeId && !isPhoneLayout()) {
       const first = channels.find((c) => unread(c) > 0) ?? channels.find((c) => c.name === 'general') ?? channels[0];
       if (first) chat.open(first.id);
     }
@@ -161,7 +162,7 @@ export function AppShell() {
       ) : null}
       {searchOpen ? <SearchOverlay onClose={() => setSearchOpen(false)} /> : null}
       {modal === 'group' ? <CreateGroupModal onClose={() => setModal(null)} /> : null}
-      {modal === 'browse' ? <BrowseModal onClose={() => setModal(null)} onNewGroup={() => { if (window.innerWidth <= 760) { setModal(null); setMobileNewGroup(true); } else setModal('group'); }} /> : null}
+      {modal === 'browse' ? <BrowseModal onClose={() => setModal(null)} onNewGroup={() => { if (isPhoneLayout()) { setModal(null); setMobileNewGroup(true); } else setModal('group'); }} /> : null}
 
       {/* ---------- Desktop ---------- */}
       <div className="d-app desk-only">

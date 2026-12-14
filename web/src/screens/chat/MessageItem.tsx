@@ -8,6 +8,7 @@ import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
 import { Attachments } from './Files';
 import { Composer } from './Composer';
+import { ForwardModal, MoreMenu, useFlash, useMessageActions } from './MessageActions';
 
 /** One message in the design's ".msg" style, with hover actions (react, reply, edit, delete). */
 export function MessageItem({
@@ -29,6 +30,8 @@ export function MessageItem({
   const [editing, setEditing] = useState(false);
   const [picker, setPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [forwarding, setForwarding] = useState(false);
+  const { flash, node: flashNode } = useFlash();
   const author = people.find((p) => p.id === m.authorId);
   const mine = m.authorId === me?.id;
   const names = people.map((p) => p.fullName);
@@ -36,9 +39,16 @@ export function MessageItem({
   const reactions = Object.entries(m.reactions).filter(([, us]) => us.length > 0);
 
   const fallback = { fullName: 'Former member', color: 6, avatarUrl: null };
+  const conv = chat.conversations.find((c) => c.id === m.conversationId);
+  const actions = useMessageActions(m, conv, {
+    onEdit: mine ? () => setEditing(true) : undefined,
+    onDelete: () => setConfirmDelete(true),
+    onForward: () => setForwarding(true),
+    onDone: flash,
+  });
 
   return (
-    <article className={`msg ${highlight ? 'hl' : ''} ${deleted ? 'deleted' : ''}`} id={`msg-${m.id}`} aria-label={`${author?.fullName ?? 'Someone'} at ${timeLabel(m.createdAt)}`}>
+    <article className={`msg ${mine ? 'mine' : 'theirs'} ${highlight ? 'hl' : ''} ${deleted ? 'deleted' : ''}`} id={`msg-${m.id}`} aria-label={`${author?.fullName ?? 'Someone'} at ${timeLabel(m.createdAt)}`}>
       <Avatar person={author ?? fallback} size={38} radius={12} />
       <div className="mbody">
         <div className="who">
@@ -116,10 +126,11 @@ export function MessageItem({
         <div className="mactions" role="toolbar" aria-label="Message actions">
           <button type="button" className="icon-btn" onClick={() => setPicker((p) => !p)} aria-label="Add reaction" title="React"><Icon name="smile" size={16} /></button>
           {!inThread ? <button type="button" className="icon-btn" onClick={() => chat.openThread(m.id)} aria-label="Reply in thread" title="Reply in thread"><Icon name="reply" size={16} /></button> : null}
-          {mine ? <button type="button" className="icon-btn" onClick={() => setEditing(true)} aria-label="Edit message" title="Edit"><Icon name="pen" size={16} /></button> : null}
-          {mine ? <button type="button" className="icon-btn" onClick={() => setConfirmDelete(true)} aria-label="Delete message" title="Delete"><Icon name="x" size={16} /></button> : null}
+          <MoreMenu actions={actions} />
         </div>
       ) : null}
+      {forwarding ? <ForwardModal m={m} onClose={() => setForwarding(false)} onDone={flash} /> : null}
+      {flashNode}
     </article>
   );
 }

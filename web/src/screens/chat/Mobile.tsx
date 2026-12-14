@@ -9,6 +9,7 @@ import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
 import { ConversationAdmin, useIsAdmin } from './Groups';
 import { Attachments, UploadList, useUploads } from './Files';
+import { ForwardModal, useFlash, useMessageActions } from './MessageActions';
 import { useCalls } from '../../lib/calls';
 import { MobileGetApp } from '../GetApp';
 import { WorkspaceButton } from '../Workspaces';
@@ -124,6 +125,8 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
   const shown = threadOf ? all.filter((m) => m.id === threadOf || m.parentId === threadOf) : all.filter((m) => !m.parentId);
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
+  const [forwarding, setForwarding] = useState<Message | null>(null);
+  const { flash, node: flashNode } = useFlash();
   const [text, setText] = useState('');
   const scroller = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -138,6 +141,11 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
     const el = scroller.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [shown.length, typers.length, threadOf]);
+
+  // Bring the message menu into view when it opens under a message near the bottom.
+  useEffect(() => {
+    if (selected) scroller.current?.querySelector('.msheet')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [selected]);
 
   const files = editing || threadOf ? [] : up.readyIds;
   const canSend = (!!text.trim() || files.length > 0) && !up.busy;
@@ -224,8 +232,7 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
                     <button key={e} type="button" onClick={() => { void chat.react(m.id, e); setSelected(null); }} aria-label={`React ${e}`}>{e}</button>
                   ))}
                   {!threadOf ? <button type="button" onClick={() => { setThreadOf(m.id); setSelected(null); }} aria-label="Reply in thread"><Icon name="reply" size={16} /></button> : null}
-                  {mine ? <button type="button" onClick={() => { setEditing(m); setText(m.body); setSelected(null); ta.current?.focus(); }} aria-label="Edit"><Icon name="pen" size={16} /></button> : null}
-                  {mine ? <button type="button" onClick={() => { void chat.remove(m.id); setSelected(null); }} aria-label="Delete"><Icon name="x" size={16} /></button> : null}
+                  <MobileMessageMenu m={m} c={c} onEdit={() => { setEditing(m); setText(m.body); setSelected(null); ta.current?.focus(); }} onForward={() => { setForwarding(m); setSelected(null); }} onDone={(t) => { flash(t); setSelected(null); }} />
                 </div>
               ) : null}
             </Fragment>
@@ -238,6 +245,8 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
           </div>
         ) : null}
       </div>
+      {forwarding ? <ForwardModal m={forwarding} onClose={() => setForwarding(null)} onDone={flash} /> : null}
+      {flashNode}
       {editing ? <div className="mob-editing">Editing message <button type="button" className="link" onClick={() => { setEditing(null); setText(''); }}>Cancel</button></div> : null}
       {up.uploads.length ? <div className="mob-ups"><UploadList uploads={up.uploads} onRemove={up.remove} /></div> : null}
       {locked ? <p className="composer-locked" role="note"><Icon name="lock" size={16} />Only admins can post here.</p> : <div className="mcomp">
@@ -262,5 +271,25 @@ function MobileCallButton({ c }: { c: Conversation }) {
     <button type="button" className={`icon-btn ${live ? 'live' : ''}`} onClick={() => void (live ? calls.join(live.id) : calls.start(c.id))} aria-label={label}>
       <Icon name="phone" />
     </button>
+  );
+}
+
+/** NEW: the message menu on phones (copy, copy link, forward, edit, delete), under the emoji row. */
+function MobileMessageMenu({ m, c, onEdit, onForward, onDone }: { m: Message; c: Conversation; onEdit(): void; onForward(): void; onDone(msg: string): void }) {
+  const chat = useChat();
+  const actions = useMessageActions(m, c, {
+    onEdit,
+    onForward,
+    onDone,
+    onDelete: () => {
+      if (window.confirm('Delete this message for everyone?')) void chat.remove(m.id).then(() => onDone('Message deleted'));
+    },
+  });
+  return (
+    <div className="msheet-list" role="menu">
+      {actions.map((a) => (
+        <button key={a.id} type="button" role="menuitem" className={a.danger ? 'danger' : ''} onClick={a.run}><Icon name={a.icon} size={16} />{a.label}</button>
+      ))}
+    </div>
   );
 }

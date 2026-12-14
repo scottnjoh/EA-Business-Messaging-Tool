@@ -98,7 +98,8 @@ describe('chat UI', () => {
     const msg = await within(main).findByText('Hello team');
     const article = msg.closest('article')!;
 
-    await user.click(within(article).getByRole('button', { name: 'Edit message' }));
+    await user.click(within(article).getByRole('button', { name: 'More actions' }));
+    await user.click(within(article).getByRole('menuitem', { name: 'Edit' }));
     const edit = within(article).getByLabelText('Edit message');
     await user.clear(edit);
     await user.type(edit, 'Hello everyone{Enter}');
@@ -109,9 +110,23 @@ describe('chat UI', () => {
     await user.click(within(article).getByRole('menuitem', { name: '🎉' }));
     expect(within(article).getByRole('button', { name: /🎉 1/ })).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(within(article).getByRole('button', { name: 'Delete message' }));
+    await user.click(within(article).getByRole('button', { name: 'More actions' }));
+    await user.click(within(article).getByRole('menuitem', { name: 'Delete' }));
     await user.click(within(article).getByRole('button', { name: 'Delete' }));
     expect(await within(main).findByText('This message was deleted.')).toBeInTheDocument();
+  });
+
+  it('forwards a message and offers copy link only when there is a link', async () => {
+    const { user, main } = await signedIn();
+    await user.type(within(main).getByLabelText('Message #product-launch'), 'See https://example.com/plan{Enter}');
+    const article = (await within(main).findByText(/See/)).closest('article')!;
+    await user.click(within(article).getByRole('button', { name: 'More actions' }));
+    expect(within(article).getByRole('menuitem', { name: 'Copy link' })).toBeInTheDocument();
+    expect(within(article).getByRole('menuitem', { name: 'Copy message' })).toBeInTheDocument();
+    await user.click(within(article).getByRole('menuitem', { name: 'Forward' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Forward message' });
+    await user.click(within(dialog).getByRole('button', { name: /#general/ }));
+    expect(screen.queryByRole('dialog', { name: 'Forward message' })).not.toBeInTheDocument();
   });
 
   it('replies in a thread', async () => {

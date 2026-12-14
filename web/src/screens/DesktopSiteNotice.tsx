@@ -9,7 +9,7 @@ export function isPhoneInDesktopMode(): boolean {
   if (typeof window === 'undefined') return false;
   const touch = window.matchMedia?.('(pointer: coarse)').matches === true;
   const small = Math.min(window.screen.width, window.screen.height) <= 600;
-  return touch && small && window.innerWidth > 760;
+  return touch && small && window.innerWidth > 760 && window.innerHeight > 500;
 }
 
 export function DesktopSiteNotice() {

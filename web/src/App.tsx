@@ -53,7 +53,9 @@ function Ready({ children }: { children: ReactNode }) {
 function SignedIn({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   if (session === undefined) return <Loading />;
-  return session ? <>{children}</> : <Navigate to="/login" replace />;
+  if (!session) return <Navigate to="/login" replace />;
+  // Invited people choose their password (typed twice) before anything else opens.
+  return session.needsPassword ? <Navigate to="/accept-invite" replace /> : <>{children}</>;
 }
 
 /** Everything inside a workspace starts afresh when you switch workspaces (the key). */

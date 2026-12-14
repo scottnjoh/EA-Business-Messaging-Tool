@@ -5,7 +5,8 @@
  * We only remember which screen to show, and point the hash router at it.
  */
 export function consumeAuthRedirect(loc: Pick<Location, 'hash'> = window.location): string | null {
-  const h = loc.hash.startsWith('#') ? loc.hash.slice(1) : loc.hash;
+  // Older invite links point at "#/accept-invite", so the tokens come after a second "#".
+  const h = loc.hash.slice(loc.hash.lastIndexOf('#') + 1);
   if (!h.includes('access_token=') && !h.includes('error=')) return null;
   const params = new URLSearchParams(h);
   const type = params.get('type');

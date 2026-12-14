@@ -68,8 +68,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: rememberStorage },
   });
 
-  const toSession = (s: { user: { id: string; email?: string } } | null): Session | null =>
-    s ? { userId: s.user.id, email: s.user.email ?? '' } : null;
+  // An invited person who hasn't set a password yet (password_set is saved by setPassword).
+  const toSession = (s: { user: { id: string; email?: string; invited_at?: string; user_metadata?: Record<string, unknown> } } | null): Session | null =>
+    s ? { userId: s.user.id, email: s.user.email ?? '', needsPassword: !!s.user.invited_at && !s.user.user_metadata?.password_set } : null;
 
   // Email links must open the hosted web app. Inside the desktop app the page address
   // (tauri.localhost) means nothing to a browser, so use VITE_PUBLIC_URL there.
@@ -111,7 +112,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirect('/reset-password') });
     },
     async setPassword(password) {
-      const { error } = await sb.auth.updateUser({ password });
+      const { error } = await sb.auth.updateUser({ password, data: { password_set: true } });
       if (error) throw new Error(error.message);
     },
     async listProfiles(workspaceId) {

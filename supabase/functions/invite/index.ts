@@ -70,7 +70,8 @@ Deno.serve(async (req) => {
   if (role?.role !== 'admin') return reply(403, { error: 'Only workspace admins can invite people' });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return reply(400, { error: 'Enter a valid email address' });
 
-  const { data: invited, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: env('INVITE_REDIRECT_URL') || undefined });
+  const { data: invited, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: env('INVITE_REDIRECT_URL').split('#')[0] || undefined });
+  // (Supabase adds the sign-in after a "#", so the link must not have one; the app then opens "Join your team".)
   if (error || !invited.user) {
     const already = /already/i.test(error?.message ?? '');
     if (!already) console.error('invite: send failed', error?.message);

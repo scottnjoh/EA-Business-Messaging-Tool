@@ -66,6 +66,7 @@ describe('validation', () => {
 describe('email link routing', () => {
   it('sends invite links to accept-invite and recovery links to reset-password', () => {
     expect(consumeAuthRedirect({ hash: '#access_token=t&type=invite' })).toBe('/accept-invite');
+    expect(consumeAuthRedirect({ hash: '#/accept-invite#access_token=t&type=invite' })).toBe('/accept-invite');
     expect(takePendingRoute()).toBe('/accept-invite');
     expect(takePendingRoute()).toBeNull();
     expect(consumeAuthRedirect({ hash: '#access_token=t&type=recovery' })).toBe('/reset-password');

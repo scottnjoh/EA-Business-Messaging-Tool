@@ -731,3 +731,27 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .set-row > .logo.ws-mini { flex: 0 0 auto; }
 .ws-actions .btn { white-space: nowrap; }
 @media (max-width: 1100px) { .ws-head { align-items: flex-start; } }
+
+/* ---------- Phone browsers (real devices) ---------- */
+/* Phones' address bars make 100vh taller than the visible screen, which hid the tab bar
+   and the message box; dvh is the visible height. */
+.m, .d-app { height: 100vh; height: 100dvh; }
+.login { height: auto; min-height: 100vh; min-height: 100dvh; }
+.boot { height: 100dvh; }
+html, body { overflow-x: hidden; }
+.set-row > span.av:not(.role-tag) { flex: none; }
+@media (max-width: 760px) {
+  /* 16px text stops iPhones zooming in on every box you tap. */
+  input, select, textarea, .inp { font-size: 16px; }
+  /* Settings scroll inside the screen, with the header and tab bar kept in place. */
+  .mob-settings { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 24px; }
+  .mob-settings > .mh2 { position: sticky; top: 0; z-index: 2; background: var(--paper); padding-top: 12px; }
+  .ws-head { flex-wrap: wrap; }
+  .wstats { flex-wrap: wrap; }
+  .wstats > div { min-width: 0; }
+  .wstats b { font-size: 17px; }
+  .set-inline { flex-wrap: wrap; }
+  .set-inline .inp { min-width: 0; flex: 1 1 180px; }
+  .set-row select { max-width: 100px; }
+  .modal { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+}

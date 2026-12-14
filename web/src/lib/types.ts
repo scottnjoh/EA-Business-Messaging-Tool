@@ -34,6 +34,8 @@ export type ProfileUpdate = Partial<Pick<Profile, 'fullName' | 'title' | 'depart
 export interface Session {
   userId: string;
   email: string;
+  /** Invited and hasn't chosen a password yet: the app shows "Join your team" until they do. */
+  needsPassword?: boolean;
 }
 
 /** Map of userId -> live presence status. People missing from the map are offline. */

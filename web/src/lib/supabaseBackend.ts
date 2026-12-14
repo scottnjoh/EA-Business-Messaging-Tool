@@ -64,6 +64,15 @@ const PROFILE_COLUMNS = 'id,email,full_name,title,department,avatar_url,color,st
 export function createSupabaseBackend(url: string, anonKey: string): Backend {
   // Supabase Auth: bcrypt-hashed passwords, short-lived JWT access tokens
   // and rotating refresh tokens (auto-refreshed by the client).
+  // Invite links whose return address already had a "#" arrive as "#/accept-invite#access_token=...".
+  // Keep only the part after the last "#", so the sign-in in the link is read (not lost as "expired").
+  if (typeof window !== 'undefined') {
+    const h = window.location.hash;
+    const last = h.lastIndexOf('#');
+    if (last > 0 && /access_token=|error=/.test(h.slice(last))) {
+      history.replaceState(null, '', window.location.pathname + window.location.search + h.slice(last));
+    }
+  }
   const sb: SupabaseClient = createClient(url, anonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: rememberStorage },
   });

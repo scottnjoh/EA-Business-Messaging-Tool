@@ -99,7 +99,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
               <small>{tiles.some((t) => t.video) ? 'Video call' : 'Audio call'} · {plural(tiles.filter((t) => !t.ringing).length, 'person')} in the call</small>
             </div>
             <span className="chip rec" role="timer" aria-label="Call length">{call ? callClock(call.startedAt, now) : '0:00'}</span>
-            <span className="chip" title="Audio is encrypted between you and the call server"><Icon name="shield" size={13} /> Encrypted</span>
+            <span className="chip" title="Audio, video and screens are encrypted between the browsers in the call"><Icon name="shield" size={13} /> Encrypted</span>
             <span className={`chip q-${quality}`} role="status">{QUALITY[quality]}</span>
             <div style={{ flex: 1 }} />
             <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /> Back to chat</button>

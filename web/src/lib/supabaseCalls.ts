@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Call, CallApi, CallNote, CallParticipant, ConnectionQuality, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { surfaceTitle } from './screenShare';
 import { getPrefs } from './prefs';
+import { p2pMedia, type Signal, type Signaling } from './p2pCalls';
 
 /**
  * Calls against Supabase. The database keeps who is in which call, rings people
@@ -107,6 +108,16 @@ export function createSupabaseCalls(sb: SupabaseClient, userId: string): CallApi
     },
     shareNote: (noteId) => rpc<string>('share_call_note', { note_id: noteId }),
     async connect(callId) {
+      if (import.meta.env.VITE_CALL_MEDIA !== 'livekit') {
+        let relays: RTCIceServer[] = [];
+        try {
+          const { data } = await sb.rpc('call_ice_servers');
+          if (Array.isArray(data)) relays = data as RTCIceServer[];
+        } catch {
+          /* no relays: most networks connect without one */
+        }
+        return p2pMedia(realtimeSignaling(sb, callId, userId), userId, relays);
+      }
       const { data, error } = await sb.functions.invoke('call-token', { body: { callId } });
       if (error || !data?.token || !data?.url) {
         let msg = 'Calls aren’t set up yet: the call service isn’t reachable.';
@@ -136,6 +147,37 @@ export function createSupabaseCalls(sb: SupabaseClient, userId: string): CallApi
         window.clearTimeout(t);
         void sb.removeChannel(ch);
       };
+    },
+  };
+}
+
+/** Call signalling over a private Realtime channel; only the call's members may join it (migration 10). */
+function realtimeSignaling(sb: SupabaseClient, callId: string, userId: string): Signaling {
+  const ch = sb.channel(`call:${callId}`, { config: { private: true, broadcast: { self: false }, presence: { key: userId } } });
+  return {
+    async join(onPeers, onMessage) {
+      ch.on('presence', { event: 'sync' }, () => onPeers(Object.keys(ch.presenceState())))
+        .on('broadcast', { event: 'signal' }, ({ payload }) => onMessage(payload as Signal));
+      await sb.realtime.setAuth(); // private channels check who you are
+      await new Promise<void>((resolve, reject) => {
+        ch.subscribe((status, err) => {
+          if (status === 'SUBSCRIBED') {
+            void ch.track({ at: Date.now() });
+            resolve();
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            reject(new Error(err?.message?.includes('nauthorized')
+              ? 'You can’t join this call’s connection. Ask an admin to run the latest database update (migration 10).'
+              : 'Couldn’t reach the call connection. Check your internet and try again.'));
+          }
+        });
+      });
+    },
+    send(m) {
+      void ch.send({ type: 'broadcast', event: 'signal', payload: m });
+    },
+    leave() {
+      void ch.untrack();
+      void sb.removeChannel(ch);
     },
   };
 }

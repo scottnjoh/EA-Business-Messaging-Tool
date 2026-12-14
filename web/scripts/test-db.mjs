@@ -20,6 +20,12 @@ grant select, insert on storage.objects to authenticated;
 alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name, '/') $$;
 create publication supabase_realtime;
+create schema realtime;
+create table realtime.messages (id bigserial primary key, topic text, extension text, payload jsonb);
+create function realtime.topic() returns text language sql stable as $$ select nullif(current_setting('realtime.topic', true), '') $$;
+grant usage on schema realtime to authenticated; grant select, insert on realtime.messages to authenticated; grant usage on sequence realtime.messages_id_seq to authenticated;
+grant execute on function realtime.topic() to public;
+alter table realtime.messages enable row level security;
 `);
 // Modules 1-7 first, tested as they were; module 8 (workspaces) is applied on top of that
 // data further down, the same way it is applied to the live database.
@@ -265,3 +271,21 @@ await ok('its bytes can’t be read (0)', E, `select count(*) from storage.objec
 await ok('E deletes own file', E, `select public.delete_file('${await upload(E, 'mine.pdf')}')`);
 const mE2 = (await as(E, `select public.send_message('${genW2}', 'oops', null, '{}'::uuid[]) as id`)).rows[0].id;
 await ok('E deletes own message', E, `select public.delete_message('${mE2}')`);
+
+// ---------- Direct calls: who may use a call's Realtime channel ----------
+const gcall = (await as(B, `select public.start_call('${genW2}') as id`)).rows[0].id;
+const canJoin = async (who, topic) => (await as(who, `select public.can_join_call_channel('${topic}') as ok`)).rows[0].ok;
+const check = (name, got, want) => { if (got !== want) { console.log(`FAIL  ${name}: got ${got}`); process.exitCode = 1; } else console.log(`ok    ${name}`); };
+check('E (member) may join the call channel', await canJoin(E, `call:${gcall}`), true);
+check('C (not in the workspace) may not', await canJoin(C, `call:${gcall}`), false);
+check('a made-up topic is refused', await canJoin(E, 'call:not-a-call'), false);
+check('another topic is refused', await canJoin(E, `chat:${genW2}`), false);
+// The policy itself, as Realtime checks it.
+const viaPolicy = async (who, topic) => {
+  await db.exec(`set realtime.topic = '${topic}'`);
+  try { await as(who, `insert into realtime.messages (topic, extension) values ('${topic}', 'broadcast')`); return true; } catch (e) { console.log('      (' + e.message.split('\n')[0] + ')'); return false; } finally { await db.exec(`reset realtime.topic`); }
+};
+check('E can send on the channel', await viaPolicy(E, `call:${gcall}`), true);
+check('C cannot send on the channel', await viaPolicy(C, `call:${gcall}`), false);
+await ok('relay list is readable and empty', E, `select public.call_ice_servers()`);
+await expectFail('members cannot read relay passwords directly', E, `select * from public.call_ice_servers`);

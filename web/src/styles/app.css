@@ -98,7 +98,7 @@ button.ch:hover:not(.on) { background: rgba(255,238,208,.07); }
 .mob-only { display: none; }
 @media (max-width: 760px) {
   .desk-only { display: none; }
-  .mob-only { display: flex; height: 100dvh; width: 100vw; }
+  .mob-only { display: flex; height: 100vh; height: 100dvh; width: 100vw; }
   body { background: var(--paper); }
   .m .mh2 { padding-top: 18px; }
   .m .round { padding: 0; overflow: hidden; }
@@ -737,7 +737,7 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
    and the message box; dvh is the visible height. */
 .m, .d-app { height: 100vh; height: 100dvh; }
 .login { height: auto; min-height: 100vh; min-height: 100dvh; }
-.boot { height: 100dvh; }
+.boot { height: 100vh; height: 100dvh; }
 html, body { overflow-x: hidden; }
 .set-row > span.av:not(.role-tag) { flex: none; }
 @media (max-width: 760px) {
@@ -753,8 +753,10 @@ html, body { overflow-x: hidden; }
   .set-inline { flex-wrap: wrap; }
   .set-inline .inp { min-width: 0; flex: 1 1 180px; }
   .set-row select { max-width: 100px; }
-  .modal { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+  .modal { max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 }
 /* Shown only on a phone whose browser is in "Desktop site" mode (sized up to stay readable there). */
 .desk-site-note { position: fixed; left: 0; right: 0; top: 0; z-index: 200; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 18px 64px 18px 22px; background: var(--brown-1, #3B312C); color: #FFF8EC; font-size: 26px; line-height: 1.35; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
 .desk-site-note button { position: absolute; right: 14px; top: 12px; background: none; border: 0; color: inherit; font-size: 30px; cursor: pointer; }
+/* Same as Tailwind's sr-only, outside its @layer so browsers older than Chrome 99 also hide it. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

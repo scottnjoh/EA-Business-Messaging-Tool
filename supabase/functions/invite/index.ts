@@ -4,7 +4,7 @@
 //   (People who already have an account are added in the app, without this function.)
 //
 // Inviting needs Supabase's secret key, which only exists here on the server and never
-// in the browser. Whether the caller is an admin is read *as the caller* first.
+// in the browser. The caller's sign-in and admin role are checked first.
 //
 // Secrets to set (Supabase -> Edge Functions -> Secrets):
 //   ALLOWED_ORIGINS (comma separated), INVITE_REDIRECT_URL (the web app address, e.g.
@@ -21,7 +21,6 @@ const firstKey = (json: string) => {
     return '';
   }
 };
-const PUBLIC_KEY = firstKey(env('SUPABASE_PUBLISHABLE_KEYS')) || env('SUPABASE_ANON_KEY');
 const SECRET_KEY = firstKey(env('SUPABASE_SECRET_KEYS')) || env('SUPABASE_SERVICE_ROLE_KEY');
 
 function cors(origin: string | null) {
@@ -41,12 +40,20 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return reply(405, { error: 'POST only' });
 
   const auth = req.headers.get('authorization') ?? '';
-  if (!auth.startsWith('Bearer ')) return reply(401, { error: 'Sign in first' });
-  const token = auth.slice('Bearer '.length).trim();
-  const asCaller = createClient(SUPABASE_URL, PUBLIC_KEY, { global: { headers: { authorization: auth } }, auth: { persistSession: false } });
-  // Pass the token itself: with no saved session, getUser() without it finds nobody.
-  const { data: who } = await asCaller.auth.getUser(token);
-  if (!who.user) return reply(401, { error: 'Sign in first' });
+  const token = auth.replace(/^Bearer\s+/i, '').trim();
+  if (!token) return reply(401, { error: 'Sign in first (no sign-in was sent).' });
+  if (!SECRET_KEY) {
+    console.error('invite: no secret key in this function environment');
+    return reply(500, { error: 'The invite function is missing its server key.' });
+  }
+  // Check the caller's token with the server key (works with both the old and new key types).
+  const admin = createClient(SUPABASE_URL, SECRET_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: who, error: whoError } = await admin.auth.getUser(token);
+  if (whoError || !who.user) {
+    console.error('invite: token rejected', whoError?.message);
+    return reply(401, { error: `Sign in again, then try once more (${whoError?.message ?? 'no user'}).` });
+  }
+
   let email = '';
   let workspaceId = '';
   try {
@@ -57,16 +64,17 @@ Deno.serve(async (req) => {
     return reply(400, { error: 'Bad request' });
   }
   if (!/^[0-9a-f-]{36}$/i.test(workspaceId)) return reply(400, { error: 'Bad workspace' });
-  // Read as the caller: are they an admin of this workspace?
-  const { data: isAdmin } = await asCaller.rpc('is_ws_admin', { ws: workspaceId });
-  if (isAdmin !== true) return reply(403, { error: 'Only workspace admins can invite people' });
+  // Is the caller an admin of this workspace?
+  const { data: role } = await admin.from('workspace_members').select('role')
+    .eq('workspace_id', workspaceId).eq('user_id', who.user.id).maybeSingle<{ role: string }>();
+  if (role?.role !== 'admin') return reply(403, { error: 'Only workspace admins can invite people' });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 254) return reply(400, { error: 'Enter a valid email address' });
 
-  const admin = createClient(SUPABASE_URL, SECRET_KEY, { auth: { persistSession: false } });
   const { data: invited, error } = await admin.auth.admin.inviteUserByEmail(email, { redirectTo: env('INVITE_REDIRECT_URL') || undefined });
   if (error || !invited.user) {
     const already = /already/i.test(error?.message ?? '');
-    return reply(already ? 409 : 400, { error: already ? 'That person already has an account. Add them again in a minute.' : 'Could not send the invite. Try again.' });
+    if (!already) console.error('invite: send failed', error?.message);
+    return reply(already ? 409 : 400, { error: already ? 'That person already has an account. Add them again in a minute.' : `Could not send the invite (${error?.message ?? 'unknown error'}).` });
   }
   // Their profile was made by the sign-up trigger; put them in the workspace.
   const { error: addError } = await admin.from('workspace_members').insert({ workspace_id: workspaceId, user_id: invited.user.id });

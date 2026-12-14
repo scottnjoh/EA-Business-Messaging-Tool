@@ -9,6 +9,7 @@ build/
 .env
 .env.*
 !.env.example
+!.env.production
 
 # Tauri
 src-tauri/target/

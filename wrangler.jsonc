@@ -1,0 +1,14 @@
+// Cloudflare Worker that serves the Parley web app (static files only, no server code).
+// Cloudflare builds this repo and runs `npx wrangler deploy`, which first runs build.command.
+{
+  "name": "ea-meetingapp",
+  "compatibility_date": "2026-12-01",
+  "build": {
+    "command": "cd web && npm ci && npx vite build"
+  },
+  "assets": {
+    "directory": "./web/dist",
+    // The app uses #/ routes, but send unknown paths to the app too.
+    "not_found_handling": "single-page-application"
+  }
+}

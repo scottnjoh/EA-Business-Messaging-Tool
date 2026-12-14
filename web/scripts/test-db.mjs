@@ -15,7 +15,8 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 grant usage on schema auth, public, storage to anon, authenticated, service_role;
 grant execute on function auth.uid() to public;
 create table storage.buckets (id text primary key, name text, public bool, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects (id serial primary key, bucket_id text, name text);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, metadata jsonb);
+grant select, insert on storage.objects to authenticated;
 alter table storage.objects enable row level security;
 create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name, '/') $$;
 create publication supabase_realtime;
@@ -101,12 +102,24 @@ await expectFail('blocked type .html', A, `select public.begin_upload('${dm}', '
 await expectFail('over 25 MB', A, `select public.begin_upload('${dm}', 'big.zip', 'application/zip', 26214401)`);
 await expectFail('people cannot mark files ready', A, `update public.files set status='ready' where id='${f1}'`);
 await expectFail('send with pending file', A, `select public.send_message('${dm}', '', null, array['${f1}']::uuid[])`);
-await q(`update public.files set status='ready' where id='${f1}'`); // what the Edge Function does after checking R2
+// Storage: only the uploader may put bytes at this file's key, and only while it's pending.
+await expectFail('B uploads to A’s key', B, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${dm}/${f1}', '{"size":1000}')`);
+await expectFail('A uploads to a made-up key', A, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${dm}/other', '{"size":1000}')`);
+await expectFail('finish before upload', A, `select public.finish_upload('${f1}')`);
+await ok('A uploads the bytes', A, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${dm}/${f1}', '{"size":1000}') returning name`);
+await ok('B cannot read pending bytes (0)', B, `select count(*) from storage.objects where name='${dm}/${f1}'`);
+await expectFail('B finishes A’s upload', B, `select public.finish_upload('${f1}')`);
+await ok('A finishes: size matches', A, `select public.finish_upload('${f1}')`);
 await expectFail('B sends A’s file', B, `select public.send_message('${dm}', 'mine now', null, array['${f1}']::uuid[])`);
 const fm = (await as(A, `select public.send_message('${dm}', '', null, array['${f1}']::uuid[]) as id`)).rows[0].id;
 await ok('files-only message', B, `select file_count, body from public.messages where id='${fm}'`);
 await ok('B sees the shared file', B, `select name from public.files where message_id='${fm}'`);
 await ok('C cannot see it (0)', C, `select count(*) from public.files where id='${f1}'`);
+await ok('B can read the bytes (1)', B, `select count(*) from storage.objects where name='${dm}/${f1}'`);
+await ok('C cannot read the bytes (0)', C, `select count(*) from storage.objects where name='${dm}/${f1}'`);
+const f2 = (await as(A, `select public.begin_upload('${dm}', 'short.pdf', 'application/pdf', 500) as id`)).rows[0].id;
+await ok('A uploads fewer bytes than declared', A, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${dm}/${f2}', '{"size":12}') returning name`);
+await expectFail('size mismatch is refused', A, `select public.finish_upload('${f2}')`);
 await expectFail('empty message without files', A, `select public.send_message('${dm}', '  ')`);
 await expectFail('set file_count directly', A, `insert into public.messages (conversation_id, body, file_count) values ('${dm}', '', 1)`);
 await ok('delete message hides its file', A, `update public.messages set deleted_at=now() where id='${fm}' returning id`);

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { MAX_MESSAGE_LENGTH, normaliseBody } from './chatRules';
 import type { ChatApi, ChatEvent, Conversation, FileMeta, MemberRole, Message, PostingPolicy } from './types';
-import { fileProblem } from './files';
+import { canPreview, fileProblem } from './files';
 
 /** Supabase chat. Row level security (supabase/migrations/..._chat.sql) enforces membership. */
 
@@ -111,21 +111,7 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
     })
     .subscribe((s) => (typingReady = s === 'SUBSCRIBED'));
 
-  /** Call the "files" Edge Function (supabase/functions/files). */
-  async function callFiles<T = unknown>(body: Record<string, unknown>): Promise<T> {
-    const { data, error } = await sb.functions.invoke('files', { body });
-    if (error) {
-      let msg = 'File storage isn’t reachable right now.';
-      try {
-        const j = await (error as { context?: Response }).context?.json();
-        if (j?.error) msg = j.error;
-      } catch {
-        /* keep the general message */
-      }
-      throw new Error(msg);
-    }
-    return data as T;
-  }
+
 
   return {
     async listConversations() {
@@ -193,13 +179,26 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
       const id = check(
         await sb.rpc('begin_upload', { conv: conversationId, file_name: file.name, file_mime: file.type || 'application/octet-stream', file_size: file.size }),
       ) as string;
-      const { url, contentType } = await callFiles<{ url: string; contentType: string }>({ action: 'upload', fileId: id });
-      await putWithProgress(url, file, contentType, onProgress);
-      await callFiles({ action: 'finish', fileId: id });
-      return toFile(check(await sb.from('files').select(FILE_COLS).eq('id', id).single<FileRow>()));
+      // Bytes go to the private "files" bucket at <conversation>/<file id>; the storage rules
+      // (migration 7) only accept your own pending upload there. Only images and PDFs keep
+      // their real type, so nothing uploaded can open as a web page.
+      const meta = toFile(check(await sb.from('files').select(FILE_COLS).eq('id', id).single<FileRow>()));
+      onProgress?.(0.05);
+      const { error } = await sb.storage.from('files').upload(`${conversationId}/${id}`, file, {
+        contentType: canPreview(meta) ? meta.mime : 'application/octet-stream',
+        upsert: false,
+      });
+      if (error) throw new Error('Upload failed. Please try again.');
+      onProgress?.(1);
+      check(await sb.rpc('finish_upload', { fid: id }));
+      return meta;
     },
     async fileUrl(fileId, inline) {
-      return (await callFiles<{ url: string }>({ action: 'download', fileId, inline })).url;
+      const f = check(await sb.from('files').select('id,conversation_id,name,mime').eq('id', fileId).single<{ id: string; conversation_id: string; name: string; mime: string }>());
+      const open = inline && canPreview(f);
+      const { data, error } = await sb.storage.from('files').createSignedUrl(`${f.conversation_id}/${f.id}`, 300, open ? undefined : { download: f.name });
+      if (error || !data) throw new Error('That file isn’t available.');
+      return data.signedUrl;
     },
     async listFiles() {
       const rows = check(
@@ -309,17 +308,4 @@ export function createSupabaseChat(sb: SupabaseClient, userId: string): ChatApi 
       };
     },
   };
-}
-
-/** Upload straight to storage with a signed link, reporting progress (fetch can't report upload progress). */
-function putWithProgress(url: string, file: File, contentType: string, onProgress?: (f: number) => void): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', url);
-    xhr.setRequestHeader('Content-Type', contentType);
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(e.loaded / e.total);
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('Upload failed. Please try again.')));
-    xhr.onerror = () => reject(new Error('Upload failed. Check your connection.'));
-    xhr.send(file);
-  });
 }

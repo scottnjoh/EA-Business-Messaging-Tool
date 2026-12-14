@@ -131,3 +131,13 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 
 The Windows app (Tauri) lives in `desktop/`. See [desktop/README.md](desktop/README.md) for how
 the installer is built and offered from the web app.
+
+## Hosting (Cloudflare Worker)
+
+`wrangler.jsonc` makes the Cloudflare Worker **ea-meetingapp** build `web/` and serve it as
+static files. Cloudflare rebuilds on every push to `main`. The public Supabase address and
+publishable key are in `web/.env.production` (they are meant to be public; never put a
+secret key there).
+
+Files are stored in the private Supabase Storage bucket `files` (migration 7). The old R2
+`files` Edge Function is no longer used.

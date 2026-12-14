@@ -1,0 +1,11 @@
+{
+  "name": "parley",
+  "private": true,
+  "description": "Cloudflare builds from the repo root: this builds the web app in web/, which wrangler.jsonc then serves.",
+  "scripts": {
+    "build": "cd web && npm ci && npx vite build"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}

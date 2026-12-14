@@ -4,7 +4,7 @@ import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
 import { callClock, callLength, useCalls, useNow } from '../../lib/calls';
 import { conversationTitle, dayLabel, plural, timeLabel } from '../../lib/chatRules';
-import type { Call, CallNote, ConnectionQuality, Conversation, Profile, ScreenShare } from '../../lib/types';
+import type { Call, CallNote, ConnectionQuality, Conversation, LiveParticipant, Profile, ScreenShare } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
@@ -42,10 +42,10 @@ function useCallView() {
   const conv = chat.conversations.find((c) => c.id === calls.current?.conversationId);
   const person = (id: string) => people.find((p) => p.id === id);
   // Connected people come from the audio connection; until it's up, from the database.
-  const live = calls.media?.participants ?? (call?.participants.filter((p) => p.state === 'joined').map((p) => ({ userId: p.userId, speaking: false, muted: false })) ?? []);
+  const live: LiveParticipant[] = calls.media?.participants ?? (call?.participants.filter((p) => p.state === 'joined').map((p) => ({ userId: p.userId, speaking: false, muted: false })) ?? []);
   const tiles = [
     ...live.map((p) => ({ ...p, ringing: false, muted: p.userId === meId ? calls.muted : p.muted })),
-    ...(call?.participants.filter((p) => p.state === 'ringing' && !live.some((l) => l.userId === p.userId)).map((p) => ({ userId: p.userId, speaking: false, muted: false, ringing: true })) ?? []),
+    ...(call?.participants.filter((p) => p.state === 'ringing' && !live.some((l) => l.userId === p.userId)).map((p) => ({ userId: p.userId, speaking: false, muted: false, video: null, ringing: true })) ?? []),
   ].sort((a, b) => (a.userId === meId ? 1 : 0) - (b.userId === meId ? 1 : 0));
   const speaker = tiles.find((t) => t.speaking && t.userId !== meId);
   return { calls, chat, meId, call, conv, person, tiles, speaker, title: callTitle(conv, meId, people), people };
@@ -96,7 +96,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
           <div className="stage-h">
             <div>
               <h3>{title}</h3>
-              <small>Audio only · {plural(tiles.filter((t) => !t.ringing).length, 'person')} in the call</small>
+              <small>{tiles.some((t) => t.video) ? 'Video call' : 'Audio call'} · {plural(tiles.filter((t) => !t.ringing).length, 'person')} in the call</small>
             </div>
             <span className="chip rec" role="timer" aria-label="Call length">{call ? callClock(call.startedAt, now) : '0:00'}</span>
             <span className="chip" title="Audio is encrypted between you and the call server"><Icon name="shield" size={13} /> Encrypted</span>
@@ -112,8 +112,9 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
               const name = p?.fullName ?? 'Someone';
               return (
                 <div key={t.userId} role="listitem" className={`tile ${t.speaking ? 'speaking' : ''} ${t.ringing ? 'ringing' : ''}`} aria-label={`${name}${isMe ? ' (you)' : ''}${t.ringing ? ', ringing' : ''}${t.muted ? ', muted' : ''}${t.speaking ? ', speaking' : ''}`}>
+                  {t.video ? <CamVideo stream={t.video} mirror={isMe} label={`${name}’s camera`} /> : null}
                   {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
-                  {p ? <Avatar person={p} size={92} /> : null}
+                  {p && !t.video ? <Avatar person={p} size={92} /> : null}
                   <div className="nm">{name}{t.speaking ? <Wave /> : null}</div>
                   <div className="role">{t.ringing ? 'Ringing…' : t.speaking ? 'Speaking…' : isMe ? 'You' : (p?.department ?? p?.title ?? '')}</div>
                 </div>
@@ -138,6 +139,9 @@ function CallControls({ panel, setPanel, onAdd, canAdd, canShare }: { panel: Pan
     <div className="controls" role="toolbar" aria-label="Call controls">
       <button type="button" className={`cb ${calls.muted ? 'off' : ''}`} onClick={calls.toggleMute} aria-pressed={calls.muted}>
         <span><Icon name={calls.muted ? 'micoff' : 'mic'} /></span>{calls.muted ? 'Unmute' : 'Mute'}
+      </button>
+      <button type="button" className={`cb ${calls.cameraOn ? 'act' : ''}`} onClick={() => void calls.toggleCamera()} aria-pressed={calls.cameraOn} disabled={!calls.media}>
+        <span><Icon name={calls.cameraOn ? 'video' : 'videooff'} /></span>{calls.cameraOn ? 'Stop video' : 'Start video'}
       </button>
       <button type="button" className={`cb ${calls.speaker ? '' : 'off'}`} onClick={calls.toggleSpeaker} aria-pressed={!calls.speaker}>
         <span><Icon name="vol" /></span>{calls.speaker ? 'Speaker' : 'Speaker off'}
@@ -513,7 +517,7 @@ export function LiveBar({ onOpen }: { onOpen(): void }) {
   return (
     <div className="livebar">
       <button type="button" className="t livebar-open" onClick={onOpen}><Wave /> Live in {title.replace(/ huddle$/, '')}</button>
-      <small>Audio call · {plural(tiles.filter((t) => !t.ringing).length, 'person')} · {call ? callClock(call.startedAt, now) : '0:00'}</small>
+      <small>{tiles.some((t) => t.video) ? 'Video' : 'Audio'} call · {plural(tiles.filter((t) => !t.ringing).length, 'person')} · {call ? callClock(call.startedAt, now) : '0:00'}</small>
       <div className="row">
         <button type="button" onClick={calls.toggleMute} aria-pressed={calls.muted}><Icon name={calls.muted ? 'micoff' : 'mic'} />{calls.muted ? 'Unmute' : 'Mute'}</button>
         <button type="button" onClick={onOpen}><Icon name="phone" />Open</button>
@@ -558,7 +562,7 @@ export function CallsPage({ onStart }: { onStart(): void }) {
         <div className="top">
           <div>
             <h2><Icon name="phone" size={20} />Calls</h2>
-            <div className="sub">Audio calls in your channels, groups and direct messages</div>
+            <div className="sub">Audio and video calls in your channels, groups and direct messages</div>
           </div>
           <div className="sp" />
           <button type="button" className="btn btn-primary" onClick={onStart}><Icon name="phone" size={16} />Start call</button>
@@ -720,7 +724,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
         <button type="button" onClick={onMinimise} aria-label="Minimise call"><Icon name="down" size={26} /></button>
         <div style={{ flex: 1 }}>
           <b>{title.replace(/ huddle$/, '')}</b>
-          <div className="mcall-sub">{conv?.kind === 'dm' ? 'Audio call' : 'Audio huddle'} · {plural(count, 'person')} · {QUALITY[calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting')]}</div>
+          <div className="mcall-sub">{tiles.some((t) => t.video) ? 'Video' : 'Audio'} {conv?.kind === 'dm' ? 'call' : 'huddle'} · {plural(count, 'person')} · {QUALITY[calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting')]}</div>
         </div>
         <button type="button" className="round mcall-chat" onClick={() => setSheet('chat')} aria-label="Call chat"><Icon name="msg" /></button>
         <span className="chip rec">{call ? callClock(call.startedAt, now) : '0:00'}</span>
@@ -748,8 +752,9 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
           const p = person(t.userId);
           return (
             <div key={t.userId} role="listitem" className={`mtile ${t.speaking ? 'speaking' : ''} ${t.ringing ? 'ringing' : ''}`} aria-label={`${p?.fullName ?? 'Someone'}${t.ringing ? ', ringing' : ''}${t.muted ? ', muted' : ''}`}>
+              {t.video ? <CamVideo stream={t.video} mirror={t.userId === meId} label={`${p?.fullName ?? 'Someone'}’s camera`} /> : null}
               {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
-              {p ? <Avatar person={p} size={72} /> : null}
+              {p && !t.video ? <Avatar person={p} size={72} /> : null}
               <b>{t.userId === meId ? 'You' : (p?.fullName.split(' ')[0] ?? '')}{t.speaking ? <Wave /> : null}</b>
               {t.ringing ? <small>Ringing…</small> : null}
             </div>
@@ -760,6 +765,8 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
       <div className="mspeak" aria-live="polite">{speaker ? <><Wave /> <b>{person(speaker.userId)?.fullName.split(' ')[0]}</b> is speaking</> : ' '}</div>
       <div className="mctrl" role="toolbar" aria-label="Call controls">
         <button type="button" onClick={calls.toggleMute} aria-pressed={calls.muted} aria-label={calls.muted ? 'Unmute' : 'Mute'}><span className={calls.muted ? 'act' : ''}><Icon name={calls.muted ? 'micoff' : 'mic'} /></span></button>
+        <button type="button" onClick={() => void calls.toggleCamera()} aria-pressed={calls.cameraOn} disabled={!calls.media} aria-label={calls.cameraOn ? 'Stop video' : 'Start video'}><span className={calls.cameraOn ? 'act' : ''}><Icon name={calls.cameraOn ? 'video' : 'videooff'} /></span></button>
+        {conv?.allowScreenShare && canShareScreen() ? <button type="button" onClick={() => void calls.toggleShare()} aria-pressed={calls.sharing} disabled={!calls.media} aria-label={calls.sharing ? 'Stop sharing' : 'Share screen'}><span className={calls.sharing ? 'act' : ''}><Icon name="share" /></span></button> : null}
         <button type="button" onClick={calls.toggleSpeaker} aria-pressed={calls.speaker} aria-label={calls.speaker ? 'Speaker on' : 'Speaker off'}><span className={calls.speaker ? 'act' : ''}><Icon name="vol" /></span></button>
         <button type="button" onClick={() => setAdding(true)} disabled={conv?.kind === 'dm'} aria-label="Add people"><span><Icon name="userplus" /></span></button>
         <button type="button" onClick={() => setSheet('notes')} aria-label="Notes"><span><Icon name="edit" /></span></button>
@@ -780,6 +787,15 @@ export function MobileReturnBar({ onOpen }: { onOpen(): void }) {
       <Wave /> <b>{title.replace(/ huddle$/, '')}</b> · {call ? callClock(call.startedAt, now) : '0:00'}<span>Return to call</span>
     </button>
   );
+}
+
+/** Someone's camera, filling their tile. Your own is mirrored, like a mirror. */
+function CamVideo({ stream, mirror, label }: { stream: MediaStream; mirror: boolean; label: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.srcObject = stream;
+  }, [stream]);
+  return <video ref={ref} className={`cam-video ${mirror ? 'mirror' : ''}`} autoPlay playsInline muted aria-label={label} />;
 }
 
 /** Plays a shared screen. */

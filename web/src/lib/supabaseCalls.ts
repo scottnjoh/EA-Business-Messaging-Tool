@@ -149,6 +149,8 @@ async function livekitMedia(url: string, token: string, userId: string): Promise
     dynacast: true,
     audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, deviceId: micId || undefined },
     audioOutput: speakerId ? { deviceId: speakerId } : undefined,
+    // 540p keeps video light on phones and inside LiveKit's free monthly allowance.
+    videoCaptureDefaults: { resolution: { width: 960, height: 540, frameRate: 24 }, facingMode: 'user' },
   });
   const subs = new Set<(s: MediaState) => void>();
   const audio = document.createElement('div');
@@ -160,6 +162,9 @@ async function livekitMedia(url: string, token: string, userId: string): Promise
   /** Your own share, and other people's (newest last: the newest presenter is shown). */
   let mine: ScreenShare | null = null;
   let theirs: ScreenShare[] = [];
+  /** Cameras: other people's (by identity) and your own. */
+  const cams = new Map<string, MediaStream>();
+  let myCam: MediaStream | null = null;
 
   const state = (): MediaState => {
     const people = [room.localParticipant, ...room.remoteParticipants.values()];
@@ -167,7 +172,12 @@ async function livekitMedia(url: string, token: string, userId: string): Promise
       quality,
       micError,
       screen: mine ?? theirs[theirs.length - 1] ?? null,
-      participants: people.map((p): LiveParticipant => ({ userId: p.identity || userId, speaking: p.isSpeaking, muted: !p.isMicrophoneEnabled })),
+      cameraOn: !!myCam,
+      participants: people.map((p): LiveParticipant => {
+        const id = p.identity || userId;
+        const isMe = p === room.localParticipant;
+        return { userId: id, speaking: p.isSpeaking, muted: !p.isMicrophoneEnabled, video: isMe ? myCam : (p.isCameraEnabled ? cams.get(id) ?? null : null) };
+      }),
     };
   };
   const publish = () => {
@@ -190,21 +200,26 @@ async function livekitMedia(url: string, token: string, userId: string): Promise
         setVolumes();
       } else if (track.source === Track.Source.ScreenShare) {
         theirs = [...theirs.filter((s) => s.userId !== p.identity), { userId: p.identity, stream: new MediaStream([track.mediaStreamTrack]), title: '' }];
+      } else if (track.source === Track.Source.Camera) {
+        cams.set(p.identity, new MediaStream([track.mediaStreamTrack]));
       }
       publish();
     })
     .on(RoomEvent.TrackUnsubscribed, (track, _pub, p) => {
       if (track.kind === Track.Kind.Audio) track.detach().forEach((el) => el.remove());
       if (track.source === Track.Source.ScreenShare) theirs = theirs.filter((s) => s.userId !== p.identity);
+      if (track.source === Track.Source.Camera) cams.delete(p.identity);
       publish();
     })
     .on(RoomEvent.LocalTrackUnpublished, (pub) => {
       // Also fires when you press the browser's own "Stop sharing" button.
       if (pub.source === Track.Source.ScreenShare) mine = null;
+      if (pub.source === Track.Source.Camera) myCam = null;
       publish();
     })
     .on(RoomEvent.ParticipantDisconnected, (p) => {
       theirs = theirs.filter((s) => s.userId !== p.identity);
+      cams.delete(p.identity);
     })
     .on(RoomEvent.ConnectionQualityChanged, (q, p) => {
       if (p.identity === room.localParticipant.identity) {
@@ -263,6 +278,13 @@ async function livekitMedia(url: string, token: string, userId: string): Promise
     async stopScreenShare() {
       await room.localParticipant.setScreenShareEnabled(false);
       mine = null;
+      publish();
+    },
+    async setCamera(on) {
+      // The server refuses this where calls are audio only (see the call-token function).
+      const pub = await room.localParticipant.setCameraEnabled(on, { deviceId: getPrefs().camId || undefined });
+      const track = on ? pub?.track?.mediaStreamTrack : undefined;
+      myCam = track ? new MediaStream([track]) : null;
       publish();
     },
     disconnect() {

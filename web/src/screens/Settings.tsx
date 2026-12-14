@@ -21,7 +21,7 @@ export type SettingsSection = 'profile' | 'notifications' | 'audio' | 'appearanc
 const SECTIONS: [SettingsSection, IconName, string, string][] = [
   ['profile', 'user', 'Profile', 'Name, photo and status'],
   ['notifications', 'bell', 'Notifications', 'Alerts, sounds and muted chats'],
-  ['audio', 'mic', 'Calls and audio', 'Microphone, speaker and joining calls'],
+  ['audio', 'mic', 'Calls and audio', 'Microphone, camera, speaker and joining calls'],
   ['appearance', 'type', 'Appearance', 'Text size, motion and sending'],
   ['privacy', 'shield', 'Privacy and security', 'Password and signed-in devices'],
   ['workspace', 'users', 'Workspace', 'Name, picture, people and admins'],
@@ -222,6 +222,7 @@ function AudioSettings() {
   const [err, setErr] = useState('');
   const stop = useRef<() => void>(() => {});
   const mics = devices.filter((d) => d.kind === 'audioinput');
+  const cams = devices.filter((d) => d.kind === 'videoinput' && d.deviceId);
   const speakers = devices.filter((d) => d.kind === 'audiooutput');
   const named = devices.some((d) => d.label);
   const canPickSpeaker = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
@@ -297,6 +298,17 @@ function AudioSettings() {
         </div>
         {err ? <p className="form-err" role="alert">{err}</p> : null}
       </Card>
+      {cams.length > 1 ? (
+        <Card title="Camera" note="Used when you press Start video in a call.">
+          <div className="inp">
+            <Icon name="video" size={16} />
+            <select aria-label="Camera" value={prefs.camId} onChange={(e) => setPrefs({ camId: e.target.value })}>
+              <option value="">System default</option>
+              {cams.map((d, i) => <option key={d.deviceId} value={d.deviceId}>{d.label || `Camera ${i + 1}`}</option>)}
+            </select>
+          </div>
+        </Card>
+      ) : null}
       <Card title="Speaker" note={canPickSpeaker ? 'Applies to your next call.' : 'This browser always uses the system speaker. Change it in your computer’s sound settings.'}>
         {canPickSpeaker ? (
           <div className="inp">

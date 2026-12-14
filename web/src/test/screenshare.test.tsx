@@ -68,6 +68,27 @@ describe('demo screen sharing', () => {
   });
 });
 
+describe('demo video', () => {
+  it('turns your camera on and off, and stops it when you leave', async () => {
+    const track = { stop: vi.fn() };
+    const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+    const getUserMedia = vi.fn(async () => stream);
+    vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia } });
+    const calls = createDemoCalls('u-sn', createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(() => false)));
+    const media = await calls.connect(await calls.startCall('d-ao'));
+    await media.setCamera(true);
+    expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({ video: expect.anything() }));
+    expect(media.state().cameraOn).toBe(true);
+    expect(media.state().participants.find((p) => p.userId === 'u-sn')?.video).toBe(stream);
+    await media.setCamera(false);
+    expect(media.state().cameraOn).toBe(false);
+    expect(track.stop).toHaveBeenCalledTimes(1);
+    await media.setCamera(true);
+    media.disconnect();
+    expect(track.stop).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('screen share view', () => {
   it('shows the presenter’s screen with the people as a row', async () => {
     const user = userEvent.setup();
@@ -82,5 +103,6 @@ describe('screen share view', () => {
     expect(within(shared).getByRole('img', { name: /Launch Dashboard/ })).toBeInTheDocument();
     expect(within(stage).getByRole('listitem', { name: /Amara Okafor, presenting/ })).toBeInTheDocument();
     expect(within(stage).getByRole('button', { name: 'Share screen' })).toBeInTheDocument();
+    expect(within(stage).getByRole('button', { name: 'Start video' })).toBeInTheDocument();
   }, 20_000);
 });

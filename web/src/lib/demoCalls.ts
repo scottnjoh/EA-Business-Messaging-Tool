@@ -308,17 +308,20 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
   let mine: ScreenShare | null = null;
   /** The simulated presenter in the morning huddle. */
   let theirs: ScreenShare | null = null;
+  /** Your real camera (shown only to you in the demo). */
+  let myCam: MediaStream | null = null;
 
   const state = (): MediaState => ({
     quality: 'excellent',
     micError,
     screen: mine ?? theirs,
+    cameraOn: !!myCam,
     participants: call.participants
       .filter((p) => p.state === 'joined')
       .map((p): LiveParticipant => {
         const isMe = p.userId === userId;
         const mutedNow = isMe ? myMuted : mutedOthers.has(p.userId);
-        return { userId: p.userId, muted: mutedNow, speaking: isMe ? meSpeaking && !myMuted : speaker && speakingOther === p.userId && !mutedNow };
+        return { userId: p.userId, muted: mutedNow, video: isMe ? myCam : null, speaking: isMe ? meSpeaking && !myMuted : speaker && speakingOther === p.userId && !mutedNow };
       }),
   });
   const publish = () => {
@@ -406,7 +409,18 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       mine = null;
       publish();
     },
+    async setCamera(on) {
+      myCam?.getTracks().forEach((t) => t.stop());
+      myCam = null;
+      if (on) {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser can’t use a camera.');
+        const camId = getPrefs().camId;
+        myCam = await navigator.mediaDevices.getUserMedia({ video: camId ? { deviceId: { ideal: camId } } : { facingMode: 'user', width: 960, height: 540 } });
+      }
+      publish();
+    },
     disconnect() {
+      myCam?.getTracks().forEach((t) => t.stop());
       mine?.stream?.getTracks().forEach((t) => t.stop());
       window.clearTimeout(presentTimer);
       window.clearInterval(tick);

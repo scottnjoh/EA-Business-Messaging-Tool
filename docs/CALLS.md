@@ -1,6 +1,6 @@
-# Audio calls: setup
+# Calls (audio and video): setup
 
-Calls (module 5) and screen sharing (module 6) use **LiveKit Cloud** to carry the audio.
+Calls (module 5) and screen sharing (module 6) use **LiveKit Cloud** to carry the audio and video.
 Its free "Build" plan is enough for a team of 2 to 10. It has a hard monthly limit and
 never charges you: when the free minutes run out, new calls fail until the next month.
 LiveKit also runs its own TURN relays, so calls work behind office firewalls with no
@@ -58,6 +58,8 @@ Open Parley in two browsers (or on your phone), signed in as two people.
 - In a DM, press **Call**: the other person sees the incoming call and can accept.
 - In a channel or group, press **Start huddle**: everyone in it sees **Join huddle**.
 - Allow the microphone when the browser asks. Calls need `https://` or `localhost`.
+- Press **Start video** to turn your camera on (the browser asks the first time), and
+  **Stop video** to turn it off. Calls start with the camera off.
 - During a call, press **Share screen** and pick a screen, window or tab. Everyone in the
   call sees it. Screen sharing works in Chrome, Edge, Firefox and Safari on computers;
   phones can watch but not share. It is only offered where the group's or channel's
@@ -65,7 +67,9 @@ Open Parley in two browsers (or on your phone), signed in as two people.
 
 ## Good to know
 
-- **Encryption:** audio is encrypted between each person and LiveKit (DTLS-SRTP).
+- **Video uses more free minutes' bandwidth:** cameras are sent at 540p to keep it light.
+  If you deployed `call-token` before video was added, deploy it again so cameras are allowed.
+- **Encryption:** audio and video are encrypted between each person and LiveKit (DTLS-SRTP).
   LiveKit's servers could in principle hear it, as with most business call services.
 - **Notes** are stored in your Supabase database, visible only to the person who wrote
   them, until they share one to the call chat.

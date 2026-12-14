@@ -44,6 +44,10 @@ interface CallsState {
   sharing: boolean;
   /** Start sharing (the browser asks what to share), or stop. */
   toggleShare(): Promise<void>;
+  /** Your camera is on. */
+  cameraOn: boolean;
+  /** Camera on or off (the browser asks for permission the first time). */
+  toggleCamera(): Promise<void>;
   ring(userIds: string[]): Promise<void>;
   listNotes(callId: string): Promise<CallNote[]>;
   saveNote(callId: string, noteId: string | null, body: string): Promise<CallNote>;
@@ -259,6 +263,18 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         // Closing the browser's "choose what to share" window isn't an error.
         if (!shareCancelled(e)) fail(e);
+      }
+    },
+    cameraOn: !!media?.cameraOn,
+    async toggleCamera() {
+      const s = session$.current;
+      if (!s) return;
+      try {
+        await s.setCamera(!media?.cameraOn);
+      } catch (e) {
+        const name = (e as { name?: string })?.name;
+        fail(name === 'NotAllowedError' ? new Error('Camera blocked. Allow the camera for this site in your browser, then try again.')
+          : name === 'NotFoundError' ? new Error('No camera found on this device.') : e);
       }
     },
     async ring(userIds) {

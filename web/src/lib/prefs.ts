@@ -14,6 +14,8 @@ export interface Prefs {
   sounds: boolean;
   /** Chosen microphone and speaker (device ids); empty = the system default. */
   micId: string;
+  /** Camera for video calls ('' = the browser's default). */
+  camId: string;
   speakerId: string;
   /** Start every call with your microphone off. */
   joinMuted: boolean;
@@ -24,7 +26,7 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
-  notify: 'mentions', sounds: true, micId: '', speakerId: '', joinMuted: false, textSize: 'normal', reduceMotion: false, enterSends: true,
+  notify: 'mentions', sounds: true, micId: '', camId: '', speakerId: '', joinMuted: false, textSize: 'normal', reduceMotion: false, enterSends: true,
 };
 
 const KEY = 'parley.prefs.v1';

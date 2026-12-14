@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
   if (!call.conversations?.allow_calls) return reply(403, { error: 'Calls are turned off here.' });
 
   const { data: profile } = await sb.from('profiles').select('full_name').eq('id', who.user.id).maybeSingle<{ full_name: string }>();
-  const sources = ['microphone', ...(call.conversations.allow_screen_share ? ['screen_share', 'screen_share_audio'] : [])];
+  const sources = ['microphone', 'camera', ...(call.conversations.allow_screen_share ? ['screen_share', 'screen_share_audio'] : [])];
 
   // A LiveKit access token: a JWT signed with the API secret.
   const jwt = await new SignJWT({

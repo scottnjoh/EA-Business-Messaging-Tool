@@ -275,6 +275,8 @@ export interface LiveParticipant {
   userId: string;
   speaking: boolean;
   muted: boolean;
+  /** Their camera, while it's on (video calls). */
+  video?: MediaStream | null;
 }
 
 /** A shared screen (module 6). One person presents at a time. */
@@ -294,6 +296,8 @@ export interface MediaState {
   screen: ScreenShare | null;
   /** Set when your microphone could not be used (no permission, no device). */
   micError: string | null;
+  /** Your camera is on. */
+  cameraOn?: boolean;
 }
 
 /** The live audio of one call (LiveKit for real, simulated in the demo). */
@@ -306,6 +310,8 @@ export interface MediaSession {
   /** Asks the browser which screen, window or tab to share, then shares it. */
   startScreenShare(): Promise<void>;
   stopScreenShare(): Promise<void>;
+  /** Turns your camera on or off (asks the browser the first time). */
+  setCamera(on: boolean): Promise<void>;
   disconnect(): void;
 }
 

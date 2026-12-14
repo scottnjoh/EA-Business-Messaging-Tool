@@ -755,3 +755,6 @@ html, body { overflow-x: hidden; }
   .set-row select { max-width: 100px; }
   .modal { max-width: calc(100vw - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 }
+/* Shown only on a phone whose browser is in "Desktop site" mode (sized up to stay readable there). */
+.desk-site-note { position: fixed; left: 0; right: 0; top: 0; z-index: 200; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 18px 64px 18px 22px; background: var(--brown-1, #3B312C); color: #FFF8EC; font-size: 26px; line-height: 1.35; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+.desk-site-note button { position: absolute; right: 14px; top: 12px; background: none; border: 0; color: inherit; font-size: 30px; cursor: pointer; }

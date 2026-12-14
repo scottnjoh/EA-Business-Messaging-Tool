@@ -5,6 +5,7 @@ import { ChatProvider } from './lib/chat';
 import { CallsProvider } from './lib/calls';
 import { MeetingsProvider } from './lib/meetings';
 import { takePendingRoute } from './lib/authRedirect';
+import { DesktopSiteNotice } from './screens/DesktopSiteNotice';
 import { AppShell } from './screens/AppShell';
 import { Login } from './screens/Login';
 import { ForgotPassword, SetPassword } from './screens/PasswordScreens';
@@ -19,6 +20,7 @@ export function App() {
     <AuthProvider>
       <HashRouter>
         <PendingRoute />
+        <DesktopSiteNotice />
         <Routes>
           <Route path="/login" element={<SignedOut><Login /></SignedOut>} />
           <Route path="/forgot-password" element={<ForgotPassword />} />

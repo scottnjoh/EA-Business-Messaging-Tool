@@ -27,22 +27,22 @@ Open Parley in two browsers (or on your phone), signed in as two people.
 ## A relay for networks that block direct calls
 
 Many mobile networks and office firewalls block direct connections. The call then shows
-"Can't connect" and nobody hears each other. A TURN relay fixes this. Metered gives one for
-free (no card):
+"Can't connect" and nobody hears each other. A TURN relay fixes this. Turnix gives one for
+free (10 GB of relayed traffic a month, no card):
 
-1. Sign up at metered.ca, open **TURN Server -> Credentials -> Create Credential**.
-2. Press **Show ICE Servers Array** and note the host name (for example
-   `standard.relay.metered.ca`), the username and the password.
-3. In Supabase **SQL Editor**, paste this, put in the host, username and password, and Run.
-   (Type them straight into Supabase, never into chat or the code.)
+1. Sign up at turnix.io. Open **Projects**, create a project (for example "EA Meet"), then
+   **API Tokens -> Create new API Token**, and copy the token (it's shown once).
+2. In Supabase **SQL Editor**, paste all of `supabase/migrations/20261220000012_turn_relay.sql`,
+   replace `PASTE_YOUR_TURNIX_TOKEN_HERE` at the bottom with the token, and press **Run**.
+   The result should say **Relay ready**. The token is kept encrypted in Supabase Vault.
+
+The relay is only used when a direct connection fails. To use a different relay instead,
+add it by hand:
 
 ```sql
 insert into public.call_ice_servers (urls, username, credential) values (
-  array['turn:HOST:80', 'turn:HOST:80?transport=tcp', 'turn:HOST:443', 'turns:HOST:443?transport=tcp'],
-  'USERNAME', 'PASSWORD');
+  array['turn:HOST:3478', 'turn:HOST:3478?transport=tcp'], 'USERNAME', 'PASSWORD');
 ```
-
-Everyone picks the relay up on their next call. It is only used when a direct connection fails.
 
 ## Optional upgrade: LiveKit (bigger calls)
 

@@ -17,7 +17,8 @@ import { getPrefs } from './prefs';
 export interface Signaling {
   /** Joins; `onPeers` gets everyone else connected, `onMessage` messages meant for everyone or for you. */
   join(onPeers: (ids: string[]) => void, onMessage: (m: Signal) => void): Promise<void>;
-  send(m: Signal): void;
+  /** May report whether the message went out ('ok'), for the call details. */
+  send(m: Signal): void | Promise<string>;
   leave(): void;
 }
 
@@ -49,6 +50,10 @@ interface Peer {
   pc: RTCPeerConnection;
   /** When this connection was started, to tell "still connecting" from "can't connect". */
   since: number;
+  /** For the call details: what kinds of connection routes we found, ICE errors, candidates received. */
+  localTypes: Record<string, number>;
+  iceErrors: string[];
+  remoteCands: number;
   /** Their join id (see Signal). */
   sid: string;
   /** When they dropped off the channel, while we wait to see if they come back. */
@@ -75,8 +80,16 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   const iceServers = [...STUN, ...relays];
   const subs = new Set<(s: MediaState) => void>();
   const peers = new Map<string, Peer>();
-  const sid = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  const send = (m: Outgoing) => sig.send({ ...m, from: userId, sid } as Signal);
+  // Starts with the join time, so a newer join sorts after an older one.
+  const sid = String(Date.now()).padStart(15, '0') + Math.random().toString(36).slice(2, 8);
+  // Counters for "Copy call details", to see where a call that won't connect gets stuck.
+  const log = { sent: {} as Record<string, number>, sendFailed: {} as Record<string, number>, got: {} as Record<string, number>, rejoins: 0, presence: '' };
+  const bump = (o: Record<string, number>, k: string) => { o[k] = (o[k] ?? 0) + 1; };
+  const send = (m: Outgoing) => {
+    bump(log.sent, m.kind);
+    const r = sig.send({ ...m, from: userId, sid } as Signal);
+    if (r) void r.then((status) => { if (status !== 'ok') bump(log.sendFailed, `${m.kind}:${status}`); });
+  };
   const box = document.createElement('div');
   box.hidden = true;
   document.body.appendChild(box);
@@ -156,7 +169,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       micError,
       soundBlocked,
       linkError: failed.length
-        ? 'Your call can’t connect directly on this network, so you won’t hear each other. Try another network (for example mobile data or home Wi‑Fi), or ask your admin to add a relay server (see the calls setup guide).'
+        ? 'The call can’t connect, so you won’t hear each other yet. Try another network (for example mobile data). If it keeps happening, press “Copy call details” and send them to your admin.'
         : null,
       cameraOn: !!camTrack,
       screen: mine ?? theirScreens[theirScreens.length - 1] ?? null,
@@ -182,14 +195,20 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   };
   const sendState = () => send({ kind: 'state', info: myInfo() });
 
-  const addPeer = (id: string, theirSid = ''): Peer => {
+  const addPeer = (id: string, theirSid = ''): Peer | null => {
     const existing = peers.get(id);
     if (existing && (!theirSid || !existing.sid || existing.sid === theirSid)) {
       if (theirSid) existing.sid = theirSid;
       return existing;
     }
+    // Someone with the call open twice (two tabs or devices): talk to their newest one only,
+    // instead of starting over each time a message comes from the other.
+    if (existing && theirSid < existing.sid) return null;
     // They rejoined: their old connection is gone, start a fresh one.
-    if (existing) removePeer(id);
+    if (existing) {
+      log.rejoins++;
+      removePeer(id);
+    }
     const pc = new RTCPeerConnection({ iceServers });
     const audio = document.createElement('audio');
     audio.autoplay = true;
@@ -197,7 +216,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     box.appendChild(audio);
     if (speakerId) (audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }).setSinkId?.(speakerId).catch(() => {});
     const p: Peer = {
-      pc, since: Date.now(), sid: theirSid, goneTimer: 0, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
+      pc, since: Date.now(), localTypes: {}, iceErrors: [], remoteCands: 0, sid: theirSid, goneTimer: 0, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
       info: { muted: false, speaking: false, cam: null, screen: null, screenTitle: '', screenAt: 0 },
     };
     peers.set(id, p);
@@ -219,7 +238,12 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
         p.makingOffer = false;
       }
     };
+    pc.onicecandidateerror = (e) => {
+      const ev = e as RTCPeerConnectionIceErrorEvent;
+      if (p.iceErrors.length < 6) p.iceErrors.push(`${ev.url ?? ''} ${ev.errorCode} ${ev.errorText ?? ''}`.trim());
+    };
     pc.onicecandidate = (e) => {
+      if (e.candidate) bump(p.localTypes, e.candidate.type ?? '?');
       if (e.candidate) send({ kind: 'ice', to: id, candidate: e.candidate.toJSON() });
     };
     pc.ontrack = (e) => {
@@ -251,6 +275,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   }
 
   const handle = async (m: Signal) => {
+    if (m.from !== userId) bump(log.got, m.kind === 'sdp' ? `sdp-${m.type}` : m.kind);
     if (m.from === userId) return;
     if (m.kind === 'bye') {
       if (peers.get(m.from)?.sid === m.sid) removePeer(m.from);
@@ -258,12 +283,14 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       return;
     }
     if (m.kind === 'state') {
-      addPeer(m.from, m.sid).info = m.info;
+      const p = addPeer(m.from, m.sid);
+      if (p) p.info = m.info;
       publish();
       return;
     }
     if (m.to !== userId) return;
     const p = addPeer(m.from, m.sid);
+    if (!p) return;
     p.queue = p.queue.then(async () => {
       const { pc } = p;
       if (m.kind === 'sdp') {
@@ -278,6 +305,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
         }
       } else {
         try {
+          p.remoteCands++;
           await pc.addIceCandidate(m.candidate);
         } catch (e) {
           if (!p.ignoreOffer) throw e;
@@ -320,9 +348,11 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   }
 
   await sig.join((ids) => {
+    log.presence = `${ids.length} here (${ids.map((i) => i.slice(0, 8)).join(', ')})`;
     for (const id of ids) {
       if (id === userId) continue;
       const p = addPeer(id);
+      if (!p) continue;
       window.clearTimeout(p.goneTimer);
       p.goneTimer = 0;
     }
@@ -412,6 +442,22 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       }
       sendState();
       publish();
+    },
+    details() {
+      const lines = [
+        `me ${userId.slice(0, 8)} · relays ${relays.length} (${relays.flatMap((r) => [r.urls].flat()).filter((u) => /^turns?:/.test(u)).length} turn urls)`,
+        `channel: ${log.presence || '?'}`,
+        `sent ${JSON.stringify(log.sent)} failed ${JSON.stringify(log.sendFailed)}`,
+        `got ${JSON.stringify(log.got)} · rejoins ${log.rejoins}`,
+      ];
+      for (const [id, p] of peers) {
+        lines.push(
+          `peer ${id.slice(0, 8)}: ${p.pc.connectionState}/${p.pc.iceConnectionState}/${p.pc.signalingState}, ${Math.round((Date.now() - p.since) / 1000)}s, ` +
+            `mine ${JSON.stringify(p.localTypes)}, theirs ${p.remoteCands}, tracks ${p.streams.size}, audio ${p.audio.paused ? 'paused' : 'playing'}`,
+        );
+        if (p.iceErrors.length) lines.push(`  ice errors: ${p.iceErrors.join(' | ')}`);
+      }
+      return lines.join('\n');
     },
     disconnect() {
       send({ kind: 'bye' });

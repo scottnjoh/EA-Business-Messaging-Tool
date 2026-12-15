@@ -324,6 +324,8 @@ export interface MediaSession {
   /** Turns your camera on or off (asks the browser the first time). */
   setCamera(on: boolean): Promise<void>;
   disconnect(): void;
+  /** Technical details for troubleshooting a call that won't connect (direct calls only). */
+  details?(): string;
 }
 
 /** Call operations. Every call is checked server-side: only members of the conversation take part. */

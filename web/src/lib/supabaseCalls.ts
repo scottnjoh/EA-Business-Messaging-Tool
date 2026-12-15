@@ -195,7 +195,7 @@ function realtimeSignaling(sb: SupabaseClient, callId: string, userId: string): 
       });
     },
     send(m) {
-      void ch.send({ type: 'broadcast', event: 'signal', payload: m });
+      return ch.send({ type: 'broadcast', event: 'signal', payload: m }).then(String, () => 'error');
     },
     leave() {
       void ch.untrack();

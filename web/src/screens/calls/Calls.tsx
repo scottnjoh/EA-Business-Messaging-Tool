@@ -865,8 +865,33 @@ function CallNotices() {
   return (
     <>
       {m?.soundBlocked ? <p className="call-warn" role="alert"><Icon name="vol" size={15} />Your browser paused the sound. Tap or click anywhere to hear the call.</p> : null}
-      {m?.linkError ? <p className="call-warn" role="alert"><Icon name="phoneoff" size={15} />{m.linkError}</p> : null}
+      {m?.linkError ? (
+        <p className="call-warn" role="alert">
+          <Icon name="phoneoff" size={15} />
+          <span>{m.linkError}</span>
+          <CopyDetails />
+        </p>
+      ) : null}
     </>
+  );
+}
+
+/** Copies the call's connection details, for troubleshooting. */
+function CopyDetails() {
+  const calls = useCalls();
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className="link-btn"
+      onClick={() => {
+        const text = calls.details();
+        console.info('[call details]\n' + text);
+        void navigator.clipboard?.writeText(text).then(() => setDone(true), () => window.prompt('Copy these call details:', text));
+      }}
+    >
+      {done ? 'Copied ✓' : 'Copy call details'}
+    </button>
   );
 }
 

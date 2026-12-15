@@ -24,6 +24,8 @@ interface CallsState {
   /** The call you just left (or that ended), so the app can show your notes from it. */
   ended: Call | null;
   clearEnded(): void;
+  /** Technical details of the current call's connection, for troubleshooting. */
+  details(): string;
   /** What the audio connection reports (who is connected, speaking, muted). */
   media: MediaState | null;
   connecting: boolean;
@@ -246,6 +248,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     currentCall,
     ended: endedId && !current ? (calls.find((c) => c.id === endedId) ?? null) : null,
     clearEnded: () => setEndedId(null),
+    details: () => session$.current?.details?.() ?? '',
     media,
     connecting,
     muted,

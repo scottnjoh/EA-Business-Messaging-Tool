@@ -12,7 +12,17 @@ export function shareCancelled(e: unknown): boolean {
   return name === 'NotAllowedError' || name === 'AbortError';
 }
 
+/** Phone and tablet browsers (Android and iPhone/iPad) can't share their screen, even where they pretend to. */
+export function isPhoneBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 /** Phones and tablets can watch a shared screen but can't share their own from the browser. */
 export function canShareScreen(): boolean {
-  return typeof navigator !== 'undefined' && !!navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices;
+  return typeof navigator !== 'undefined' && !!navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices && !isPhoneBrowser();
 }
+
+export const PHONE_SHARE_MESSAGE =
+  'Phone browsers can’t share your screen: Android and iPhone only allow it in installed apps. Share from a computer instead. You can still watch when others share.';

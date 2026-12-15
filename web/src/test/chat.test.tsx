@@ -118,8 +118,8 @@ describe('chat UI', () => {
 
   it('forwards a message and offers copy link only when there is a link', async () => {
     const { user, main } = await signedIn();
-    await user.type(within(main).getByLabelText('Message #product-launch'), 'See https://example.com/plan{Enter}');
-    const article = (await within(main).findByText(/See/)).closest('article')!;
+    await user.type(within(main).getByLabelText('Message #product-launch'), 'Zebra plan https://example.com/plan{Enter}');
+    const article = (await within(main).findByText(/Zebra plan/)).closest('article')!;
     await user.click(within(article).getByRole('button', { name: 'More actions' }));
     expect(within(article).getByRole('menuitem', { name: 'Copy link' })).toBeInTheDocument();
     expect(within(article).getByRole('menuitem', { name: 'Copy message' })).toBeInTheDocument();

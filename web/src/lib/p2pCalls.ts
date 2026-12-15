@@ -1,5 +1,5 @@
 import type { ConnectionQuality, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
-import { surfaceTitle } from './screenShare';
+import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare';
 import { getPrefs } from './prefs';
 
 /**
@@ -33,13 +33,24 @@ interface PeerInfo {
   screenAt: number;
 }
 
-export type Signal =
-  | { kind: 'state'; from: string; info: PeerInfo }
-  | { kind: 'sdp'; from: string; to: string; type: RTCSdpType; sdp: string }
-  | { kind: 'ice'; from: string; to: string; candidate: RTCIceCandidateInit };
+/** `sid` is new each time someone joins, so a rejoin (reload, reconnect) is told apart from the old connection. */
+export type Signal = { from: string; sid: string } & (
+  | { kind: 'state'; info: PeerInfo }
+  | { kind: 'bye' }
+  | { kind: 'sdp'; to: string; type: RTCSdpType; sdp: string }
+  | { kind: 'ice'; to: string; candidate: RTCIceCandidateInit }
+);
+type Outgoing = Signal extends infer S ? (S extends Signal ? Omit<S, 'from' | 'sid'> : never) : never;
+
+/** Someone missing from the channel for this long (and not connected to you) has left. Short gaps are network blips. */
+const GONE_MS = 20_000;
 
 interface Peer {
   pc: RTCPeerConnection;
+  /** Their join id (see Signal). */
+  sid: string;
+  /** When they dropped off the channel, while we wait to see if they come back. */
+  goneTimer: number;
   /** The "polite" side gives way when both offer at once (WebRTC "perfect negotiation"). */
   polite: boolean;
   makingOffer: boolean;
@@ -59,6 +70,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   const iceServers = [...STUN, ...relays];
   const subs = new Set<(s: MediaState) => void>();
   const peers = new Map<string, Peer>();
+  const sid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const send = (m: Outgoing) => sig.send({ ...m, from: userId, sid } as Signal);
   const box = document.createElement('div');
   box.hidden = true;
   document.body.appendChild(box);
@@ -134,11 +147,16 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     last = s;
     subs.forEach((f) => f(s));
   };
-  const sendState = () => sig.send({ kind: 'state', from: userId, info: myInfo() });
+  const sendState = () => send({ kind: 'state', info: myInfo() });
 
-  const addPeer = (id: string): Peer => {
+  const addPeer = (id: string, theirSid = ''): Peer => {
     const existing = peers.get(id);
-    if (existing) return existing;
+    if (existing && (!theirSid || !existing.sid || existing.sid === theirSid)) {
+      if (theirSid) existing.sid = theirSid;
+      return existing;
+    }
+    // They rejoined: their old connection is gone, start a fresh one.
+    if (existing) removePeer(id);
     const pc = new RTCPeerConnection({ iceServers });
     const audio = document.createElement('audio');
     audio.autoplay = true;
@@ -146,7 +164,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     box.appendChild(audio);
     if (speakerId) (audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }).setSinkId?.(speakerId).catch(() => {});
     const p: Peer = {
-      pc, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
+      pc, sid: theirSid, goneTimer: 0, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
       info: { muted: false, speaking: false, cam: null, screen: null, screenTitle: '', screenAt: 0 },
     };
     peers.set(id, p);
@@ -161,7 +179,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
         p.makingOffer = true;
         await pc.setLocalDescription();
         const d = pc.localDescription;
-        if (d) sig.send({ kind: 'sdp', from: userId, to: id, type: d.type, sdp: d.sdp });
+        if (d) send({ kind: 'sdp', to: id, type: d.type, sdp: d.sdp });
       } catch {
         /* a newer negotiation replaces this one */
       } finally {
@@ -169,7 +187,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       }
     };
     pc.onicecandidate = (e) => {
-      if (e.candidate) sig.send({ kind: 'ice', from: userId, to: id, candidate: e.candidate.toJSON() });
+      if (e.candidate) send({ kind: 'ice', to: id, candidate: e.candidate.toJSON() });
     };
     pc.ontrack = (e) => {
       const stream = e.streams[0] ?? new MediaStream([e.track]);
@@ -181,6 +199,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       publish();
     };
     pc.onconnectionstatechange = () => {
+      // A dropped connection reconnects by itself where it can.
       if (pc.connectionState === 'failed') pc.restartIce();
       publish();
     };
@@ -188,23 +207,29 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     return p;
   };
 
-  const removePeer = (id: string) => {
+  function removePeer(id: string) {
     const p = peers.get(id);
     if (!p) return;
+    window.clearTimeout(p.goneTimer);
     p.pc.close();
     p.audio.remove();
     peers.delete(id);
-  };
+  }
 
   const handle = async (m: Signal) => {
     if (m.from === userId) return;
+    if (m.kind === 'bye') {
+      if (peers.get(m.from)?.sid === m.sid) removePeer(m.from);
+      publish();
+      return;
+    }
     if (m.kind === 'state') {
-      addPeer(m.from).info = m.info;
+      addPeer(m.from, m.sid).info = m.info;
       publish();
       return;
     }
     if (m.to !== userId) return;
-    const p = addPeer(m.from);
+    const p = addPeer(m.from, m.sid);
     p.queue = p.queue.then(async () => {
       const { pc } = p;
       if (m.kind === 'sdp') {
@@ -215,7 +240,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
         if (m.type === 'offer') {
           await pc.setLocalDescription();
           const d = pc.localDescription;
-          if (d) sig.send({ kind: 'sdp', from: userId, to: m.from, type: d.type, sdp: d.sdp });
+          if (d) send({ kind: 'sdp', to: m.from, type: d.type, sdp: d.sdp });
         }
       } else {
         try {
@@ -261,8 +286,23 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   }
 
   await sig.join((ids) => {
-    for (const id of ids) if (id !== userId) addPeer(id);
-    for (const id of [...peers.keys()]) if (!ids.includes(id)) removePeer(id);
+    for (const id of ids) {
+      if (id === userId) continue;
+      const p = addPeer(id);
+      window.clearTimeout(p.goneTimer);
+      p.goneTimer = 0;
+    }
+    // Someone missing from the channel may only have lost their connection to it for a
+    // moment (a phone switching networks, a hidden browser tab): wait before dropping them.
+    for (const [id, p] of peers) {
+      if (ids.includes(id) || p.goneTimer) continue;
+      p.goneTimer = window.setTimeout(() => {
+        p.goneTimer = 0;
+        if (p.pc.connectionState === 'connected') return; // still talking directly: keep them
+        removePeer(id);
+        publish();
+      }, GONE_MS);
+    }
     publish();
   }, (m) => void handle(m));
   sendState();
@@ -306,6 +346,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       publish();
     },
     async startScreenShare() {
+      if (isPhoneBrowser()) throw new Error(PHONE_SHARE_MESSAGE);
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser can’t share screens. Try Chrome, Edge or Firefox on a computer.');
       const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
       const track = s.getVideoTracks()[0];
@@ -339,6 +380,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       publish();
     },
     disconnect() {
+      send({ kind: 'bye' });
       sig.leave();
       for (const id of [...peers.keys()]) removePeer(id);
       stopLevel();

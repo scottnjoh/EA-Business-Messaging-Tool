@@ -27,9 +27,9 @@ export function GetAppCard() {
   const desktop = offer.platform === 'windows' || offer.platform === 'mac';
   if (!desktop && !offer.canPrompt) return null;
   return (
-    <aside className="getapp" aria-label="Get the Parley app">
+    <aside className="getapp" aria-label="Get the EA Meet app">
       <button type="button" className="getapp-x" onClick={offer.dismiss} aria-label="Hide for 30 days"><Icon name="x" size={14} /></button>
-      <div className="getapp-t"><Icon name="monitor" size={16} />{desktop ? `Get Parley for ${os}` : 'Install Parley'}</div>
+      <div className="getapp-t"><Icon name="monitor" size={16} />{desktop ? `Get EA Meet for ${os}` : 'Install EA Meet'}</div>
       <small>Calls and alerts even when your browser is closed. Sign in with a link we email you.</small>
       {desktop && available ? (
         <a className="getapp-btn" href={offer.desktopUrl} download><Icon name="download" size={14} />Download for {os}</a>

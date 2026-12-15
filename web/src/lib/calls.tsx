@@ -4,6 +4,7 @@ import { useAuth } from './auth';
 import type { Call, CallApi, CallNote, MediaSession, MediaState } from './types';
 import { shareCancelled } from './screenShare';
 import { getPrefs } from './prefs';
+import { steadyInterval } from './steadyTimer';
 
 /** How often we tell the server we're still in the call. */
 const HEARTBEAT_MS = 30_000;
@@ -20,6 +21,9 @@ interface CallsState {
   current: Current | null;
   /** The live call record for `current`. */
   currentCall: Call | null;
+  /** The call you just left (or that ended), so the app can show your notes from it. */
+  ended: Call | null;
+  clearEnded(): void;
   /** What the audio connection reports (who is connected, speaking, muted). */
   media: MediaState | null;
   connecting: boolean;
@@ -49,6 +53,9 @@ interface CallsState {
   /** Camera on or off (the browser asks for permission the first time). */
   toggleCamera(): Promise<void>;
   ring(userIds: string[]): Promise<void>;
+  /** Remove finished calls from your history, or all of them. */
+  hideCalls(callIds: string[]): Promise<void>;
+  clearHistory(): Promise<void>;
   listNotes(callId: string): Promise<CallNote[]>;
   saveNote(callId: string, noteId: string | null, body: string): Promise<CallNote>;
   deleteNote(noteId: string): Promise<void>;
@@ -69,6 +76,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   const [speaker, setSpeaker] = useState(true);
   const [showSeq, setShowSeq] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [endedId, setEndedId] = useState<string | null>(null);
   const session$ = useRef<MediaSession | null>(null);
   const currentRef = useRef(current);
   currentRef.current = current;
@@ -91,6 +99,7 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   /** Drop the audio connection and forget the current call (no server call). */
   const hangUpLocally = useCallback(() => {
+    if (currentRef.current) setEndedId(currentRef.current.callId);
     session$.current?.disconnect();
     session$.current = null;
     currentRef.current = null;
@@ -202,12 +211,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   // While in a call: check in regularly, and hang up if the call ended elsewhere.
   useEffect(() => {
     if (!api || !current) return;
-    const t = window.setInterval(() => api.heartbeat(current.callId).catch(() => {}), HEARTBEAT_MS);
+    const beat = () => api.heartbeat(current.callId).catch(() => {});
+    const stop = steadyInterval(beat, HEARTBEAT_MS);
+    // Phones pause pages in the background: check in as soon as you're back.
+    const onShow = () => document.visibilityState === 'visible' && beat();
     const onHide = () => api.leaveCall(current.callId).catch(() => {});
     window.addEventListener('pagehide', onHide);
+    document.addEventListener('visibilitychange', onShow);
     return () => {
-      window.clearInterval(t);
+      stop();
       window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onShow);
     };
   }, [api, current]);
   const currentCall = current ? (calls.find((c) => c.id === current.callId) ?? null) : null;
@@ -230,6 +244,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     calls,
     current,
     currentCall,
+    ended: endedId && !current ? (calls.find((c) => c.id === endedId) ?? null) : null,
+    clearEnded: () => setEndedId(null),
     media,
     connecting,
     muted,
@@ -285,6 +301,26 @@ export function CallsProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         fail(e);
       }
+    },
+    async hideCalls(ids) {
+      if (!api) return;
+      setCalls((all) => all.filter((c) => !c.endedAt || !ids.includes(c.id)));
+      try {
+        await api.hideCalls(ids);
+      } catch (e) {
+        fail(e);
+      }
+      reload();
+    },
+    async clearHistory() {
+      if (!api) return;
+      setCalls((all) => all.filter((c) => !c.endedAt));
+      try {
+        await api.clearCallHistory();
+      } catch (e) {
+        fail(e);
+      }
+      reload();
     },
     listNotes: (callId) => (api ? api.listNotes(callId) : Promise.resolve([])),
     saveNote: (callId, noteId, body) => {

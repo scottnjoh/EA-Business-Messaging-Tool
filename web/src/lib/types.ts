@@ -328,6 +328,10 @@ export interface CallApi {
   ring(callId: string, userIds: string[]): Promise<void>;
   /** Tells the server you're still in the call. */
   heartbeat(callId: string): Promise<void>;
+  /** Removes finished calls from your own history (others keep theirs). */
+  hideCalls(callIds: string[]): Promise<void>;
+  /** Removes every finished call from your own history. */
+  clearCallHistory(): Promise<void>;
   listNotes(callId: string): Promise<CallNote[]>;
   /** Creates (noteId null) or updates a note. */
   saveNote(callId: string, noteId: string | null, body: string): Promise<CallNote>;

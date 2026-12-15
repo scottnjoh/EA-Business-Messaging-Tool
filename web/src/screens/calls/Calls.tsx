@@ -259,7 +259,13 @@ export function NotesPanel({ call, onClose, readOnly = false }: { call: Call; on
   );
 }
 
-/** One note. Saves itself 0.7 s after you stop typing. */
+/** Saves still on their way, so "your notes from the call" can wait for them. */
+const pendingSaves = new Set<Promise<unknown>>();
+export async function notesSaved() {
+  await Promise.all([...pendingSaves]);
+}
+
+/** One note. Saves itself 0.7 s after you stop typing, and when the call or panel closes. */
 function NoteCard({ call, note, createdAt, readOnly, onDeleted }: { call: Call; note: CallNote | null; createdAt: string; readOnly: boolean; onDeleted(): void }) {
   const calls = useCalls();
   const [text, setText] = useState(note?.body ?? '');
@@ -292,6 +298,16 @@ function NoteCard({ call, note, createdAt, readOnly, onDeleted }: { call: Call; 
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
+  // Closing the panel or ending the call mustn't lose what you just typed.
+  const textRef = useRef(text);
+  textRef.current = text;
+  useEffect(() => () => {
+    if (readOnly || textRef.current === (savedRef.current?.body ?? '')) return;
+    const p = save(textRef.current);
+    pendingSaves.add(p);
+    void p.finally(() => pendingSaves.delete(p));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const share = async () => {
     await pending.current;
@@ -527,6 +543,11 @@ export function LiveBar({ onOpen }: { onOpen(): void }) {
   );
 }
 
+/** "Clear history": asks first, as it removes every finished call from your list. */
+async function clearAll(calls: ReturnType<typeof useCalls>) {
+  if (window.confirm('Clear your call history? This removes every finished call from your list. Other people keep theirs.')) await calls.clearHistory();
+}
+
 /** Who a finished call was with, and how it went for you. */
 function callSummary(c: Call, meId: string) {
   const mine = c.participants.find((p) => p.userId === meId);
@@ -592,6 +613,8 @@ export function CallsPage({ onStart }: { onStart(): void }) {
           <div className="ftabs" role="tablist" aria-label="Filter calls">
             <a role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setFilter('all')}>All calls</a>
             <a role="tab" aria-selected={filter === 'missed'} className={filter === 'missed' ? 'on' : ''} onClick={() => setFilter('missed')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setFilter('missed')}>Missed</a>
+            <span style={{ flex: 1 }} />
+            {past.length ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => void clearAll(calls)}><Icon name="trash" size={14} />Clear history</button> : null}
           </div>
           <div className="ftable">
             <table>
@@ -610,10 +633,11 @@ export function CallsPage({ onStart }: { onStart(): void }) {
                       <td><div className="stack">{s.joined.slice(0, 4).map((p) => { const x = person(p.userId); return x ? <Avatar key={p.userId} person={x} size={24} /> : null; })}</div></td>
                       <td>{dayLabel(c.startedAt)}, {timeLabel(c.startedAt)}</td>
                       <td>{s.missed || !c.endedAt ? '—' : callLength(c.startedAt, c.endedAt)}</td>
-                      <td>
+                      <td className="call-acts">
                         {conv(c.conversationId)?.allowCalls ? (
                           <button type="button" className="icon-btn" onClick={(e) => { e.stopPropagation(); void calls.start(c.conversationId); }} aria-label={`Call ${title(c)} again`}><Icon name="phone" /></button>
                         ) : null}
+                        <button type="button" className="icon-btn" onClick={(e) => { e.stopPropagation(); if (sel === c.id) setSel(null); void calls.hideCalls([c.id]); }} aria-label={`Delete ${title(c)} from call history`}><Icon name="trash" size={16} /></button>
                       </td>
                     </tr>
                   );
@@ -630,9 +654,44 @@ export function CallsPage({ onStart }: { onStart(): void }) {
   );
 }
 
+/** NEW: after a call, your notes from it (only when you took some). They stay in the call's details on the Calls page. */
+export function CallEndedNotes({ onSeeCalls }: { onSeeCalls(): void }) {
+  const calls = useCalls();
+  const chat = useChat();
+  const { people, me } = useAuth();
+  const call = calls.ended;
+  const [has, setHas] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!call) return;
+    let live = true;
+    setHas(null);
+    void notesSaved()
+      .then(() => calls.listNotes(call.id))
+      .then((list) => { if (!live) return; if (list.length) setHas(true); else calls.clearEnded(); }, () => live && calls.clearEnded());
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [call?.id]);
+  if (!call || !has) return null;
+  const title = callTitle(chat.conversations.find((c) => c.id === call.conversationId), me?.id ?? '', people);
+  return (
+    <Modal label="Your notes from the call" onClose={calls.clearEnded}>
+      <div className="mh">
+        <span className="gi"><Icon name="edit" size={22} /></span>
+        <div><h3>Your notes from the call</h3><p>{title} · {dayLabel(call.startedAt)}, {timeLabel(call.startedAt)}. You’ll also find them on the Calls page.</p></div>
+        <button type="button" className="icon-btn" style={{ marginLeft: 'auto' }} onClick={calls.clearEnded} aria-label="Close"><Icon name="x" /></button>
+      </div>
+      <div className="mb ended-notes"><NotesPanel key={call.id} call={call} readOnly /></div>
+      <div className="mf">
+        <button type="button" className="btn btn-ghost" onClick={() => { calls.clearEnded(); onSeeCalls(); }}>Open Calls</button>
+        <button type="button" className="btn btn-primary" onClick={calls.clearEnded}>Done</button>
+      </div>
+    </Modal>
+  );
+}
+
 /** NEW: details of a finished call: who took part and your notes. */
 function CallDetails({ c, onClose }: { c: Call; onClose(): void }) {
-  const { meId, person, title } = useCallList();
+  const { calls, meId, person, title } = useCallList();
   const s = callSummary(c, meId);
   const states: Record<string, string> = { left: 'Joined', joined: 'Joined', declined: 'Declined', missed: 'Missed', ringing: 'Missed' };
   return (
@@ -658,6 +717,9 @@ function CallDetails({ c, onClose }: { c: Call; onClose(): void }) {
         <h5>Your notes</h5>
         <NotesPanel key={c.id} call={c} readOnly />
       </div>
+      <div className="notes-foot">
+        <button type="button" className="btn btn-ghost btn-block" onClick={() => { onClose(); void calls.hideCalls([c.id]); }}><Icon name="trash" size={16} />Delete from call history</button>
+      </div>
     </aside>
   );
 }
@@ -676,7 +738,7 @@ export function MobileCalls({ onStart }: { onStart(): void }) {
           <span className="btn btn-primary btn-sm">{calls.current?.callId === c.id ? 'Open' : 'Join'}</span>
         </button>
       ))}
-      <div className="sect">Recent</div>
+      <div className="sect sect-row">Recent{past.length ? <button type="button" className="link-btn" onClick={() => void clearAll(calls)}>Clear history</button> : null}</div>
       <div className="flist">
         {past.length ? past.map((c) => {
           const s = callSummary(c, meId);
@@ -689,7 +751,12 @@ export function MobileCalls({ onStart }: { onStart(): void }) {
                 <div><b>{title(c)}</b><small>{s.label} · {dayLabel(c.startedAt)}, {timeLabel(c.startedAt)}{c.endedAt && !s.missed ? ` · ${callLength(c.startedAt, c.endedAt)}` : ''}</small></div>
                 <span className="icon-btn" role="presentation" onClick={(e) => { e.stopPropagation(); void calls.start(c.conversationId); }} aria-label={`Call ${title(c)} again`}><Icon name="phone" /></span>
               </button>
-              {open === c.id ? <div className="mob-notes"><NotesPanel call={c} readOnly /></div> : null}
+              {open === c.id ? (
+                <div className="mob-notes">
+                  <NotesPanel call={c} readOnly />
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setOpen(null); void calls.hideCalls([c.id]); }}><Icon name="trash" size={14} />Delete from call history</button>
+                </div>
+              ) : null}
             </div>
           );
         }) : <p className="muted pad">No calls yet.</p>}
@@ -766,7 +833,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
       <div className="mctrl" role="toolbar" aria-label="Call controls">
         <button type="button" onClick={calls.toggleMute} aria-pressed={calls.muted} aria-label={calls.muted ? 'Unmute' : 'Mute'}><span className={calls.muted ? 'act' : ''}><Icon name={calls.muted ? 'micoff' : 'mic'} /></span></button>
         <button type="button" onClick={() => void calls.toggleCamera()} aria-pressed={calls.cameraOn} disabled={!calls.media} aria-label={calls.cameraOn ? 'Stop video' : 'Start video'}><span className={calls.cameraOn ? 'act' : ''}><Icon name={calls.cameraOn ? 'video' : 'videooff'} /></span></button>
-        {conv?.allowScreenShare && canShareScreen() ? <button type="button" onClick={() => void calls.toggleShare()} aria-pressed={calls.sharing} disabled={!calls.media} aria-label={calls.sharing ? 'Stop sharing' : 'Share screen'}><span className={calls.sharing ? 'act' : ''}><Icon name="share" /></span></button> : null}
+        {conv?.allowScreenShare ? <button type="button" onClick={() => void calls.toggleShare()} aria-pressed={calls.sharing} disabled={!calls.media} aria-label={calls.sharing ? 'Stop sharing' : 'Share screen'}><span className={calls.sharing ? 'act' : ''}><Icon name="share" /></span></button> : null}
         <button type="button" onClick={calls.toggleSpeaker} aria-pressed={calls.speaker} aria-label={calls.speaker ? 'Speaker on' : 'Speaker off'}><span className={calls.speaker ? 'act' : ''}><Icon name="vol" /></span></button>
         <button type="button" onClick={() => setAdding(true)} disabled={conv?.kind === 'dm'} aria-label="Add people"><span><Icon name="userplus" /></span></button>
         <button type="button" onClick={() => setSheet('notes')} aria-label="Notes"><span><Icon name="edit" /></span></button>

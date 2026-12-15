@@ -1,5 +1,5 @@
 import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
-import { surfaceTitle } from './screenShare';
+import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare';
 import { getPrefs } from './prefs';
 
 /**
@@ -16,6 +16,8 @@ const ANSWERS = new Set(['u-ao', 'u-dm', 'u-ka']);
 interface Saved {
   calls: Call[];
   notes: (CallNote & { authorId: string })[];
+  /** Calls you removed from your history. */
+  hidden?: string[];
 }
 
 const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
@@ -178,6 +180,7 @@ export function createDemoCalls(userId: string, chat: ChatApi, opts: DemoCallOpt
     async listCalls() {
       return all()
         .filter((c) => c.participants.some((p) => p.userId === userId) || live.includes(c))
+        .filter((c) => !c.endedAt || !(saved.hidden ?? []).includes(c.id))
         .map((c) => structuredClone(c))
         .sort((a, b) => (a.endedAt ? 1 : 0) - (b.endedAt ? 1 : 0) || b.startedAt.localeCompare(a.startedAt));
     },
@@ -266,6 +269,15 @@ export function createDemoCalls(userId: string, chat: ChatApi, opts: DemoCallOpt
       persist();
       const { authorId: _a, ...out } = n;
       return { ...out };
+    },
+    async hideCalls(ids) {
+      const ended = new Set(all().filter((c) => c.endedAt).map((c) => c.id));
+      saved.hidden = [...new Set([...(saved.hidden ?? []), ...ids.filter((id) => ended.has(id))])];
+      persist();
+      changed();
+    },
+    async clearCallHistory() {
+      await api.hideCalls(all().filter((c) => c.endedAt).map((c) => c.id));
     },
     async deleteNote(noteId) {
       saved.notes = saved.notes.filter((n) => !(n.id === noteId && n.authorId === userId));
@@ -392,6 +404,7 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       publish();
     },
     async startScreenShare() {
+      if (isPhoneBrowser()) throw new Error(PHONE_SHARE_MESSAGE);
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser can’t share screens. Try Chrome, Edge or Firefox on a computer.');
       const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
       const track = stream.getVideoTracks()[0];

@@ -843,3 +843,7 @@ html, body { overflow-x: hidden; }
 .mctrl { gap: 4px; padding: 12px 10px; }
 .mctrl span { width: min(56px, 11vw); height: min(56px, 11vw); }
 .mtiles:has(.cam-video) .mtile { height: 230px; }
+.ended-notes { max-height: min(60vh, 520px); overflow-y: auto; }
+.link-btn { border: 0; cursor: pointer; }
+.call-acts { white-space: nowrap; }
+.mob-notes > .btn { margin: 4px 20px 10px; }

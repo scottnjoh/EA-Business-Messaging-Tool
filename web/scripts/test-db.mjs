@@ -289,3 +289,16 @@ check('E can send on the channel', await viaPolicy(E, `call:${gcall}`), true);
 check('C cannot send on the channel', await viaPolicy(C, `call:${gcall}`), false);
 await ok('relay list is readable and empty', E, `select public.call_ice_servers()`);
 await expectFail('members cannot read relay passwords directly', E, `select * from public.call_ice_servers`);
+
+// ---------- Delete / clear call history ----------
+await ok('B ends the group call', B, `select public.leave_call('${gcall}')`);
+await ok('E sees the finished call (1)', E, `select count(*) from public.calls where id='${gcall}' and ended_at is not null`);
+await ok('E hides it', E, `select public.hide_calls(array['${gcall}']::uuid[])`);
+await ok('E’s hidden list has it (1)', E, `select count(*) from public.hidden_calls where call_id='${gcall}'`);
+await ok('B still has it in history (0 hidden)', B, `select count(*) from public.hidden_calls where call_id='${gcall}'`);
+await ok('B clears history', B, `select public.clear_call_history()`);
+await ok('B’s history is hidden (>0)', B, `select count(*) from public.hidden_calls`);
+await expectFail('E hides calls for B directly', E, `insert into public.hidden_calls (user_id, call_id) values ('${B}', '${gcall}')`);
+const live2 = (await as(B, `select public.start_call('${genW2}') as id`)).rows[0].id;
+await ok('a live call can’t be hidden (0)', B, `select public.hide_calls(array['${live2}']::uuid[]), (select count(*) from public.hidden_calls where call_id='${live2}') as n`);
+await ok('C (not a member) hides nothing (0)', C, `select public.hide_calls(array['${gcall}']::uuid[]), (select count(*) from public.hidden_calls where call_id='${gcall}') as n`);

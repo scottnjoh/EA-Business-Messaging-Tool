@@ -59,6 +59,15 @@ describe('demo screen sharing', () => {
     media.disconnect();
   });
 
+  it('tells phone users their browser can’t share the screen', async () => {
+    fakeDisplayMedia('monitor');
+    vi.stubGlobal('navigator', { ...navigator, userAgent: 'Mozilla/5.0 (Linux; Android 14) Mobile', mediaDevices: { getDisplayMedia: vi.fn() } });
+    const calls = createDemoCalls('u-sn', createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(() => false)));
+    const media = await calls.connect(await calls.startCall('d-ao'));
+    await expect(media.startScreenShare()).rejects.toThrow(/Phone browsers can’t share your screen/);
+    media.disconnect();
+  });
+
   it('explains when the browser cannot share screens', async () => {
     vi.stubGlobal('navigator', { ...navigator, mediaDevices: {} });
     const calls = createDemoCalls('u-sn', createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(() => false)));

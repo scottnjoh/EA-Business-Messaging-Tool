@@ -39,7 +39,7 @@ interface NoteRow {
   shared_message_id: string | null;
 }
 
-const toCall = (r: CallRow): Call => ({
+const toCall = (r: CallRow, me = ''): Call => ({
   id: r.id,
   conversationId: r.conversation_id,
   startedBy: r.started_by,
@@ -48,7 +48,8 @@ const toCall = (r: CallRow): Call => ({
   participants: r.call_participants.map((p) => ({
     userId: p.user_id,
     // A "joined" person who stopped checking in has really left.
-    state: p.state === 'joined' && !r.ended_at && Date.now() - Date.parse(p.updated_at) > STALE_MS ? 'left' : p.state,
+    // (Not you: you know you're still here, even if a paused phone missed a check-in.)
+    state: p.state === 'joined' && p.user_id !== me && !r.ended_at && Date.now() - Date.parse(p.updated_at) > STALE_MS ? 'left' : p.state,
     invitedBy: p.invited_by,
     joinedAt: p.joined_at,
     leftAt: p.left_at,
@@ -77,7 +78,10 @@ export function createSupabaseCalls(sb: SupabaseClient, userId: string): CallApi
           .limit(100)
           .returns<CallRow[]>(),
       );
-      return rows.map(toCall).sort((a, b) => (a.endedAt ? 1 : 0) - (b.endedAt ? 1 : 0) || b.startedAt.localeCompare(a.startedAt));
+      // Calls you removed from your history (migration 11; skipped if it isn't there yet).
+      const hidden = await sb.from('hidden_calls').select('call_id').returns<{ call_id: string }[]>();
+      const gone = new Set((hidden.error ? [] : hidden.data ?? []).map((h) => h.call_id));
+      return rows.filter((r) => !r.ended_at || !gone.has(r.id)).map((r) => toCall(r, userId)).sort((a, b) => (a.endedAt ? 1 : 0) - (b.endedAt ? 1 : 0) || b.startedAt.localeCompare(a.startedAt));
     },
     startCall: (conversationId) => rpc<string>('start_call', { conv: conversationId }),
     async joinCall(callId) {
@@ -94,6 +98,12 @@ export function createSupabaseCalls(sb: SupabaseClient, userId: string): CallApi
     },
     async heartbeat(callId) {
       await rpc('call_heartbeat', { call: callId });
+    },
+    async hideCalls(callIds) {
+      await rpc('hide_calls', { call_ids: callIds });
+    },
+    async clearCallHistory() {
+      await rpc('clear_call_history', {});
     },
     async listNotes(callId) {
       const rows = check(await sb.from('call_notes').select(NOTE_COLS).eq('call_id', callId).order('created_at').returns<NoteRow[]>());

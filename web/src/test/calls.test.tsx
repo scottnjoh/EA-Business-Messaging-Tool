@@ -147,8 +147,40 @@ describe('call screen', () => {
     // Hang up: back to the calls page, the huddle carries on without you.
     await user.click(within(controls).getByRole('button', { name: 'End call' }));
     await waitFor(() => expect(screen.queryByRole('main', { name: /^Call:/ })).not.toBeInTheDocument());
+    // Your notes from the call show once it's over.
+    const after = await screen.findByRole('dialog', { name: 'Your notes from the call' }, { timeout: 3000 });
+    expect(within(after).getByText('Priya drafts the onboarding email')).toBeInTheDocument();
+    await user.click(within(after).getByRole('button', { name: 'Done' }));
     expect(await screen.findByRole('region', { name: 'Live now' })).toBeInTheDocument();
-  }, 15_000);
+  }, 30_000);
+
+  it('saves a note typed just before hanging up', async () => {
+    const user = await signedIn();
+    await user.click(await screen.findByRole('button', { name: /Join huddle · 5/ }));
+    const stage = await screen.findByRole('main', { name: 'Call: #product-launch huddle' });
+    const controls = within(stage).getByRole('toolbar', { name: 'Call controls' });
+    await user.click(within(controls).getByRole('button', { name: 'Notes' }));
+    const notes = await screen.findByRole('complementary', { name: 'Call notes' });
+    await user.type(within(notes).getByRole('textbox'), 'Last thing');
+    await user.click(within(controls).getByRole('button', { name: 'End call' })); // before the autosave
+    const after = await screen.findByRole('dialog', { name: 'Your notes from the call' }, { timeout: 3000 });
+    expect(within(after).getByText('Last thing')).toBeInTheDocument();
+  }, 30_000);
+
+  it('deletes a call from history and clears history', async () => {
+    const user = await signedIn();
+    await user.click(screen.getAllByRole('button', { name: 'Calls' })[0]);
+    const before = screen.getAllByRole('button', { name: /Delete .* from call history/ }).length;
+    expect(before).toBeGreaterThan(1);
+    await user.click(screen.getAllByRole('button', { name: /Delete .* from call history/ })[0]);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Delete .* from call history/ })).toHaveLength(before - 1));
+    const confirm = window.confirm;
+    window.confirm = () => true;
+    await user.click(screen.getAllByRole('button', { name: 'Clear history' })[0]);
+    window.confirm = confirm;
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: /Delete .* from call history/ })).toHaveLength(0));
+    expect(screen.getAllByText('No calls yet. Start one from a chat with the phone button.').length).toBeGreaterThan(0);
+  }, 30_000);
 
   it('calls someone from a DM; they answer and the call shows in history', async () => {
     const user = await signedIn();

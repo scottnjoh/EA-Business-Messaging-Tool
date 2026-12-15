@@ -75,6 +75,9 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   }
   const sb: SupabaseClient = createClient(url, anonKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: rememberStorage },
+    // Keep the live connection's heartbeat in a worker: browsers slow down timers in hidden
+    // tabs (for example while you share another window), which used to drop you from calls.
+    realtime: { worker: typeof Worker !== 'undefined' },
   });
 
   // An invited person who hasn't set a password yet (password_set is saved by setPassword).

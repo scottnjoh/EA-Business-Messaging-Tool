@@ -24,16 +24,25 @@ Open Parley in two browsers (or on your phone), signed in as two people.
 - Press **Share screen** to share a screen, window or tab (computers only; phones can
   watch). It is only offered where the group's or channel's "Screen sharing" setting is on.
 
-## Optional: a relay for strict office networks
+## A relay for networks that block direct calls
 
-Most home, office and mobile networks connect directly. A few strict company firewalls
-block direct connections; for those, add a free TURN relay (for example Metered's
-free plan, no card) and store it in the SQL Editor, never in the code:
+Many mobile networks and office firewalls block direct connections. The call then shows
+"Can't connect" and nobody hears each other. A TURN relay fixes this. Metered gives one for
+free (no card):
+
+1. Sign up at metered.ca, open **TURN Server -> Credentials -> Create Credential**.
+2. Press **Show ICE Servers Array** and note the host name (for example
+   `standard.relay.metered.ca`), the username and the password.
+3. In Supabase **SQL Editor**, paste this, put in the host, username and password, and Run.
+   (Type them straight into Supabase, never into chat or the code.)
 
 ```sql
-insert into public.call_ice_servers (urls, username, credential)
-values (array['turn:YOUR-RELAY:443?transport=tcp'], 'USERNAME', 'PASSWORD');
+insert into public.call_ice_servers (urls, username, credential) values (
+  array['turn:HOST:80', 'turn:HOST:80?transport=tcp', 'turn:HOST:443', 'turns:HOST:443?transport=tcp'],
+  'USERNAME', 'PASSWORD');
 ```
+
+Everyone picks the relay up on their next call. It is only used when a direct connection fails.
 
 ## Optional upgrade: LiveKit (bigger calls)
 

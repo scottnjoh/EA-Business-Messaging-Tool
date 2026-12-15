@@ -282,6 +282,8 @@ export interface LiveParticipant {
   muted: boolean;
   /** Their camera, while it's on (video calls). */
   video?: MediaStream | null;
+  /** Direct calls: whether your connection to them is up yet. */
+  link?: 'connecting' | 'connected' | 'failed';
 }
 
 /** A shared screen (module 6). One person presents at a time. */
@@ -303,6 +305,10 @@ export interface MediaState {
   micError: string | null;
   /** Your camera is on. */
   cameraOn?: boolean;
+  /** Set when you can't connect to someone in the call (usually a network that blocks direct calls). */
+  linkError?: string | null;
+  /** The browser blocked the call's sound until you tap or click the page. */
+  soundBlocked?: boolean;
 }
 
 /** The live audio of one call (LiveKit for real, simulated in the demo). */

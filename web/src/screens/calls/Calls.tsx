@@ -45,7 +45,7 @@ function useCallView() {
   const live: LiveParticipant[] = calls.media?.participants ?? (call?.participants.filter((p) => p.state === 'joined').map((p) => ({ userId: p.userId, speaking: false, muted: false })) ?? []);
   const tiles = [
     ...live.map((p) => ({ ...p, ringing: false, muted: p.userId === meId ? calls.muted : p.muted })),
-    ...(call?.participants.filter((p) => p.state === 'ringing' && !live.some((l) => l.userId === p.userId)).map((p) => ({ userId: p.userId, speaking: false, muted: false, video: null, ringing: true })) ?? []),
+    ...(call?.participants.filter((p) => p.state === 'ringing' && !live.some((l) => l.userId === p.userId)).map((p) => ({ userId: p.userId, speaking: false, muted: false, video: null, link: undefined, ringing: true })) ?? []),
   ].sort((a, b) => (a.userId === meId ? 1 : 0) - (b.userId === meId ? 1 : 0));
   const speaker = tiles.find((t) => t.speaking && t.userId !== meId);
   return { calls, chat, meId, call, conv, person, tiles, speaker, title: callTitle(conv, meId, people), people };
@@ -105,6 +105,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
             <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /> Back to chat</button>
           </div>
           {calls.media?.micError ? <p className="call-warn" role="alert"><Icon name="micoff" size={15} />{calls.media.micError}</p> : null}
+          <CallNotices />
           <div className="tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} role="list" aria-label="People in the call">
             {tiles.map((t) => {
               const p = person(t.userId);
@@ -116,7 +117,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
                   {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
                   {p && !t.video ? <Avatar person={p} size={92} /> : null}
                   <div className="nm">{name}{t.speaking ? <Wave /> : null}</div>
-                  <div className="role">{t.ringing ? 'Ringing…' : t.speaking ? 'Speaking…' : isMe ? 'You' : (p?.department ?? p?.title ?? '')}</div>
+                  <div className="role">{t.ringing ? 'Ringing…' : t.link === 'connecting' ? 'Connecting…' : t.link === 'failed' ? 'Can’t connect' : t.speaking ? 'Speaking…' : isMe ? 'You' : (p?.department ?? p?.title ?? '')}</div>
                 </div>
               );
             })}
@@ -797,6 +798,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
         <span className="chip rec">{call ? callClock(call.startedAt, now) : '0:00'}</span>
       </div>
       {calls.media?.micError ? <p className="call-warn" role="alert">{calls.media.micError}</p> : null}
+      <CallNotices />
       {calls.media?.screen ? (
         <>
           {/* The design's m-screen: the shared screen, then people as a row. */}
@@ -823,7 +825,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
               {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
               {p && !t.video ? <Avatar person={p} size={72} /> : null}
               <b>{t.userId === meId ? 'You' : (p?.fullName.split(' ')[0] ?? '')}{t.speaking ? <Wave /> : null}</b>
-              {t.ringing ? <small>Ringing…</small> : null}
+              {t.ringing ? <small>Ringing…</small> : t.link === 'connecting' ? <small>Connecting…</small> : t.link === 'failed' ? <small>Can’t connect</small> : null}
             </div>
           );
         })}
@@ -853,6 +855,18 @@ export function MobileReturnBar({ onOpen }: { onOpen(): void }) {
     <button type="button" className="mob-return" onClick={onOpen}>
       <Wave /> <b>{title.replace(/ huddle$/, '')}</b> · {call ? callClock(call.startedAt, now) : '0:00'}<span>Return to call</span>
     </button>
+  );
+}
+
+/** Problems with the call's sound, said plainly. */
+function CallNotices() {
+  const calls = useCalls();
+  const m = calls.media;
+  return (
+    <>
+      {m?.soundBlocked ? <p className="call-warn" role="alert"><Icon name="vol" size={15} />Your browser paused the sound. Tap or click anywhere to hear the call.</p> : null}
+      {m?.linkError ? <p className="call-warn" role="alert"><Icon name="phoneoff" size={15} />{m.linkError}</p> : null}
+    </>
   );
 }
 

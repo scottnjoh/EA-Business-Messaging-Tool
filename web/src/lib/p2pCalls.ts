@@ -47,6 +47,8 @@ const GONE_MS = 20_000;
 
 interface Peer {
   pc: RTCPeerConnection;
+  /** When this connection was started, to tell "still connecting" from "can't connect". */
+  since: number;
   /** Their join id (see Signal). */
   sid: string;
   /** When they dropped off the channel, while we wait to see if they come back. */
@@ -62,6 +64,9 @@ interface Peer {
   senders: { cam?: RTCRtpSender; screen?: RTCRtpSender };
   info: PeerInfo;
 }
+
+/** Not connected after this long means the network is blocking the direct connection. */
+const CONNECT_MS = 15_000;
 
 const STUN: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 
@@ -106,6 +111,29 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     screenTitle, screenAt,
   });
 
+  let soundBlocked = false;
+  const link = (p: Peer): 'connecting' | 'connected' | 'failed' => {
+    const s = p.pc.connectionState;
+    if (s === 'connected') return 'connected';
+    if (s === 'failed' || Date.now() - p.since > CONNECT_MS) return 'failed';
+    return 'connecting';
+  };
+  /** Browsers may refuse to play sound until you touch the page: try again on the next tap or key. */
+  const playAll = () => {
+    let blocked = false;
+    const tries = [...peers.values()].filter((p) => p.audio.srcObject).map((p) => p.audio.play().catch(() => { blocked = true; }));
+    void Promise.all(tries).then(() => {
+      if (blocked !== soundBlocked) {
+        soundBlocked = blocked;
+        publish();
+      }
+      if (blocked) {
+        document.addEventListener('pointerdown', playAll, { once: true });
+        document.addEventListener('keydown', playAll, { once: true });
+      }
+    });
+  };
+
   const quality = (): ConnectionQuality => {
     const states = [...peers.values()].map((p) => p.pc.connectionState);
     if (states.some((s) => s === 'failed')) return 'lost';
@@ -122,14 +150,19 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       .sort(([, a], [, b]) => a.info.screenAt - b.info.screenAt)
       .map(([id, p]): ScreenShare => ({ userId: id, stream: p.streams.get(p.info.screen!)!, title: p.info.screenTitle }));
     const mine: ScreenShare | null = screenTrack ? { userId, stream: new MediaStream([screenTrack]), title: screenTitle } : null;
+    const failed = others.filter(([, p]) => link(p) === 'failed');
     return {
       quality: quality(),
       micError,
+      soundBlocked,
+      linkError: failed.length
+        ? 'Your call can’t connect directly on this network, so you won’t hear each other. Try another network (for example mobile data or home Wi‑Fi), or ask your admin to add a relay server (see the calls setup guide).'
+        : null,
       cameraOn: !!camTrack,
       screen: mine ?? theirScreens[theirScreens.length - 1] ?? null,
       participants: [
         { userId, speaking: speaking && !muted, muted, video: camTrack ? new MediaStream([camTrack]) : null },
-        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p) })),
+        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p), link: link(p) })),
       ],
     };
   };
@@ -164,7 +197,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     box.appendChild(audio);
     if (speakerId) (audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }).setSinkId?.(speakerId).catch(() => {});
     const p: Peer = {
-      pc, sid: theirSid, goneTimer: 0, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
+      pc, since: Date.now(), sid: theirSid, goneTimer: 0, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
       info: { muted: false, speaking: false, cam: null, screen: null, screenTitle: '', screenAt: 0 },
     };
     peers.set(id, p);
@@ -194,7 +227,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       p.streams.set(stream.id, stream);
       if (e.track.kind === 'audio') {
         audio.srcObject = stream;
-        void audio.play().catch(() => {});
+        playAll();
       }
       publish();
     };
@@ -203,6 +236,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       if (pc.connectionState === 'failed') pc.restartIce();
       publish();
     };
+    window.setTimeout(publish, CONNECT_MS + 500); // show "can't connect" if it's still not up
     sendState(); // tell the newcomer what you're sharing
     return p;
   };

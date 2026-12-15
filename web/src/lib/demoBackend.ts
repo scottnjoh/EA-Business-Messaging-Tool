@@ -128,6 +128,10 @@ export function createDemoBackend(): Backend {
     async requestPasswordReset() {
       await wait();
     },
+    async openEmailLink() {
+      await wait();
+      throw new Error('The demo has no email links.');
+    },
     async setPassword() {
       await wait();
     },

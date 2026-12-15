@@ -62,6 +62,11 @@ export interface Backend {
   verifySignInCode(email: string, code: string): Promise<void>;
   /** Emails a password-reset link. Always resolves, so it never reveals whether an email exists. */
   requestPasswordReset(email: string): Promise<void>;
+  /**
+   * Opens an invite or reset link that carries a token_hash. It's only used when the
+   * person presses the button, so email link scanners can't use the link up first.
+   */
+  openEmailLink(tokenHash: string, type: 'invite' | 'recovery'): Promise<void>;
   /** Sets a new password for the signed-in user (after a reset or invite link). */
   setPassword(password: string): Promise<void>;
   /** The people in a workspace, with their role there. Includes you. */

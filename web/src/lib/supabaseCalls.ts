@@ -64,6 +64,18 @@ function check<T>(res: { data: T | null; error: { message: string } | null }): T
   return res.data as T;
 }
 
+/** Deleting call history needs migration 11; say so plainly if it hasn't been run. */
+async function historyUpdate(run: () => Promise<unknown>) {
+  try {
+    await run();
+  } catch (e) {
+    if (e instanceof Error && /schema cache|Could not find the function/i.test(e.message)) {
+      throw new Error('Deleting call history needs a quick database update. Ask your admin to run migration 11 in Supabase, then try again.');
+    }
+    throw e;
+  }
+}
+
 export function createSupabaseCalls(sb: SupabaseClient, userId: string): CallApi {
   const rpc = async <T = unknown>(fn: string, args: Record<string, unknown>) => check<T>(await sb.rpc(fn, args));
   const NOTE_COLS = 'id, call_id, body, created_at, updated_at, shared_message_id';
@@ -100,10 +112,10 @@ export function createSupabaseCalls(sb: SupabaseClient, userId: string): CallApi
       await rpc('call_heartbeat', { call: callId });
     },
     async hideCalls(callIds) {
-      await rpc('hide_calls', { call_ids: callIds });
+      await historyUpdate(() => rpc('hide_calls', { call_ids: callIds }));
     },
     async clearCallHistory() {
-      await rpc('clear_call_history', {});
+      await historyUpdate(() => rpc('clear_call_history', {}));
     },
     async listNotes(callId) {
       const rows = check(await sb.from('call_notes').select(NOTE_COLS).eq('call_id', callId).order('created_at').returns<NoteRow[]>());

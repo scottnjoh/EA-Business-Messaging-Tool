@@ -847,3 +847,11 @@ html, body { overflow-x: hidden; }
 .link-btn { border: 0; cursor: pointer; }
 .call-acts { white-space: nowrap; }
 .mob-notes > .btn { margin: 4px 20px 10px; }
+
+/* Message actions sit on the bubble's top corner (outer side), and the menu is placed on screen by MoreMenu. */
+.msg .mbody { position: relative; }
+.msg .mbody > .mactions { top: -18px; right: -10px; left: auto; z-index: 2; }
+.msg.mine .mbody > .mactions { right: auto; left: -10px; }
+.more-menu { z-index: 60; }
+/* Error and info toasts: a small bar at the top, not the call card's size. */
+.toast[role="alert"] { bottom: auto; right: auto; width: auto; max-width: min(560px, calc(100vw - 24px)); }

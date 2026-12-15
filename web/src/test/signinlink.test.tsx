@@ -51,6 +51,19 @@ describe('sign in with an emailed link', () => {
   });
 });
 
+describe('invite links', () => {
+  it('waits for a button press before using the invite (so email scanners can’t use it up)', async () => {
+    const user = userEvent.setup();
+    window.location.hash = '#/accept-invite?token_hash=abc123&type=invite';
+    render(<App />);
+    const go = await screen.findByRole('button', { name: 'Set up my account' });
+    expect(screen.queryByText('This link has expired')).toBeNull();
+    // The demo has no real invites, so the link is refused like a used one.
+    await user.click(go);
+    expect(await screen.findByRole('heading', { name: 'This link has expired' })).toBeInTheDocument();
+  });
+});
+
 describe('get the app', () => {
   it('works out which app to offer', () => {
     expect(detectPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140', 0)).toBe('windows');

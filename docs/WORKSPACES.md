@@ -42,6 +42,11 @@ Supabase's built-in sender only mails your own team and about two emails an hour
    the verified domain (e.g. `no-reply@cm-ea.com`) and the sender name `Parley`.
    Type the password straight into Supabase. Never paste it into chat, code or a `VITE_` variable.
 4. Raise **Authentication -> Rate Limits -> emails per hour** to what you need.
+5. **Invite links that never show "expired":** work email (Outlook, Gmail) often opens links
+   to check them before the person does, which uses up a normal one-time invite link. In
+   **Authentication -> Emails -> Templates -> Invite user**, replace the link's address with:
+   `{{ .RedirectTo }}#/accept-invite?token_hash={{ .TokenHash }}&type=invite`
+   The link then opens a "Set up my account" page, and only that button uses the invite.
 
 ## Who can do what
 

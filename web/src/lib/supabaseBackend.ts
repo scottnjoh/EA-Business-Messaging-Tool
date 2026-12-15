@@ -123,6 +123,10 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
       // Errors are swallowed on purpose: the screen says the same thing either way.
       await sb.auth.resetPasswordForEmail(email.trim(), { redirectTo: redirect('/reset-password') });
     },
+    async openEmailLink(tokenHash, type) {
+      const { error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type });
+      if (error) throw new Error(error.message);
+    },
     async setPassword(password) {
       const { error } = await sb.auth.updateUser({ password, data: { password_set: true } });
       if (error) throw new Error(error.message);

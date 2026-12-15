@@ -121,14 +121,15 @@ export function MessageItem({
             <button type="button" className="btn btn-danger btn-sm" onClick={() => { void chat.remove(m.id); setConfirmDelete(false); }}>Delete</button>
           </div>
         ) : null}
+        {/* On the bubble's top corner, so it's next to the message it acts on. */}
+        {!deleted && !editing ? (
+          <div className="mactions" role="toolbar" aria-label="Message actions">
+            <button type="button" className="icon-btn" onClick={() => setPicker((p) => !p)} aria-label="Add reaction" title="React"><Icon name="smile" size={16} /></button>
+            {!inThread ? <button type="button" className="icon-btn" onClick={() => chat.openThread(m.id)} aria-label="Reply in thread" title="Reply in thread"><Icon name="reply" size={16} /></button> : null}
+            <MoreMenu actions={actions} />
+          </div>
+        ) : null}
       </div>
-      {!deleted && !editing ? (
-        <div className="mactions" role="toolbar" aria-label="Message actions">
-          <button type="button" className="icon-btn" onClick={() => setPicker((p) => !p)} aria-label="Add reaction" title="React"><Icon name="smile" size={16} /></button>
-          {!inThread ? <button type="button" className="icon-btn" onClick={() => chat.openThread(m.id)} aria-label="Reply in thread" title="Reply in thread"><Icon name="reply" size={16} /></button> : null}
-          <MoreMenu actions={actions} />
-        </div>
-      ) : null}
       {forwarding ? <ForwardModal m={m} onClose={() => setForwarding(false)} onDone={flash} /> : null}
       {flashNode}
     </article>

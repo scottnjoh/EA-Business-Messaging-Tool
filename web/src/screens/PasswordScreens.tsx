@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
 import { validateEmail, validateName, validateNewPassword } from '../lib/validation';
@@ -61,6 +61,34 @@ export function SetPassword({ mode }: { mode: 'reset' | 'invite' }) {
   const [pw2, setPw2] = useState('');
   const [errs, setErrs] = useState<{ name?: string | null; pw?: string | null; pw2?: string | null; form?: string | null }>({});
   const [busy, setBusy] = useState(false);
+  const [params] = useSearchParams();
+  const tokenHash = params.get('token_hash');
+  const [linkErr, setLinkErr] = useState<string | null>(null);
+
+  // A link with a token_hash is only used when you press the button: email scanners
+  // (Outlook, Gmail) open links before you do, which used to make them "expired".
+  if (session === null && tokenHash && !linkErr) {
+    const open = async () => {
+      setBusy(true);
+      try {
+        await backend.openEmailLink(tokenHash, mode === 'invite' ? 'invite' : 'recovery');
+      } catch {
+        setLinkErr('expired');
+      } finally {
+        setBusy(false);
+      }
+    };
+    return (
+      <AuthLayout>
+        <h2>{mode === 'invite' ? 'You’re invited 👋' : 'Reset your password'}</h2>
+        <p>{mode === 'invite' ? 'Press the button to set up your account. You’ll choose your password next.' : 'Press the button to choose a new password.'}</p>
+        <button type="button" className="btn btn-primary btn-block" onClick={() => void open()} disabled={busy}>
+          {busy ? 'Opening…' : mode === 'invite' ? 'Set up my account' : 'Choose a new password'}
+        </button>
+        <SecureNote />
+      </AuthLayout>
+    );
+  }
 
   if (session === null) {
     return (

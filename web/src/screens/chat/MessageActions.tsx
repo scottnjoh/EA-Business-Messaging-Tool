@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
 import { conversationTitle } from '../../lib/chatRules';
@@ -54,28 +54,42 @@ export function useMessageActions(m: Message, c: Conversation | undefined, opts:
 /** Desktop: the "⋯" button and its drop-down. */
 export function MoreMenu({ actions }: { actions: MessageAction[] }) {
   const [open, setOpen] = useState(false);
-  const [up, setUp] = useState(false);
+  const [pos, setPos] = useState<CSSProperties>({});
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    // The menu is placed on the screen, so it closes when the chat scrolls under it.
+    const gone = () => setOpen(false);
     document.addEventListener('mousedown', close);
     document.addEventListener('keydown', esc);
+    window.addEventListener('resize', gone);
+    document.addEventListener('scroll', gone, true);
     return () => {
       document.removeEventListener('mousedown', close);
       document.removeEventListener('keydown', esc);
+      window.removeEventListener('resize', gone);
+      document.removeEventListener('scroll', gone, true);
     };
   }, [open]);
+  /** Next to the button, on screen (so the chat's edges never cut it off), opening upwards near the bottom. */
+  const place = (b: DOMRect): CSSProperties => {
+    const h = 42 * actions.length + 10;
+    const w = 200;
+    const up = window.innerHeight - b.bottom < h + 12 && b.top > h + 12;
+    const vertical: CSSProperties = up ? { top: 'auto', bottom: window.innerHeight - b.top + 6 } : { top: b.bottom + 6, bottom: 'auto' };
+    const horizontal: CSSProperties = b.right - w < 8 ? { left: b.left, right: 'auto' } : { left: 'auto', right: window.innerWidth - b.right };
+    return { position: 'fixed', ...vertical, ...horizontal };
+  };
   return (
     <div className="more-wrap" ref={box}>
       <button type="button" className="icon-btn" onClick={(e) => {
-        // Open upwards when there isn't room below (the last messages sit just above the composer).
-        setUp(e.currentTarget.getBoundingClientRect().bottom + 48 * actions.length + 40 > window.innerHeight);
+        setPos(place(e.currentTarget.getBoundingClientRect()));
         setOpen((o) => !o);
       }} aria-haspopup="menu" aria-expanded={open} aria-label="More actions" title="More"><Icon name="more" size={16} /></button>
       {open ? (
-        <div className={`more-menu ${up ? 'up' : ''}`} role="menu">
+        <div className="more-menu" role="menu" style={pos}>
           {actions.map((a) => (
             <button key={a.id} type="button" role="menuitem" className={a.danger ? 'danger' : ''} onClick={() => { setOpen(false); a.run(); }}>
               <Icon name={a.icon} size={15} />{a.label}

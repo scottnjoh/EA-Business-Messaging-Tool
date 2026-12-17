@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       backup:
-        description: 'Backup file name from R2 (leave as "latest" for the newest)'
+        description: 'Which backup: "latest", or the run number of a "Database backup" run (from its page address)'
         required: true
         default: latest
       confirm:
@@ -23,10 +23,7 @@ concurrency:
 
 permissions:
   contents: read
-
-env:
-  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+  actions: read # to download the backup from a backup run's Artifacts
 
 jobs:
   restore:
@@ -35,12 +32,9 @@ jobs:
     env:
       RESTORE_DB_URL: ${{ secrets.RESTORE_DB_URL }}
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: auto
-      R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
-      R2_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
       BACKUP: ${{ inputs.backup }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Check confirmation and secrets
         env:
@@ -48,23 +42,22 @@ jobs:
         run: |
           [ "$CONFIRM" = "RESTORE" ] || { echo "::error::Type RESTORE in the confirm box to run a restore."; exit 1; }
           [ -n "$RESTORE_DB_URL" ] || { echo "::error::Set the RESTORE_DB_URL secret to the database to restore into (see docs/BACKUPS.md)."; exit 1; }
-          # Only allow plain file names, so the input can't reach outside the backups folder.
-          [[ "$BACKUP" == "latest" || "$BACKUP" =~ ^parley-db-[0-9TZ:-]+\.tar\.gz\.gpg$ ]] || { echo "::error::Unexpected backup name."; exit 1; }
+          [[ "$BACKUP" == "latest" || "$BACKUP" =~ ^[0-9]+$ ]] || { echo "::error::Use latest or a run number."; exit 1; }
 
-      - name: Pick the backup
+      - name: Download the backup
         run: |
-          if [ "$BACKUP" = "latest" ]; then
-            BACKUP=$(aws s3 ls "s3://$R2_BUCKET/db/" --endpoint-url "$R2_ENDPOINT" | awk '{print $4}' | grep '^parley-db-' | sort | tail -n 1)
+          RUN="$BACKUP"
+          if [ "$RUN" = "latest" ]; then
+            RUN=$(gh run list --workflow db-backup.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
           fi
-          [ -n "$BACKUP" ] || { echo "::error::No backups found."; exit 1; }
-          echo "Restoring $BACKUP"
-          echo "BACKUP=$BACKUP" >> "$GITHUB_ENV"
-
-      - name: Download and decrypt
-        run: |
-          aws s3 cp "s3://$R2_BUCKET/db/$BACKUP" backup.tar.gz.gpg --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          [ -n "$RUN" ] || { echo "::error::No successful backups found."; exit 1; }
+          echo "Restoring the backup from run $RUN"
+          echo "RUN=$RUN" >> "$GITHUB_ENV"
+          gh run download "$RUN" --dir dl
+          FILE=$(find dl -name 'ea-meet-backup-*.gpg' -o -name 'parley-db-*.gpg' | sort | tail -n 1)
+          [ -n "$FILE" ] || { echo "::error::That run has no backup file (it may be older than the keep period)."; exit 1; }
           mkdir dump
-          gpg --batch --decrypt --passphrase-fd 3 --pinentry-mode loopback backup.tar.gz.gpg 3<<<"$BACKUP_PASSPHRASE" | tar -xzf - -C dump
+          gpg --batch --decrypt --passphrase-fd 3 --pinentry-mode loopback "$FILE" 3<<<"$BACKUP_PASSPHRASE" | tar -xzf - -C dump
           ls -la dump
 
       - name: Restore (one transaction; nothing changes if any step fails)
@@ -77,4 +70,4 @@ jobs:
             --dbname "$RESTORE_DB_URL"
 
       - name: Summary
-        run: echo "Restored \`$BACKUP\` into the RESTORE_DB_URL database." >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Restored the database from backup run $RUN. Stored files are in the backup's storage folder; upload them to the new project's buckets." >> "$GITHUB_STEP_SUMMARY"

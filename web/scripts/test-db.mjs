@@ -302,3 +302,17 @@ await expectFail('E hides calls for B directly', E, `insert into public.hidden_c
 const live2 = (await as(B, `select public.start_call('${genW2}') as id`)).rows[0].id;
 await ok('a live call can’t be hidden (0)', B, `select public.hide_calls(array['${live2}']::uuid[]), (select count(*) from public.hidden_calls where call_id='${live2}') as n`);
 await ok('C (not a member) hides nothing (0)', C, `select public.hide_calls(array['${gcall}']::uuid[]), (select count(*) from public.hidden_calls where call_id='${gcall}') as n`);
+
+// ---------- #ea-meet-updates ----------
+await expectFail('members cannot post app updates', E, `select public.post_app_update('fake news', 'x1')`);
+await q(`set role service_role`);
+const welcome = (await db.query(`select count(*)::int as n from public.messages m join public.conversations c on c.id = m.conversation_id where c.name = 'ea-meet-updates' and m.body like '%Welcome%'`)).rows[0].n;
+const n1 = (await db.query(`select public.post_app_update('New: calls fixed', 'abc123') as n`)).rows[0].n;
+const n2 = (await db.query(`select public.post_app_update('New: calls fixed', 'abc123') as n`)).rows[0].n;
+const nws = (await db.query(`select count(*)::int as n from public.workspaces`)).rows[0].n;
+await q('reset role');
+check('running the migration made the channel with a welcome post', welcome > 0, true);
+check('server key posts an update to every workspace', n1 === nws, true);
+check('the same update is not posted twice', n2, 0);
+await ok('E sees the update in an admins-only channel', E, `select c.posting, m.body from public.messages m join public.conversations c on c.id = m.conversation_id where c.name = 'ea-meet-updates' and m.body = 'New: calls fixed'`);
+await expectFail('E (member) cannot post in it', E, `insert into public.messages (conversation_id, body) select c.id, 'hi' from public.conversations c join public.conversation_members cm on cm.conversation_id = c.id and cm.user_id = '${E}' where c.name = 'ea-meet-updates'`);

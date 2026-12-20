@@ -1,6 +1,6 @@
 # File sharing setup (Cloudflare R2)
 
-Parley keeps shared files in Cloudflare R2 (free up to 10 GB of storage, with no
+EA Meet keeps shared files in Cloudflare R2 (free up to 10 GB of storage, with no
 download fees). File bytes go straight between the browser and R2 using links
 that expire after a few minutes. The database decides who may get a link.
 
@@ -80,7 +80,7 @@ file. It should appear in the message and on the Files page.
 - Files can be up to 25 MB. Programs, scripts and web pages (`.exe`, `.bat`,
   `.js`, `.html`, `.svg` and similar) are refused, by both the app and the database.
 - Only images and PDFs open inside the app. Everything else downloads as a plain
-  file, so nothing uploaded can run as a web page in Parley.
+  file, so nothing uploaded can run as a web page in EA Meet.
 - The function checks each upload's real size in storage before the file can be sent.
 - Deleting a message removes its files right away, and their storage is cleared
   within a day. Uploads that were never sent are also cleared after a day.

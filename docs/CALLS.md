@@ -15,7 +15,7 @@ Supabase -> **SQL Editor -> New query**, paste the whole of
 
 ## 2. Try it
 
-Open Parley in two browsers (or on your phone), signed in as two people.
+Open EA Meet in two browsers (or on your phone), signed in as two people.
 
 - In a DM, press **Call**: the other person sees the incoming call and can accept.
 - In a channel or group, press **Start huddle**: everyone in it sees **Join huddle**.
@@ -54,7 +54,7 @@ LiveKit Cloud project, add the Supabase secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY`
 ## Good to know
 
 - **Encryption:** audio, video and screens are encrypted between the browsers (DTLS-SRTP)
-  and don't pass through any Parley server.
+  and don't pass through any EA Meet server.
 - **Notes** are stored in your Supabase database, visible only to the person who wrote
   them, until they share one to the call chat.
 - If someone closes the tab without hanging up, they drop out of the call after about

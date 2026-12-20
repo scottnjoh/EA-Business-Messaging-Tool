@@ -82,7 +82,7 @@ function seed(): Store {
     }),
     msg('m4', 'c-launch', 'u-ka', 'Morning huddle notes are in the doc. Main blocker: the onboarding email copy.', at(10, 31)),
     msg('m5', 'c-launch', 'u-sn', 'I’ll share my screen at 3pm to walk everyone through the onboarding flow. 👀', at(10, 38)),
-    msg('g1', 'c-general', 'u-ka', 'Welcome to Parley, everyone! 👋 This is our new home for chat and calls.', at(16, 0, -1), { reactions: { '🎉': ['u-ao', 'u-dm', 'u-lf', 'u-pn', 'u-sn'] } }),
+    msg('g1', 'c-general', 'u-ka', 'Welcome to EA Meet, everyone! 👋 This is our new home for chat and calls.', at(16, 0, -1), { reactions: { '🎉': ['u-ao', 'u-dm', 'u-lf', 'u-pn', 'u-sn'] } }),
     msg('g2', 'c-general', 'u-pn', 'Reminder: client town hall on Friday at 4pm.', at(8, 45)),
     msg('cs1', 'c-cs', 'u-pn', 'Northwind renewed for another year 🎉', at(15, 20, -1)),
     msg('cs2', 'c-cs', 'u-ka', 'Interview recording from this morning.', at(11, 5, -1), {

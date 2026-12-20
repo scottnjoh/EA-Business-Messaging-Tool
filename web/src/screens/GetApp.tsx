@@ -42,17 +42,17 @@ export function GetAppCard() {
   );
 }
 
-/** NEW: "Add Parley to your phone" card at the top of the phone's Chats list. */
+/** NEW: "Add EA Meet to your phone" card at the top of the phone's Chats list. */
 export function MobileGetApp() {
   const offer = useInstallOffer();
   const [how, setHow] = useState(false);
   if (offer.hidden || (offer.platform !== 'ios' && offer.platform !== 'android')) return null;
   const ios = offer.platform === 'ios';
   return (
-    <aside className="mgetapp" aria-label="Get the Parley app">
+    <aside className="mgetapp" aria-label="Get the EA Meet app">
       <span className="mgetapp-ic" aria-hidden="true">P</span>
       <div className="mgetapp-b">
-        <b>Put Parley on your home screen</b>
+        <b>Put EA Meet on your home screen</b>
         <small>Opens like an app, full screen, one tap away.</small>
         {how ? (
           <ol className="mgetapp-how">

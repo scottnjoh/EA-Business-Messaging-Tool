@@ -90,6 +90,6 @@ describe('forgot password', () => {
     render(<App />);
     await user.type(await screen.findByLabelText('Work email'), 'someone@acme.com');
     await user.click(screen.getByRole('button', { name: 'Send reset link' }));
-    expect(await screen.findByText(/If/)).toHaveTextContent('If someone@acme.com has a Parley account');
+    expect(await screen.findByText(/If/)).toHaveTextContent('If someone@acme.com has an EA Meet account');
   });
 });

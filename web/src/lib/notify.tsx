@@ -157,7 +157,7 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
     if (!me || !chat.ready) return;
     const all = Object.values(chat.messages).flat();
     if (!seen.current) {
-      seen.current = new Set(all.map((m) => m.id)); // what was there when you opened Parley
+      seen.current = new Set(all.map((m) => m.id)); // what was there when you opened EA Meet
       return;
     }
     const prefs = getPrefs();
@@ -179,7 +179,7 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
     if (sound && prefs.sounds) chime();
   }, [chat.messages, chat.ready, chat.conversations, chat.activeId, me, people]);
 
-  // Incoming calls while Parley is in the background (the ring card shows when it's in front).
+  // Incoming calls while EA Meet is in the background (the ring card shows when it's in front).
   const rung = useRef<string | null>(null);
   useEffect(() => {
     const call = calls.incoming;
@@ -187,7 +187,7 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
     rung.current = call.id;
     if (document.visibilityState === 'visible' || getPrefs().notify === 'none') return;
     const who = people.find((p) => p.id === call.startedBy)?.fullName ?? 'Someone';
-    desktopAlert(`${who} is calling`, 'Open Parley to answer.', `call-${call.id}`, () => {});
+    desktopAlert(`${who} is calling`, 'Open EA Meet to answer.', `call-${call.id}`, () => {});
   }, [calls.incoming, me, people]);
 
   // Meeting reminders, five minutes before.

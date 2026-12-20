@@ -1,5 +1,5 @@
 /* Tailwind v4, with the design's tokens exposed as utilities (bg-accent, text-muted, border-line, ...).
-   Preflight is left out so the design's own base styles in parley.css stay exactly as approved. */
+   Preflight is left out so the design's own base styles in ea-meet.css stay exactly as approved. */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);

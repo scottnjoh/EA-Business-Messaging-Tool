@@ -94,7 +94,7 @@ export function AppShell() {
 
   // Unread count in the browser tab's title.
   useEffect(() => {
-    document.title = totalUnread ? `(${totalUnread}) Parley` : 'Parley';
+    document.title = totalUnread ? `(${totalUnread}) EA Meet` : 'EA Meet';
   }, [totalUnread]);
 
   if (!me) return <div className="boot" role="status">Loading your workspace…</div>;

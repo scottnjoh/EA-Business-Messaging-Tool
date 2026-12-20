@@ -1,5 +1,5 @@
 {
-  "name": "parley",
+  "name": "ea-meet",
   "private": true,
   "description": "Cloudflare builds from the repo root: this builds the web app in web/, which wrangler.jsonc then serves.",
   "scripts": {

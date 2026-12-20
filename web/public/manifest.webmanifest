@@ -1,6 +1,6 @@
 {
-  "name": "Parley",
-  "short_name": "Parley",
+  "name": "EA Meet",
+  "short_name": "EA Meet",
   "description": "Team chat, audio calls, screen sharing and files.",
   "start_url": "./",
   "scope": "./",

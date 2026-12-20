@@ -110,7 +110,7 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
     },
     async sendSignInLink(email, remember) {
       localStorage.setItem(REMEMBER_KEY, remember ? '1' : '0');
-      // shouldCreateUser: false keeps Parley invite-only: unknown emails get nothing.
+      // shouldCreateUser: false keeps EA Meet invite-only: unknown emails get nothing.
       const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false, emailRedirectTo: redirect('/') } });
       // Only rate limits are shown; anything else would reveal whether the email has an account.
       if (error?.status === 429) throw new Error('Too many sign-in emails. Wait a minute and try again.');

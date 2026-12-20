@@ -1,4 +1,4 @@
-// Parley "files" Edge Function (Deno, runs on Supabase).
+// EA Meet "files" Edge Function (Deno, runs on Supabase).
 //
 // Hands out short-lived links to Cloudflare R2 so the browser can upload and download
 // file bytes directly, without them passing through the database:
@@ -11,7 +11,7 @@
 //
 // Secrets to set (Supabase -> Edge Functions -> Secrets):
 //   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, ALLOWED_ORIGINS (comma separated, e.g.
-//   http://localhost:5173,https://parley.pages.dev)
+//   http://localhost:5173,https://ea-meet.pages.dev)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { AwsClient } from 'npm:aws4fetch@1.0.20';
 

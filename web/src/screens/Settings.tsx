@@ -170,7 +170,7 @@ function NotificationSettings() {
   };
   return (
     <>
-      <Card title="Desktop alerts" note="Alerts show when Parley is in the background. Muted chats never alert.">
+      <Card title="Desktop alerts" note="Alerts show when EA Meet is in the background. Muted chats never alert.">
         <Choice name="Desktop alerts" value={prefs.notify} onChange={pick} options={[
           ['all', 'Every new message'],
           ['mentions', 'Direct messages and @mentions', 'Recommended'],
@@ -178,8 +178,8 @@ function NotificationSettings() {
         ]} />
         {prefs.notify !== 'none' && perm !== 'granted' ? (
           <div className="set-warn">
-            {perm === 'denied' ? 'Your browser is blocking alerts from Parley. Allow them in the browser’s site settings (the lock icon by the address).'
-              : perm === 'unsupported' ? 'This browser can’t show alerts. Parley still shows a badge and plays sounds.'
+            {perm === 'denied' ? 'Your browser is blocking alerts from EA Meet. Allow them in the browser’s site settings (the lock icon by the address).'
+              : perm === 'unsupported' ? 'This browser can’t show alerts. EA Meet still shows a badge and plays sounds.'
                 : <>Your browser needs your OK to show alerts. <button type="button" className="btn btn-primary btn-sm" onClick={() => void ask()}>Allow alerts</button></>}
           </div>
         ) : null}
@@ -257,7 +257,7 @@ function AudioSettings() {
         stop.current = () => {};
       };
     } catch {
-      setErr('Parley can’t use your microphone. Allow it in your browser’s site settings, and check one is plugged in.');
+      setErr('EA Meet can’t use your microphone. Allow it in your browser’s site settings, and check one is plugged in.');
     }
   };
 
@@ -336,7 +336,7 @@ function AppearanceSettings() {
   const prefs = usePrefs();
   return (
     <>
-      <Card title="Text size" note="Makes everything in Parley bigger on this device.">
+      <Card title="Text size" note="Makes everything in EA Meet bigger on this device.">
         <Choice<TextSize> name="Text size" value={prefs.textSize} onChange={(v) => setPrefs({ textSize: v })}
           options={[['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']]} />
       </Card>
@@ -393,7 +393,7 @@ function PrivacySettings() {
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => void backend.signOut()}><Icon name="logout" size={15} />Sign out on this device</button>
           {confirmAll ? (
             <>
-              <span>Sign out of Parley on every device?</span>
+              <span>Sign out of EA Meet on every device?</span>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmAll(false)}>Cancel</button>
               <button type="button" className="btn btn-danger btn-sm" onClick={() => void backend.signOutEverywhere()}>Sign out everywhere</button>
             </>
@@ -583,11 +583,11 @@ function AppSettings() {
         {offer.desktopUrl && available ? (
           <a className="btn btn-primary btn-sm" href={offer.desktopUrl} download><Icon name="download" size={15} />Download for {offer.platform === 'mac' ? 'Mac' : 'Windows'}</a>
         ) : offer.desktopUrl ? <p className="set-p">The desktop app isn’t ready to download yet. Your admin will share it soon.</p>
-          : <p className="set-p">The desktop app is for Windows. Open Parley on a Windows computer to download it.</p>}
+          : <p className="set-p">The desktop app is for Windows. Open EA Meet on a Windows computer to download it.</p>}
       </Card>
       <Card title="Phone" note="On iPhone: Safari → Share → Add to Home Screen. On Android: browser menu → Install app.">
-        {offer.canPrompt ? <button type="button" className="btn btn-primary btn-sm" onClick={() => void offer.prompt()}><Icon name="download" size={15} />Install Parley</button>
-          : <p className="set-p">Open Parley in your phone’s browser and add it to your home screen. It opens full screen, like an app.</p>}
+        {offer.canPrompt ? <button type="button" className="btn btn-primary btn-sm" onClick={() => void offer.prompt()}><Icon name="download" size={15} />Install EA Meet</button>
+          : <p className="set-p">Open EA Meet in your phone’s browser and add it to your home screen. It opens full screen, like an app.</p>}
       </Card>
     </>
   );

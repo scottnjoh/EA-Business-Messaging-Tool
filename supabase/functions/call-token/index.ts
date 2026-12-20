@@ -1,4 +1,4 @@
-// Parley "call-token" Edge Function (Deno, runs on Supabase).
+// EA Meet "call-token" Edge Function (Deno, runs on Supabase).
 //
 // Gives a member of a live call a LiveKit access token for that call's room:
 //   POST { callId } -> { url, token }

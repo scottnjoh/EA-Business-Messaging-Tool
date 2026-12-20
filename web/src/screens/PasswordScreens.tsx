@@ -29,7 +29,7 @@ export function ForgotPassword() {
       <h2>Reset your password</h2>
       {sent ? (
         <>
-          <p>If <b>{email.trim()}</b> has a Parley account, a reset link is on its way. It works for one hour.</p>
+          <p>If <b>{email.trim()}</b> has an EA Meet account, a reset link is on its way. It works for one hour.</p>
           <Link to="/login" className="btn btn-ghost btn-block"><Icon name="left" size={17} />Back to sign in</Link>
         </>
       ) : (

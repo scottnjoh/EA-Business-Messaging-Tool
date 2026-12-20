@@ -6,6 +6,6 @@ export const WORKSPACE: string = (import.meta.env.VITE_WORKSPACE_NAME as string 
  * served by the web app itself, e.g. Cloudflare Pages serving web/public/downloads/.
  */
 export const DESKTOP_DOWNLOADS = {
-  windows: (import.meta.env.VITE_DOWNLOAD_WINDOWS as string | undefined) || './downloads/Parley-Windows-Setup.exe',
+  windows: (import.meta.env.VITE_DOWNLOAD_WINDOWS as string | undefined) || './downloads/EA-Meet-Windows-Setup.exe',
   mac: (import.meta.env.VITE_DOWNLOAD_MAC as string | undefined) || '',
 };

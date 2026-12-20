@@ -13,7 +13,7 @@ import { WORKSPACE } from './config';
  * Never use this for real data: passwords here are a fixed demo value.
  */
 
-export const DEMO_PASSWORD = 'parley-demo1';
+export const DEMO_PASSWORD = 'eameet-demo1';
 /** The preview's pretend emailed sign-in code. */
 export const DEMO_SIGN_IN_CODE = '123456';
 

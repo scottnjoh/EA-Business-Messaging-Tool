@@ -1,6 +1,6 @@
 # Workspaces and sign-in setup (module 8)
 
-Parley is invite-only. The **owner** (the first account) creates workspaces. Each workspace has
+EA Meet is invite-only. The **owner** (the first account) creates workspaces. Each workspace has
 its own name, picture, people, admins, channels, groups, direct messages and meetings. People
 see only the workspaces they're added to, and only the people who share one with them.
 
@@ -39,7 +39,7 @@ Supabase's built-in sender only mails your own team and about two emails an hour
 2. In MailerSend: **Domains -> your domain -> SMTP -> Generate new user**. Keep the page open.
 3. In Supabase: **Authentication -> Emails -> SMTP Settings -> Enable custom SMTP** and copy in
    host `smtp.mailersend.net`, port `587`, the SMTP username and password, a sender address on
-   the verified domain (e.g. `no-reply@cm-ea.com`) and the sender name `Parley`.
+   the verified domain (e.g. `no-reply@cm-ea.com`) and the sender name `EA Meet`.
    Type the password straight into Supabase. Never paste it into chat, code or a `VITE_` variable.
 4. Raise **Authentication -> Rate Limits -> emails per hour** to what you need.
 5. **Invite links that never show "expired":** work email (Outlook, Gmail) often opens links

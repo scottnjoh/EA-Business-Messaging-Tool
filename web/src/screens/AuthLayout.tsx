@@ -15,7 +15,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       <div className="lpane" aria-hidden="false">
         <span className="blob login-blob" aria-hidden="true" />
         <div className="brand">
-          <span className="logo" style={{ margin: 0 }} aria-hidden="true">P</span>Parley
+          <span className="logo" style={{ margin: 0 }} aria-hidden="true">E</span>EA Meet
         </div>
         <h1>
           Conversations that <span>move work forward.</span>

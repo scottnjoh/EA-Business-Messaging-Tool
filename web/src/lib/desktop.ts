@@ -1,5 +1,5 @@
 /**
- * Small bits of glue for when Parley runs inside the desktop app (Tauri).
+ * Small bits of glue for when EA Meet runs inside the desktop app (Tauri).
  * The web app itself is unchanged; these only switch on inside the app window.
  */
 type TauriInternals = { invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> };

@@ -1,14 +1,14 @@
-# Parley desktop app
+# EA Meet desktop app
 
-The desktop app is the Parley web app in a native window, built with
+The desktop app is the EA Meet web app in a native window, built with
 [Tauri 2](https://tauri.app). On Windows it uses the built-in WebView2 (Edge), so the
 installer is small. Calls, screen sharing and file downloads work as in Edge.
 
 ## What people see
 
-1. In the web app, the sidebar card **Get Parley for Windows** -> **Download for Windows**.
-2. They run `Parley-Windows-Setup.exe`. It installs for that person only, so no
-   administrator rights are needed, and adds Parley to the Start menu.
+1. In the web app, the sidebar card **Get EA Meet for Windows** -> **Download for Windows**.
+2. They run `EA-Meet-Windows-Setup.exe`. It installs for that person only, so no
+   administrator rights are needed, and adds EA Meet to the Start menu.
 3. On the sign-in screen they choose **Email me a sign-in link**, then type the 6-digit
    code from the email (the link itself opens in the browser, so the app uses the code).
 
@@ -20,9 +20,9 @@ The GitHub Action in `.github/workflows/desktop.yml` builds it on GitHub's compu
    `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_WORKSPACE_NAME` and
    `VITE_PUBLIC_URL` (the public values only).
 2. Open **Actions -> Desktop app -> Run workflow** (pick the `dev` branch).
-3. When it finishes (about 10-15 minutes the first time), download **Parley-Windows-Setup**
+3. When it finishes (about 10-15 minutes the first time), download **EA-Meet-Windows-Setup**
    from the run's Artifacts.
-4. Put `Parley-Windows-Setup.exe` where the web app serves downloads: either
+4. Put `EA-Meet-Windows-Setup.exe` where the web app serves downloads: either
    `web/public/downloads/` before deploying, or upload it (for example to R2) and set
    `VITE_DOWNLOAD_WINDOWS` to its address. The sidebar card turns on by itself once the
    file is there.

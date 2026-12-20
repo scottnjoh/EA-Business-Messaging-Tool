@@ -135,9 +135,9 @@ function CheckEmail({ email, remember, onBack }: { email: string; remember: bool
     <AuthLayout>
       <h2>Check your email ✉️</h2>
       {inDesktopApp() ? (
-        <p>If <b>{email}</b> has a Parley account, an email is on its way. Type the 6-digit code from it below. It works once, for one hour.</p>
+        <p>If <b>{email}</b> has an EA Meet account, an email is on its way. Type the 6-digit code from it below. It works once, for one hour.</p>
       ) : (
-        <p>If <b>{email}</b> has a Parley account, a sign-in link is on its way. Open it on this device to sign in. It works once, for one hour.</p>
+        <p>If <b>{email}</b> has an EA Meet account, a sign-in link is on its way. Open it on this device to sign in. It works once, for one hour.</p>
       )}
       <form onSubmit={verify} noValidate>
         <Field id="code" label="Or enter the 6-digit code from the email" icon="lock" type="text" autoComplete="one-time-code" value={code} onChange={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} error={err} inputMode="numeric" />

@@ -51,7 +51,7 @@ function tinyPdf(title: string): Blob {
     '',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
   ];
-  const stream = `BT /F1 28 Tf 72 700 Td (${text}) Tj /F1 14 Tf 0 -40 Td (Parley preview file) Tj ET`;
+  const stream = `BT /F1 28 Tf 72 700 Td (${text}) Tj /F1 14 Tf 0 -40 Td (EA Meet preview file) Tj ET`;
   objs[3] = `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`;
   let out = '%PDF-1.4\n';
   const offsets: number[] = [];
@@ -95,5 +95,5 @@ export async function blobFor(f: FileMeta): Promise<Blob> {
     const img = await tinyImage(f.name);
     if (img) return img;
   }
-  return new Blob([`This is a sample file in the Parley preview: ${f.name}\n`], { type: 'text/plain' });
+  return new Blob([`This is a sample file in the EA Meet preview: ${f.name}\n`], { type: 'text/plain' });
 }

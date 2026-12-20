@@ -1,4 +1,4 @@
-// Cloudflare Worker that serves the Parley web app (static files only, no server code).
+// Cloudflare Worker that serves the EA Meet web app (static files only, no server code).
 // Cloudflare runs `npm run build` (root package.json builds web/), then `npx wrangler deploy`.
 {
   "name": "ea-meetingapp",

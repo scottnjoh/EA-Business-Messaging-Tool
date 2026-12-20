@@ -1,4 +1,4 @@
-// Parley "invite" Edge Function (Deno, runs on Supabase).
+// EA Meet "invite" Edge Function (Deno, runs on Supabase).
 //
 //   POST { email, workspaceId } -> { ok }   Emails an invite to join a workspace. Its admins only.
 //   (People who already have an account are added in the app, without this function.)
@@ -8,7 +8,7 @@
 //
 // Secrets to set (Supabase -> Edge Functions -> Secrets):
 //   ALLOWED_ORIGINS (comma separated), INVITE_REDIRECT_URL (the web app address, e.g.
-//   https://parley.pages.dev/#/accept-invite)
+//   https://ea-meet.pages.dev/#/accept-invite)
 // Turn "Enforce JWT verification" off for this function; it checks the caller itself.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 

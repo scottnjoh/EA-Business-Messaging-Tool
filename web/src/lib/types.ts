@@ -1,4 +1,4 @@
-/** Shared domain types for Parley. */
+/** Shared domain types for EA Meet. */
 
 export type PresenceStatus = 'online' | 'away' | 'offline';
 

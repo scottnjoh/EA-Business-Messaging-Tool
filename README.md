@@ -22,7 +22,7 @@ An internal, Slack-like business messaging app for the team.
 | Later | Tauri (Windows), Capacitor (iOS / Android) |
 
 The design source of truth is `demo-ui/parley-demo.html` and `Parley-Demo-Interface.pdf`
-in the project files. `web/src/styles/parley.css` is that design's CSS, copied verbatim.
+in the project files. `web/src/styles/ea-meet.css` is that design's CSS, copied verbatim.
 
 ## Run it
 
@@ -36,7 +36,7 @@ npm run dev
 
 Open http://localhost:5173. With no Supabase keys the app runs in **demo mode**:
 everything stays in your browser. Sign in as `scotty@acme.com` with password
-`parley-demo1` (also amara@, daniel@, lea@, kofi@, priya@acme.com).
+`eameet-demo1` (also amara@, daniel@, lea@, kofi@, priya@acme.com).
 
 Other commands (in `web/`): `npm test` (unit and UI flow tests), `npm run typecheck`,
 `npm run build` (static site in `web/dist`).
@@ -46,13 +46,13 @@ Other commands (in `web/`): `npm test` (unit and UI flow tests), `npm run typech
 1. Create a project at supabase.com.
 2. In the SQL editor, run each file in `supabase/migrations/` in order (oldest first).
 3. Authentication -> Sign In / Providers: turn **off** "Allow new users to sign up"
-   (Parley is invite-only). Authentication -> URL Configuration: add your site URL.
+   (EA Meet is invite-only). Authentication -> URL Configuration: add your site URL.
 4. Copy `web/.env.example` to `web/.env.local` and fill in `VITE_SUPABASE_URL` and
    `VITE_SUPABASE_ANON_KEY` (Project Settings -> API).
 5. Optional demo people: set `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `DEMO_PASSWORD`
    in your shell and run `npm run seed`. Never put the service-role key in a `VITE_` variable.
 6. Invite real people from Authentication -> Users -> Invite. The email link opens
-   Parley's "Join your team" screen, where they set their name and password.
+   EA Meet's "Join your team" screen, where they set their name and password.
 
 ## Backups
 
@@ -100,8 +100,8 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 - "Return to call" bar on phones when a call is minimised.
 - "Email me a sign-in link" on the sign-in screen, and a "Check your email" screen with a
   6-digit code box (see [docs/SIGN-IN.md](docs/SIGN-IN.md)).
-- "Get Parley for Windows" card in the sidebar, and "Put Parley on your home screen" card
-  on phones. Parley can be installed on phones from the browser (web app manifest).
+- "Get EA Meet for Windows" card in the sidebar, and "Put EA Meet on your home screen" card
+  on phones. EA Meet can be installed on phones from the browser (web app manifest).
 
 ### Design changes (to confirm)
 

@@ -1,6 +1,6 @@
 /*
  * Additions for the real app, written in the design's visual language and tokens.
- * parley.css (the approved design) is untouched apart from letting its link
+ * ea-meet.css (the approved design) is untouched apart from letting its link
  * styles apply to <button>s too. Everything here is either:
  *  - plumbing the static mockup didn't need (real inputs, focus rings, disabled states), or
  *  - a NEW element the design doesn't include (marked NEW).

@@ -32,7 +32,13 @@ Do these once, in this order. Steps 1 to 4 are on websites; nothing is installed
    button and automatic updates need a public place. Choose one:
    - **A. Make this repository public** (simplest; GitHub Actions then also costs no
      minutes). *Settings -> General -> Danger Zone -> Change visibility -> Public.* Everyone
-     can then read the code. Check first that nothing secret was ever committed.
+     can then read the code, its history, the pull requests and the Actions run pages.
+     Before doing it:
+     - Check that nothing secret was ever committed (the Supabase URL and publishable key
+       in `web/.env.production` are meant to be public; they are in the web app already).
+     - Know that the nightly database backup can no longer be kept on GitHub: in a public
+       repository anyone signed in could download it, so the backup then needs Cloudflare
+       R2 (see [docs/BACKUPS.md](../docs/BACKUPS.md)).
    - **B. Keep it private and use a second, public repository that only holds installers.**
      1. Create a public repository, for example `ea-meet-releases`, with a README.
      2. Create a token that may write to it: your GitHub profile picture -> *Settings ->

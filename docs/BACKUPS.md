@@ -9,7 +9,10 @@ It's free and needs no card.
 - **When:** every day at 02:00 UTC (03:00 in Douala). You can also run it any time from
   GitHub → *Actions* → *Database backup* → *Run workflow*.
 - **Where:** on GitHub, attached to each run (open the run → *Artifacts*), named like
-  `ea-meet-backup-2026-12-17T0200Z.tar.gz.gpg`. The repository is private.
+  `ea-meet-backup-2026-12-17T0200Z.tar.gz.gpg`. This only happens while the repository is
+  **private**. In a public repository anyone signed in to GitHub could download a run's
+  Artifacts, so the backup then refuses to keep a copy on GitHub: it goes to Cloudflare R2
+  only (below), and fails with a clear message if R2 isn't set up.
 - **Encrypted:** with your `BACKUP_PASSPHRASE` (AES-256). **If you lose the passphrase,
   the backups can't be opened.** Keep it in your password manager.
 - **Kept for:** 30 days (`RETENTION_DAYS` in the workflow). GitHub's free plan has 500 MB

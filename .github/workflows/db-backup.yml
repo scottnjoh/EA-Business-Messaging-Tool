@@ -53,6 +53,24 @@ jobs:
             exit 1
           fi
 
+      # In a public repository anyone signed in to GitHub can download a run's Artifacts,
+      # so the backup is only kept on GitHub while this repository is private.
+      # If the check itself fails, it counts as public (safe side).
+      - name: Check where the backup may be kept
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          private=$(gh api "repos/$GITHUB_REPOSITORY" --jq .private 2>/dev/null || echo unknown)
+          if [ "$private" = "true" ]; then
+            echo "KEEP_ON_GITHUB=true" >> "$GITHUB_ENV"
+          elif [ -n "$AWS_ACCESS_KEY_ID" ] && [ -n "$R2_BUCKET" ]; then
+            echo "KEEP_ON_GITHUB=false" >> "$GITHUB_ENV"
+            echo "::notice::This repository is public, so the backup goes to R2 only."
+          else
+            echo "::error::This repository is public, so backups can't be kept on GitHub (anyone signed in could download them). Set up the R2 copy or make the repository private again (see docs/BACKUPS.md)."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
 
       - uses: supabase/setup-cli@v1
@@ -85,6 +103,7 @@ jobs:
           ls -la "$NAME"
 
       - name: Keep on GitHub
+        if: env.KEEP_ON_GITHUB == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.NAME }}
@@ -106,4 +125,9 @@ jobs:
           done
 
       - name: Summary
-        run: echo "Backup \`$NAME\` saved under this run's Artifacts (kept $RETENTION_DAYS days)." >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          if [ "$KEEP_ON_GITHUB" = "true" ]; then
+            echo "Backup \`$NAME\` saved under this run's Artifacts (kept $RETENTION_DAYS days)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Backup \`$NAME\` saved in R2 (kept $RETENTION_DAYS days). Not kept on GitHub because this repository is public." >> "$GITHUB_STEP_SUMMARY"
+          fi

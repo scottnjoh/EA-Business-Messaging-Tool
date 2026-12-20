@@ -188,7 +188,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     const c = conversations.find((x) => x.id === activeId);
     const last = activeMessages?.[activeMessages.length - 1];
     if (!c || !last || (c.lastReadAt[me] ?? '') >= last.createdAt) return;
-    const at = new Date().toISOString();
+    // If this device's clock is behind the server's, the newest message can look like it's from
+    // the future: mark read up to that message, or this would run again on every update.
+    const now = new Date().toISOString();
+    const at = now > last.createdAt ? now : last.createdAt;
     setRead(activeId, me, at);
     api.markRead(activeId).catch(() => {});
   }, [api, activeId, activeMessages, conversations, me, setRead]);

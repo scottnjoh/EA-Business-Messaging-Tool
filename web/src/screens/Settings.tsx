@@ -5,6 +5,7 @@ import { useChat } from '../lib/chat';
 import { conversationTitle } from '../lib/chatRules';
 import { formatBytes, STORAGE_QUOTA_BYTES } from '../lib/files';
 import { useInstallOffer } from '../lib/install';
+import { checkForUpdate, inDesktopApp, installUpdate, useAutostart, useDesktopUpdate, useDesktopVersion } from '../lib/desktop';
 import { setPrefs, usePrefs, type NotifyLevel, type TextSize } from '../lib/prefs';
 import type { Profile } from '../lib/types';
 import { validateAvatar, validateEmail, validateNewPassword } from '../lib/validation';
@@ -151,6 +152,7 @@ function ProfileSettings() {
 // ---------------------------------------------------------------- Notifications
 
 function permission(): NotificationPermission | 'unsupported' {
+  if (inDesktopApp()) return 'granted'; // the desktop app shows Windows alerts; there's nothing to allow
   return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
 }
 
@@ -575,20 +577,66 @@ function WorkspaceSettings() {
 // ---------------------------------------------------------------- Get the app
 
 function AppSettings() {
+  return (
+    <>
+      {inDesktopApp() ? <ThisDesktopApp /> : <DesktopDownload />}
+      <PhoneInstall />
+    </>
+  );
+}
+
+/** Inside the desktop app: its version, updates, and starting with Windows. */
+function ThisDesktopApp() {
+  const version = useDesktopVersion();
+  const update = useDesktopUpdate();
+  const autostart = useAutostart();
+  const busy = update.status === 'checking' || update.status === 'installing';
+  return (
+    <>
+      <Card title="EA Meet for Windows" note="EA Meet looks for updates by itself and tells you when one is ready.">
+        <p className="set-p">
+          {version ? `Version ${version}. ` : null}
+          {update.status === 'ready' ? `Version ${update.version} is ready to install.`
+            : update.status === 'installing' ? `Updating…${update.percent ? ` ${update.percent}%` : ''}`
+              : update.status === 'current' ? 'You have the latest version.'
+                : update.status === 'error' ? update.message
+                  : update.status === 'checking' ? 'Checking…' : null}
+        </p>
+        {update.status === 'ready' || (update.status === 'error' && update.version) ? (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void installUpdate()}><Icon name="download" size={15} />Update and restart</button>
+        ) : (
+          <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void checkForUpdate(true)}>Check for updates</button>
+        )}
+      </Card>
+      <Card title="Start-up" note="Closing the window keeps EA Meet running next to the clock, so calls and alerts still arrive. To close it completely, right-click the EA icon there and choose Quit EA Meet.">
+        <div className="toggles one">
+          <Toggle icon="monitor" label="Start EA Meet when I sign in to Windows" on={autostart.on === true} disabled={autostart.on === null} onChange={(v) => void autostart.set(v).catch(() => {})} />
+        </div>
+      </Card>
+    </>
+  );
+}
+
+/** In a browser: the download for this computer. */
+function DesktopDownload() {
   const offer = useInstallOffer();
   const available = useAvailable(offer.desktopUrl);
   return (
-    <>
-      <Card title="Desktop app" note="Calls and alerts keep working when your browser is closed. Sign in with an emailed code.">
-        {offer.desktopUrl && available ? (
-          <a className="btn btn-primary btn-sm" href={offer.desktopUrl} download><Icon name="download" size={15} />Download for {offer.platform === 'mac' ? 'Mac' : 'Windows'}</a>
-        ) : offer.desktopUrl ? <p className="set-p">The desktop app isn’t ready to download yet. Your admin will share it soon.</p>
-          : <p className="set-p">The desktop app is for Windows. Open EA Meet on a Windows computer to download it.</p>}
-      </Card>
-      <Card title="Phone" note="On iPhone: Safari → Share → Add to Home Screen. On Android: browser menu → Install app.">
-        {offer.canPrompt ? <button type="button" className="btn btn-primary btn-sm" onClick={() => void offer.prompt()}><Icon name="download" size={15} />Install EA Meet</button>
-          : <p className="set-p">Open EA Meet in your phone’s browser and add it to your home screen. It opens full screen, like an app.</p>}
-      </Card>
-    </>
+    <Card title="Desktop app" note="Calls and alerts keep working when your browser is closed. Sign in with your password or an emailed link.">
+      {offer.desktopUrl && available ? (
+        <a className="btn btn-primary btn-sm" href={offer.desktopUrl} download><Icon name="download" size={15} />Download for {offer.platform === 'mac' ? 'Mac' : 'Windows'}</a>
+      ) : offer.desktopUrl ? <p className="set-p">The desktop app isn’t ready to download yet. Your admin will share it soon.</p>
+        : <p className="set-p">The desktop app is for Windows. Open EA Meet on a Windows computer to download it.</p>}
+    </Card>
+  );
+}
+
+function PhoneInstall() {
+  const offer = useInstallOffer();
+  return (
+    <Card title="Phone" note="On iPhone: Safari → Share → Add to Home Screen. On Android: browser menu → Install app.">
+      {offer.canPrompt ? <button type="button" className="btn btn-primary btn-sm" onClick={() => void offer.prompt()}><Icon name="download" size={15} />Install EA Meet</button>
+        : <p className="set-p">Open EA Meet in your phone’s browser and add it to your home screen. It opens full screen, like an app.</p>}
+    </Card>
   );
 }

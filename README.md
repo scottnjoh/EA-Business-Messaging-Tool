@@ -19,7 +19,8 @@ An internal, Slack-like business messaging app for the team.
 | File storage | Supabase Storage, private `files` bucket (moved from R2 in migration 7) |
 | Calls and screen share (WebRTC, with its own TURN relays) | LiveKit Cloud, free plan (modules 5 and 6) |
 | Web hosting | Cloudflare Worker `ea-meetingapp` (static files, `wrangler.jsonc`) |
-| Later | Tauri (Windows), Capacitor (iOS / Android) |
+| Windows app | Tauri 2 (`desktop/`), released through GitHub Releases |
+| Later | Capacitor (iOS / Android) |
 
 The design source of truth is `demo-ui/parley-demo.html` and `Parley-Demo-Interface.pdf`
 in the project files. `web/src/styles/ea-meet.css` is that design's CSS, copied verbatim.
@@ -132,8 +133,12 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 
 ## Desktop app
 
-The Windows app (Tauri) lives in `desktop/`. See [desktop/README.md](desktop/README.md) for how
-the installer is built and offered from the web app.
+EA Meet for Windows (Tauri 2) lives in `desktop/`. It bundles the build of `web/` and adds
+Windows alerts, a tray icon with an unread badge, start with Windows, `eameet://` links,
+a Save dialog and updates from GitHub Releases.
+
+- [desktop/README.md](desktop/README.md): one-time setup, how to release a version, how updates work.
+- [docs/DESKTOP-USER-GUIDE.md](docs/DESKTOP-USER-GUIDE.md): what to send people (install, first sign-in, the Windows warning).
 
 ## Hosting (Cloudflare Worker)
 

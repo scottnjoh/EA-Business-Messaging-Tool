@@ -14,11 +14,11 @@ it. For your team, connect an email service with a free tier (for example Resend
 Brevo) under **Authentication -> Emails -> SMTP Settings**, then raise the hourly limit
 under **Authentication -> Rate Limits**.
 
-### Add the code to the email (for the desktop app)
+### Add the code to the email
 
-The link signs you in inside the browser that opens it. The desktop app signs in with
-the 6-digit code instead. In **Authentication -> Emails -> Templates -> Magic Link**, add
-a line such as:
+The link signs you in wherever it opens. The 6-digit code works anywhere, for example to
+sign in to the desktop app from an email you read on your phone. In **Authentication ->
+Emails -> Templates -> Magic Link**, add a line such as:
 
     Or enter this code in EA Meet: {{ .Token }}
 
@@ -27,15 +27,31 @@ a line such as:
 ### Allowed addresses
 
 **Authentication -> URL Configuration -> Redirect URLs** must include every address
-EA Meet runs at (for example `http://localhost:5173` and your Cloudflare Pages address),
+EA Meet runs at (for example `http://localhost:5173` and your Cloudflare address),
 or the link opens the wrong page.
+
+For the desktop app, also add `eameet://auth-callback`. A sign-in or password-reset email
+asked for from the desktop app then opens the desktop app. Without it, Supabase sends
+those links to the web app instead, which still works.
+
+### Email links and the desktop app
+
+| Email | Asked for from | The link opens |
+|---|---|---|
+| Sign-in link, password reset | the web app | the web app |
+| Sign-in link, password reset | the desktop app | the desktop app (`eameet://auth-callback`) |
+| Invite | an admin, anywhere | the web page "You're invited". On a Windows computer it also offers **Open this in the app** |
+
+An invite always opens the web page first because the new person may not have the desktop
+app yet. The invite isn't used up until they press **Set up my account** there or in the app.
 
 ## "Get the app"
 
 - **Computers:** a small card at the bottom of the sidebar offers the desktop app for
-  Windows (and Mac once there is a Mac build). The button downloads the installer from
-  `web/public/downloads/` (or the address in `VITE_DOWNLOAD_WINDOWS` /
-  `VITE_DOWNLOAD_MAC`). Until an installer is there, the card says "coming soon".
+  Windows. The button downloads the installer from the latest GitHub release of the
+  repository named in `VITE_DESKTOP_RELEASES_REPO` (see [desktop/README.md](../desktop/README.md)).
+  Until a public release exists, the card says "coming soon". People install it with
+  [DESKTOP-USER-GUIDE.md](DESKTOP-USER-GUIDE.md).
 - **Phones:** a card at the top of Chats offers "Put EA Meet on your home screen". On
   Android it uses the browser's own Install button; on iPhone it shows the two taps
   (Share, then Add to Home Screen). EA Meet then opens full screen like an app.

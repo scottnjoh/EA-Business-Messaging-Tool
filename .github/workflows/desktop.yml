@@ -1,27 +1,85 @@
 # Builds the EA Meet Windows installer on GitHub's own computers, so nobody needs Rust or
-# Visual Studio installed locally. Run it from the Actions tab ("Run workflow"), or push a
-# tag like desktop-v0.1.0. The installer appears under the run's "Artifacts".
+# Visual Studio installed, and publishes it as a GitHub Release. Installed copies of
+# EA Meet find the newest release by themselves and offer to update.
 #
-# Repository variables to set first (Settings -> Secrets and variables -> Actions -> Variables):
-#   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY  - the same public values as web/.env.local
-#   VITE_WORKSPACE_NAME                        - e.g. "Acme Advisory"
-#   VITE_PUBLIC_URL                            - where the web app is hosted (for email links)
-# Never put the service_role key, database password, R2 or LiveKit secrets here.
+# To release a new version (steps with pictures in desktop/README.md):
+#   Actions -> Desktop app -> Run workflow -> type the version, e.g. 0.3.0 -> Run.
+#   (Pushing a tag named desktop-v0.3.0 does the same.)
+# Leaving the version empty makes a test installer only (under the run's Artifacts),
+# and so does every pull request that changes the desktop app.
+#
+# Needs one repository secret (Settings -> Secrets and variables -> Actions -> Secrets):
+#   TAURI_SIGNING_PRIVATE_KEY           the update key. EA Meet only installs updates signed with it.
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  only if the key was made with a password.
+# Optional, to keep installers in a separate public repository (desktop/README.md):
+#   variable DESKTOP_RELEASES_REPO  e.g. scottnjoh/ea-meet-releases
+#   secret   RELEASES_TOKEN         a token that may create releases there
+# The app is built with the public settings in web/.env.production, the same as the web app.
+# Never put the service_role key or any other secret in a variable or in that file.
 name: Desktop app
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, e.g. 0.3.0. Leave empty for a test build (no release).'
+        required: false
+        type: string
   push:
     tags: ['desktop-v*']
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
 
 permissions:
-  contents: read
+  contents: write # to create the release and attach the installer
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      RELEASES_REPO: ${{ vars.DESKTOP_RELEASES_REPO || github.repository }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: plan
+        env:
+          TYPED: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/desktop-v* ]]; then
+            version="${GITHUB_REF_NAME#desktop-v}"; release=true
+          elif [[ -n "$TYPED" ]]; then
+            version="${TYPED#desktop-}"; version="${version#v}"; release=true
+          else
+            version="$(node -p "require('./desktop/src-tauri/tauri.conf.json').version")"; release=false
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$version' is not a version. Use three numbers with dots, like 0.3.0."
+            exit 1
+          fi
+          signed=false
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then signed=true; fi
+          if [[ "$release" == true && "$signed" == false ]]; then
+            echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY secret before releasing (desktop/README.md, 'One-time setup'). Without it, installed copies of EA Meet can't update."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
+          echo "tag=desktop-v$version" >> "$GITHUB_OUTPUT"
+          echo "EA Meet $version (release: $release, signed for updates: $signed, releases in: $RELEASES_REPO)"
 
       - uses: actions/setup-node@v4
         with:
@@ -33,14 +91,14 @@ jobs:
 
       - name: Build the web app
         working-directory: web
-        env:
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
-          VITE_WORKSPACE_NAME: ${{ vars.VITE_WORKSPACE_NAME }}
-          VITE_PUBLIC_URL: ${{ vars.VITE_PUBLIC_URL }}
         run: |
           npm ci
           npx vite build
+          # The desktop app must talk to the real Supabase project, never the built-in demo.
+          if ! grep -rqs "supabase.co" dist/assets; then
+            echo "::error::The web app was built without the Supabase settings in web/.env.production."
+            exit 1
+          fi
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -50,19 +108,51 @@ jobs:
 
       - name: Build the installer
         working-directory: desktop
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          SIGNED: ${{ steps.plan.outputs.signed }}
         run: |
           npm ci
-          npx tauri build
+          # This build's version, where it looks for updates, and whether it's signed for them.
+          node -e "
+            const fs = require('fs');
+            fs.writeFileSync('build.conf.json', JSON.stringify({
+              version: process.env.VERSION,
+              bundle: { createUpdaterArtifacts: process.env.SIGNED === 'true' },
+              plugins: { updater: { endpoints: ['https://github.com/' + process.env.RELEASES_REPO + '/releases/latest/download/latest.json'] } },
+            }));
+          "
+          npx tauri build --config build.conf.json
 
-      - name: Name the installer
-        shell: pwsh
-        run: |
-          $exe = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
-          New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item $exe.FullName out/EA-Meet-Windows-Setup.exe
+      - name: Name the installer and describe the update
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          SIGNED: ${{ steps.plan.outputs.signed }}
+        run: node desktop/scripts/collect-release.mjs desktop/src-tauri/target/release/bundle/nsis out
 
       - uses: actions/upload-artifact@v4
         with:
           name: EA-Meet-Windows-Setup
-          path: out/EA-Meet-Windows-Setup.exe
+          path: out/
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the release
+        if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN || github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$RELEASES_REPO" > /dev/null 2>&1; then
+            # Run again for the same version: replace its files.
+            gh release upload "$TAG" out/EA-Meet-Windows-Setup.exe out/latest.json --repo "$RELEASES_REPO" --clobber
+          else
+            target=()
+            if [[ "$RELEASES_REPO" == "$GITHUB_REPOSITORY" ]]; then target=(--target "$GITHUB_SHA"); fi
+            gh release create "$TAG" out/EA-Meet-Windows-Setup.exe out/latest.json \
+              --repo "$RELEASES_REPO" "${target[@]}" --latest \
+              --title "EA Meet $VERSION for Windows" --notes-file out/notes.md
+          fi
+          echo "Released: https://github.com/$RELEASES_REPO/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

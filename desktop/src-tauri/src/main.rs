@@ -1,20 +1,229 @@
 // EA Meet desktop: the same web app, bundled into a native window (WebView2 on Windows).
+//
+// Everything people see is the web app in ../../web. This file only adds what a browser
+// tab can't do: a tray icon with an unread badge, staying open in the background so calls
+// and alerts still arrive, start at sign-in, eameet:// links, a Save dialog for downloads,
+// and updates. The web app talks to it through web/src/lib/desktop.ts.
+
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use tauri::Manager;
+use tauri::{
+    image::Image,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
+    webview::{PermissionKind, PermissionResponse},
+    AppHandle, Emitter, Manager, UserAttentionType, WindowEvent,
+};
+use tauri_plugin_dialog::DialogExt;
+
+const MAIN: &str = "main";
+const TRAY: &str = "main";
+/// Windows starts EA Meet with this when "Start EA Meet when I sign in" is on: stay in the tray.
+const HIDDEN_ARG: &str = "--hidden";
+
+const TRAY_ICON: &[u8] = include_bytes!("../icons/tray.png");
+const TRAY_ICON_UNREAD: &[u8] = include_bytes!("../icons/tray-unread.png");
+
+/// Small red count shown on the taskbar button.
+#[cfg(windows)]
+fn badge(count: u32) -> Option<&'static [u8]> {
+    Some(match count {
+        0 => return None,
+        1 => include_bytes!("../icons/badge-1.png"),
+        2 => include_bytes!("../icons/badge-2.png"),
+        3 => include_bytes!("../icons/badge-3.png"),
+        4 => include_bytes!("../icons/badge-4.png"),
+        5 => include_bytes!("../icons/badge-5.png"),
+        6 => include_bytes!("../icons/badge-6.png"),
+        7 => include_bytes!("../icons/badge-7.png"),
+        8 => include_bytes!("../icons/badge-8.png"),
+        9 => include_bytes!("../icons/badge-9.png"),
+        _ => include_bytes!("../icons/badge-9plus.png"),
+    })
+}
+
+/// Brings the window back (from the tray or the taskbar) and puts it in front.
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// The web app calls this when someone clicks an alert.
+#[tauri::command]
+fn show_window(app: AppHandle) {
+    show_main(&app);
+}
+
+/// An incoming call: bring the window back without taking the keyboard away from what the
+/// person is typing in, and flash the taskbar button until they look.
+#[tauri::command]
+fn call_attention(app: AppHandle) {
+    if let Some(w) = app.get_webview_window(MAIN) {
+        if !w.is_visible().unwrap_or(true) {
+            let _ = w.show();
+        }
+        if w.is_minimized().unwrap_or(false) {
+            let _ = w.unminimize();
+        }
+        let _ = w.request_user_attention(Some(UserAttentionType::Critical));
+    }
+}
+
+/// Unread messages: a red dot on the tray icon and the count on the taskbar button.
+#[tauri::command]
+fn set_unread(app: AppHandle, count: u32) {
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        let icon = if count > 0 { TRAY_ICON_UNREAD } else { TRAY_ICON };
+        let _ = tray.set_icon(Image::from_bytes(icon).ok());
+        let tip = match count {
+            0 => "EA Meet".to_string(),
+            1 => "EA Meet: 1 unread message".to_string(),
+            n => format!("EA Meet: {n} unread messages"),
+        };
+        let _ = tray.set_tooltip(Some(tip));
+    }
+    #[cfg(windows)]
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.set_overlay_icon(badge(count).and_then(|b| Image::from_bytes(b).ok()));
+    }
+}
+
+/// Download: ask where to save (starting in Downloads), then write the file there.
+/// The file's bytes are the request body; its name comes in the x-file-name header.
+/// Returns the saved path, or nothing if the person pressed Cancel.
+#[tauri::command]
+async fn save_file(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Option<String>, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("No file was sent.".into());
+    };
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| percent_encoding::percent_decode_str(v).decode_utf8_lossy().into_owned())
+        .map(|n| safe_file_name(&n))
+        .unwrap_or_else(|| "download".into());
+
+    let mut dialog = app.dialog().file().set_title("Save file").set_file_name(&name);
+    if let Ok(dir) = app.path().download_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    if let Some(ext) = std::path::Path::new(&name).extension().and_then(|e| e.to_str()) {
+        dialog = dialog.add_filter(format!("{} file", ext.to_uppercase()), &[ext]);
+    }
+    let Some(picked) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| format!("Could not save the file: {e}"))?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// A file name only: no folders, and none of the characters Windows refuses.
+fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| if c.is_control() || r#"\/:*?"<>|"#.contains(c) { '_' } else { c })
+        .collect();
+    let cleaned = cleaned.trim().trim_matches('.').to_string();
+    if cleaned.is_empty() { "download".into() } else { cleaned }
+}
+
+/// Really close EA Meet (closing the window only hides it in the tray).
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
 
 fn main() {
     tauri::Builder::default()
-        // Opening EA Meet again brings the existing window forward instead of starting a second copy.
+        // Must be first. Opening EA Meet again (the Start menu, an eameet:// link, or a
+        // clicked alert) brings the running window forward instead of starting a second copy.
+        // Links are handed to the deep-link plugin, which tells the web app.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            show_main(app);
+            let _ = app.emit("desktop://activated", ());
         }))
-        // Lets links in messages open in the person's normal browser.
+        // eameet:// links (invite, password reset and sign-in emails).
+        .plugin(tauri_plugin_deep_link::init())
+        // Links in messages open in the person's normal browser.
         .plugin(tauri_plugin_opener::init())
+        // Windows alerts for new messages and incoming calls.
+        .plugin(tauri_plugin_notification::init())
+        // "Start EA Meet when I sign in to Windows" (Settings). Starts in the tray.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec![HIDDEN_ARG]),
+        ))
+        // The Save dialog for downloads.
+        .plugin(tauri_plugin_dialog::init())
+        // Updates from GitHub Releases, checked against the public key in tauri.conf.json.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        // Calls: EA Meet's own pages may use the microphone and camera without the
+        // "tauri.localhost wants to use your microphone" question a browser would ask.
+        // (Windows' own privacy switches under Settings > Privacy still apply.)
+        .on_permission_request(|webview, kind| {
+            let ours = webview
+                .url()
+                .map(|u| matches!(u.host_str(), Some("tauri.localhost") | Some("localhost")))
+                .unwrap_or(false);
+            match kind {
+                PermissionKind::Microphone | PermissionKind::Camera if ours => PermissionResponse::Allow,
+                _ => PermissionResponse::Default,
+            }
+        })
+        .invoke_handler(tauri::generate_handler![show_window, call_attention, set_unread, save_file, quit])
+        .setup(|app| {
+            // While developing (tauri dev) there is no installer to register eameet:// links.
+            #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let _ = app.deep_link().register_all();
+            }
+
+            // Tray icon: click to open, right-click for the menu.
+            let open = MenuItem::with_id(app, "open", "Open EA Meet", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit EA Meet", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])?;
+            TrayIconBuilder::with_id(TRAY)
+                .icon(Image::from_bytes(TRAY_ICON)?)
+                .tooltip("EA Meet")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "open" => show_main(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        show_main(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
+            // The window starts hidden (tauri.conf.json) so that starting with Windows can
+            // leave it in the tray. Any other start shows it straight away.
+            if !std::env::args().any(|a| a == HIDDEN_ARG) {
+                show_main(app.handle());
+            }
+            Ok(())
+        })
+        // Closing the window keeps EA Meet running in the tray, so calls and alerts still
+        // arrive. "Quit EA Meet" in the tray menu closes it for real.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == MAIN {
+                    api.prevent_close();
+                    let _ = window.hide();
+                    let _ = window.app_handle().emit("desktop://hidden-to-tray", ());
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("EA Meet could not start");
 }

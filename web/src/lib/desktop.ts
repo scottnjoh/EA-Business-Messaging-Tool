@@ -276,7 +276,7 @@ export async function checkForUpdate(manual = false): Promise<void> {
     updateState.set(pendingUpdate ? { status: 'ready', version: pendingUpdate.version } : { status: 'current' });
   } catch {
     // Offline, or no release published yet: only worth mentioning when the person asked.
-    if (manual) updateState.set({ status: 'error', message: 'Couldn’t check for updates. Check your internet connection and try again.' });
+    if (manual) updateState.set({ status: 'error', message: 'Couldn’t check for updates just now. Try again in a little while.' });
   }
 }
 

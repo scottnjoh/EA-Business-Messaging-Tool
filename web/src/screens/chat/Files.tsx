@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { FileViewer } from './FileViewer';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
+import { saveWithDialog } from '../../lib/desktop';
 import { conversationTitle, dayLabel, timeLabel } from '../../lib/chatRules';
 import {
   MAX_FILES_PER_MESSAGE, STORAGE_QUOTA_BYTES, fileBadge, fileProblem, formatBytes, isImage, type FileGroup,
@@ -51,6 +52,8 @@ export function useDownload() {
     async (f: FileMeta) => {
       try {
         const url = await chat.fileUrl(f.id, false);
+        // Desktop app: the Windows "Save as" dialog. Browsers download as usual.
+        if (await saveWithDialog(url, f.name)) return;
         const a = document.createElement('a');
         a.href = url;
         a.download = f.name;

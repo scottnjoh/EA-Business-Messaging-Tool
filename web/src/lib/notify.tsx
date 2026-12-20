@@ -7,6 +7,7 @@ import { useAuth } from './auth';
 import { useCalls } from './calls';
 import { useChat } from './chat';
 import { conversationTitle, messagePreview } from './chatRules';
+import { appInFront, incomingCallAttention, showDesktopAlert } from './desktop';
 import { meetingIsOn, useMeetings } from './meetings';
 import { getPrefs } from './prefs';
 import type { Conversation, Message, Profile } from './types';
@@ -129,6 +130,8 @@ export function chime() {
 }
 
 function desktopAlert(title: string, body: string, tag: string, onClick: () => void) {
+  // The desktop app shows a Windows alert; a browser uses its own alerts, as before.
+  if (showDesktopAlert(title, body, onClick)) return;
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   try {
     const n = new Notification(title, { body, tag, icon: './icons/icon-192.png' });
@@ -167,10 +170,10 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
       seen.current.add(m.id);
       const c = chat.conversations.find((x) => x.id === m.conversationId);
       if (!c || !shouldAlert(m, c, me, prefs.notify)) continue;
-      const looking = document.visibilityState === 'visible' && chat.activeId === c.id;
+      const looking = appInFront() && chat.activeId === c.id;
       if (looking) continue;
       sound = true;
-      if (document.visibilityState !== 'visible') {
+      if (!appInFront()) {
         const who = people.find((p) => p.id === m.authorId)?.fullName ?? 'Someone';
         const where = c.kind === 'dm' ? who : `${who} in ${c.kind === 'channel' ? '#' : ''}${conversationTitle(c, me.id, people)}`;
         desktopAlert(where, messagePreview(m), `msg-${c.id}`, () => openRef.current(c.id));
@@ -185,7 +188,10 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
     const call = calls.incoming;
     if (!call || !me || rung.current === call.id) return;
     rung.current = call.id;
-    if (document.visibilityState === 'visible' || getPrefs().notify === 'none') return;
+    if (appInFront()) return;
+    // Desktop app: bring the window back from the tray so the ringing call can be answered.
+    incomingCallAttention();
+    if (getPrefs().notify === 'none') return;
     const who = people.find((p) => p.id === call.startedBy)?.fullName ?? 'Someone';
     desktopAlert(`${who} is calling`, 'Open EA Meet to answer.', `call-${call.id}`, () => {});
   }, [calls.incoming, me, people]);

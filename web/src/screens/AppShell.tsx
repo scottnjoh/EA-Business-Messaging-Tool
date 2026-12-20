@@ -24,6 +24,7 @@ import { WorkspaceButton } from './Workspaces';
 import { isPhoneLayout } from '../lib/phoneLayout';
 import { useMeetings } from '../lib/meetings';
 import { AlertsWatcher, useNotificationFeed } from '../lib/notify';
+import { setUnreadBadge } from '../lib/desktop';
 
 type Tab = 'home' | 'chat' | 'calls' | 'files' | 'meet' | 'settings' | 'me';
 
@@ -92,9 +93,10 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Unread count in the browser tab's title.
+  // Unread count in the browser tab's title; in the desktop app, on the tray icon and taskbar button.
   useEffect(() => {
     document.title = totalUnread ? `(${totalUnread}) EA Meet` : 'EA Meet';
+    setUnreadBadge(totalUnread);
   }, [totalUnread]);
 
   if (!me) return <div className="boot" role="status">Loading your workspace…</div>;

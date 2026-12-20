@@ -135,7 +135,7 @@ function CheckEmail({ email, remember, onBack }: { email: string; remember: bool
     <AuthLayout>
       <h2>Check your email ✉️</h2>
       {inDesktopApp() ? (
-        <p>If <b>{email}</b> has an EA Meet account, an email is on its way. Type the 6-digit code from it below. It works once, for one hour.</p>
+        <p>If <b>{email}</b> has an EA Meet account, an email is on its way. Open the link in it on this computer, or type the 6-digit code from it below. It works once, for one hour.</p>
       ) : (
         <p>If <b>{email}</b> has an EA Meet account, a sign-in link is on its way. Open it on this device to sign in. It works once, for one hour.</p>
       )}

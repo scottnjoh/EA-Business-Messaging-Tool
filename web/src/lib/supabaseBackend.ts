@@ -1,4 +1,4 @@
-import { inDesktopApp } from './desktop';
+import { DESKTOP_AUTH_REDIRECT, inDesktopApp } from './desktop';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createSupabaseChat } from './supabaseChat';
 import { createSupabaseCalls } from './supabaseCalls';
@@ -84,11 +84,12 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
   const toSession = (s: { user: { id: string; email?: string; invited_at?: string; user_metadata?: Record<string, unknown> } } | null): Session | null =>
     s ? { userId: s.user.id, email: s.user.email ?? '', needsPassword: !!s.user.invited_at && !s.user.user_metadata?.password_set } : null;
 
-  // Email links must open the hosted web app. Inside the desktop app the page address
-  // (tauri.localhost) means nothing to a browser, so use VITE_PUBLIC_URL there.
-  const publicUrl = (import.meta.env.VITE_PUBLIC_URL as string | undefined) || '';
+  // Where an email link brings you back to. In a browser: this web address. In the desktop
+  // app the page address (tauri.localhost) means nothing to a browser, so the link opens the
+  // app itself through eameet://auth-callback (desktop.ts reads it). That address must be in
+  // Supabase's Redirect URLs; until it is, Supabase falls back to the web app (the Site URL).
   const redirect = (route: string) =>
-    inDesktopApp() && publicUrl ? `${publicUrl.replace(/\/$/, '')}/#${route}` : `${window.location.origin}${window.location.pathname}#${route}`;
+    inDesktopApp() ? DESKTOP_AUTH_REDIRECT : `${window.location.origin}${window.location.pathname}#${route}`;
 
   return {
     mode: 'supabase',

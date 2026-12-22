@@ -1,3 +1,4 @@
+import { demoConsole } from './console';
 import { DEMO_WORKSPACE_ID, createDemoChat } from './demoChat';
 import { createDemoCalls } from './demoCalls';
 import { createDemoMeetings } from './demoMeetings';
@@ -93,6 +94,7 @@ export function createDemoBackend(): Backend {
 
   return {
     mode: 'demo',
+    platformConsole: demoConsole,
     async getSession() {
       return readSession();
     },

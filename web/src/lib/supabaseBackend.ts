@@ -92,6 +92,17 @@ export function createSupabaseBackend(url: string, anonKey: string): Backend {
 
   return {
     mode: 'supabase',
+    async platformConsole(action, body = {}) {
+      const { data, error } = await sb.functions.invoke('console', { body: { ...body, action } });
+      if (error) {
+        const res = (error as { context?: Response }).context;
+        const msg = res?.status === 404
+          ? 'The console server function is not deployed yet (docs/CONSOLE.md).'
+          : ((await res?.json?.().catch(() => null)) as { error?: string } | null)?.error;
+        throw new Error(msg ?? 'The console could not reach the server. Try again.');
+      }
+      return data;
+    },
     async getSession() {
       const { data } = await sb.auth.getSession();
       return toSession(data.session);

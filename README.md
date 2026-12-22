@@ -59,6 +59,10 @@ Other commands (in `web/`): `npm test` (unit and UI flow tests), `npm run typech
 The database is backed up every night to Cloudflare R2 and kept for 30 days, with a
 one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS.md).
 
+**Platform console.** The owner moves new versions from Development (`dev`) to Staging
+(`staging`) to Production (`main`), sees what is waiting, keeps a release history, and can roll
+back. Open it from Settings → Workspace. Setup steps are in [docs/CONSOLE.md](docs/CONSOLE.md).
+
 ## Modules
 
 | # | Module | Status |

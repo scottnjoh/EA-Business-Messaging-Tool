@@ -855,3 +855,50 @@ html, body { overflow-x: hidden; }
 .more-menu { z-index: 60; }
 /* Error and info toasts: a small bar at the top, not the call card's size. */
 .toast[role="alert"] { bottom: auto; right: auto; width: auto; max-width: min(560px, calc(100vw - 24px)); }
+
+/* ---------- Platform console (screens/Console.tsx) ---------- */
+.con { height: 100vh; height: 100dvh; overflow-y: auto; background: var(--cream-2); color: var(--ink); }
+.con-in { max-width: 1120px; margin: 0 auto; padding: 24px 20px 48px; display: flex; flex-direction: column; gap: 18px; }
+.con h1 { font-size: 26px; font-weight: 700; margin: 6px 0 4px; }
+.con h2 { font-size: 17px; font-weight: 700; margin: 0; }
+.con-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.con-back { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #A63C1C; text-decoration: none; }
+.con-sub, .con-muted { color: var(--brown-3); font-size: 13px; margin: 0; }
+.con-note { border-radius: 12px; padding: 12px 14px; font-size: 13.5px; line-height: 1.5; background: var(--paper); border: 1px solid var(--line); }
+.con-note.ok { background: #E3F4EA; border-color: #B7DEC5; color: #1E5E3A; }
+.con-note.bad { background: #FCE4DF; border-color: #F1B9AD; color: #8E2414; }
+.con-note.warn { background: #FBEBCB; border-color: #EBCB8B; color: #5B3D08; }
+.con-note ul { margin: 6px 0; padding-left: 20px; }
+.con-lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 860px) { .con-lanes { grid-template-columns: 1fr; } }
+.con-lane { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; border-top: 4px solid #3F7FBF; }
+.con-lane.lane-staging { border-top-color: #C98A1B; }
+.con-lane.lane-main { border-top-color: #3FA56B; }
+.con-lane-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.con-badge { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: var(--cream-2); color: var(--brown); border: 1px solid var(--line); }
+.con-head-commit { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; }
+.con-head-commit small { color: var(--brown-3); }
+.con-links { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+.con-links a, .con-mini a { color: #A63C1C; }
+.con-wait { margin-top: auto; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--brown); padding-top: 10px; border-top: 1px solid var(--line); }
+.con-promote { background: var(--paper); border: 2px solid var(--accent); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.con-commits { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.con-commits li { display: flex; gap: 12px; align-items: baseline; padding: 10px 12px; font-size: 13.5px; border-top: 1px solid var(--line); }
+.con-commits li:first-child { border-top: 0; }
+.con-commits span { flex: 1; min-width: 0; }
+.con-commits small { color: var(--brown-3); white-space: nowrap; }
+.con code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--brown-3); }
+.con-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
+.con-input { font: inherit; font-weight: 400; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.con-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.con-hist { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.con-table-wrap { overflow-x: auto; }
+.con-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 720px; }
+.con-table th { text-align: left; font-size: 12px; color: var(--brown-3); font-weight: 600; padding: 8px; border-bottom: 1px solid var(--line); }
+.con-table td { padding: 10px 8px; border-bottom: 1px solid var(--cream-3); vertical-align: top; }
+.con-res.done { color: #1E5E3A; font-weight: 600; }
+.con-res.failed { color: #8E2414; font-weight: 600; }
+.con-res.rolled_back { color: #6E4A0A; font-weight: 600; }
+.con-linkbtn { background: none; border: 0; padding: 0; font: inherit; color: #A63C1C; text-decoration: underline; cursor: pointer; }
+.con-mini { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--brown); }
+.con-confirm { display: inline-flex; gap: 6px; flex-wrap: wrap; }

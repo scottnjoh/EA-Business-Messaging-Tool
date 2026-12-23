@@ -902,3 +902,9 @@ html, body { overflow-x: hidden; }
 .con-linkbtn { background: none; border: 0; padding: 0; font: inherit; color: #A63C1C; text-decoration: underline; cursor: pointer; }
 .con-mini { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; color: var(--brown); }
 .con-confirm { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.con-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; color: var(--brown); }
+.con-brand .logo { width: 32px; height: 32px; border-radius: 9px; font-size: 13px; }
+.con-who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.con-signin { display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box; }
+.con-card { width: 100%; max-width: 400px; background: var(--paper); border: 1px solid var(--line); border-radius: 20px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
+.con-card h1 { font-size: 22px; margin: 4px 0 0; }

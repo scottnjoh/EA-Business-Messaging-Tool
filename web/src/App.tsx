@@ -10,7 +10,6 @@ import { AppShell } from './screens/AppShell';
 import { Login } from './screens/Login';
 import { ForgotPassword, SetPassword } from './screens/PasswordScreens';
 import { NoWorkspace } from './screens/Workspaces';
-import { ConsolePage } from './screens/Console';
 
 /**
  * Routes. A hash router is used so the app works on any static host with no
@@ -27,7 +26,6 @@ export function App() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<Ready><SetPassword mode="reset" /></Ready>} />
           <Route path="/accept-invite" element={<Ready><SetPassword mode="invite" /></Ready>} />
-          <Route path="/console" element={<SignedIn><ConsolePage /></SignedIn>} />
           <Route path="/" element={<SignedIn><InWorkspace /></SignedIn>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

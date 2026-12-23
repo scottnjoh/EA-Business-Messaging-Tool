@@ -539,11 +539,6 @@ function WorkspaceSettings() {
         {me?.owner ? <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={() => setCreating(true)}><Icon name="plus" size={15} />New workspace</button> : null}
         {creating ? <CreateWorkspaceModal onClose={() => setCreating(false)} /> : null}
       </Card>
-      {me?.owner ? (
-        <Card title="Platform console" note="Move new versions from Development to Staging to Production, and see the history of every release.">
-          <a className="btn btn-dark btn-sm" href="#/console"><Icon name="grid" size={15} />Open the console</a>
-        </Card>
-      ) : null}
       {isAdmin ? (
         <Card title="Add people" note="Only people you add can sign in. New people get an email to set their own password; people with an account are added straight away.">
           <form className="set-inline" onSubmit={invite} noValidate>

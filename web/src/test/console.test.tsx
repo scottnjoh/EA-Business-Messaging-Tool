@@ -1,32 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { App } from '../App';
+import { ConsoleApp } from '../console/ConsoleApp';
 import { DEMO_PASSWORD } from '../lib/demoBackend';
 
-// The platform console, against the demo backend.
+// The console website (separate from the app), against its demo mode.
 
 async function signIn(email: string) {
   const user = userEvent.setup();
-  render(<App />);
-  await user.type(await screen.findByLabelText('Work email'), email);
+  render(<ConsoleApp />);
+  await user.type(await screen.findByLabelText('Email'), email);
   await user.type(screen.getByLabelText('Password'), DEMO_PASSWORD);
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
   return user;
 }
 
-beforeEach(() => {
-  localStorage.clear();
-  sessionStorage.clear();
-  window.location.hash = '';
-});
+beforeEach(() => sessionStorage.clear());
 afterEach(cleanup);
 
-describe('platform console', () => {
+describe('console website', () => {
   it('lets the owner send changes to staging and roll them back', async () => {
     const user = await signIn('scotty@acme.com');
-    await screen.findAllByText(/general/i);
-    act(() => { window.location.hash = '#/console'; });
     expect(await screen.findByRole('heading', { name: 'Platform console' })).toBeInTheDocument();
     const lanes = await screen.findByRole('region', { name: 'Environments' });
     expect(within(lanes).getByRole('heading', { name: 'Development' })).toBeInTheDocument();
@@ -40,16 +34,16 @@ describe('platform console', () => {
 
     const hist = screen.getByRole('region', { name: 'Release history' });
     expect(await within(hist).findByText('Development → Staging')).toBeInTheDocument();
-    const rollbacks = within(hist).getAllByRole('button', { name: 'Roll back' });
-    await user.click(rollbacks[0]);
+    await user.click(within(hist).getAllByRole('button', { name: 'Roll back' })[0]);
     await user.click(within(hist).getByRole('button', { name: 'Yes, roll back' }));
     expect(await screen.findByText(/back to how it was before release/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('heading', { name: 'Sign in to the console' })).toBeInTheDocument();
   });
 
-  it('is closed to everyone but the owner', async () => {
+  it('turns away everyone but the owner', async () => {
     await signIn('amara@acme.com');
-    await screen.findAllByText(/general/i);
-    act(() => { window.location.hash = '#/console'; });
-    expect(await screen.findByText('Only the platform owner can open the console.')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('not the platform owner');
   });
 });

@@ -49,8 +49,6 @@ export type PresenceMap = Record<string, PresenceStatus>;
  */
 export interface Backend {
   readonly mode: 'supabase' | 'demo';
-  /** Platform console (owner only): calls the "console" Edge Function. See lib/console.ts. */
-  platformConsole(action: 'status' | 'promote' | 'rollback', body?: Record<string, unknown>): Promise<unknown>;
   getSession(): Promise<Session | null>;
   onAuthChange(cb: (s: Session | null) => void): () => void;
   signIn(email: string, password: string, remember: boolean): Promise<void>;

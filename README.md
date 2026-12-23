@@ -61,7 +61,8 @@ one-click restore. Setup and restore steps are in [docs/BACKUPS.md](docs/BACKUPS
 
 **Platform console.** The owner moves new versions from Development (`dev`) to Staging
 (`staging`) to Production (`main`), sees what is waiting, keeps a release history, and can roll
-back. Open it from Settings → Workspace. Setup steps are in [docs/CONSOLE.md](docs/CONSOLE.md).
+back. It is its own website (`web/console`, served by the `ea-meet-console` Worker), separate
+from the app. Setup steps are in [docs/CONSOLE.md](docs/CONSOLE.md).
 
 ## Modules
 

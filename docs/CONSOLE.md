@@ -1,8 +1,9 @@
 # Platform console
 
-The console is EA Meet's control room for the platform owner, like Odoo.sh. Open it from
-**Settings → Workspace → Open the console**, or go to `#/console` on the app's address.
-Only the owner (the first account) can open it.
+The console is EA Meet's control room for the platform owner, like Odoo.sh. It is its own
+website, separate from the app: https://ea-meet-console.business-management-app.workers.dev
+(after setup step 6). It has its own sign-in page, and only the owner (the first account) gets in,
+with their EA Meet email and password. The app itself has no link to it.
 
 Code moves through three lanes. Each lane is a branch of this repository:
 
@@ -43,6 +44,22 @@ Versions are named by date, for example `2026.12.22.1` (the first release on 22 
    Worker → **Settings → Build → Branch control** and turn on builds for non-production
    branches. After the first Send to Staging, Cloudflare builds the `staging` branch and
    shows its preview link under **Deployments**. Put that link in `STAGING_URL` (step 3).
+
+6. **Console website:** in Cloudflare, open **Workers & Pages → Create → Import a repository**,
+   pick `EA-Business-Messaging-Tool`, and set:
+   - Project name: `ea-meet-console`
+   - Build command: `npm run build:console`
+   - Deploy command: `npx wrangler deploy --config wrangler.console.jsonc`
+   - Under *Advanced settings → Build variables*, add `VITE_SUPABASE_URL` and
+     `VITE_SUPABASE_ANON_KEY` with the same values as the `ea-meetingapp` Worker
+     (its **Settings → Build → Variables and secrets**).
+   Then **Create and deploy**.
+7. **Let the console website talk to Supabase:** in Supabase, open **Edge Functions → Secrets**,
+   edit `ALLOWED_ORIGINS`, and add a comma and
+   `https://ea-meet-console.business-management-app.workers.dev` at the end. Save.
+
+To run the console on your own computer: `cd web`, `npm run dev:console`, and open
+http://localhost:5174 (demo mode without Supabase keys: scotty@acme.com, `eameet-demo1`).
 
 ## What to know
 

@@ -1,22 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { backend } from '../lib/backend';
-import { useAuth } from '../lib/auth';
 import { LANE_NAMES, type ConsoleStatus, type LaneStatus, type Release } from '../lib/console';
-import { Icon } from '../ui/Icon';
+import { consoleApi, type ConsoleUser } from './api';
 
 /**
- * NEW SCREEN: the platform console (owner only), like Odoo.sh. Shows Development, Staging and
- * Production, what is waiting to move up, a Promote button for each step, and the release history
- * with Roll back. Opened from Settings -> Workspace, or at #/console.
+ * The platform console (owner only), like Odoo.sh: its own website, separate from the app.
+ * Shows Development, Staging and Production, what is waiting to move up, a Promote button for
+ * each step, and the release history with Roll back.
  */
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const short = (sha: string | null) => (sha ? sha.slice(0, 7) : '—');
 
-export function ConsolePage() {
-  const { me, session } = useAuth();
+export function ConsolePage({ user, onSignOut }: { user: ConsoleUser; onSignOut(): void }) {
   const [data, setData] = useState<ConsoleStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -27,7 +23,7 @@ export function ConsolePage() {
     setLoading(true);
     setError(null);
     try {
-      setData((await backend.platformConsole('status')) as ConsoleStatus);
+      setData((await consoleApi.call('status')) as ConsoleStatus);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -35,23 +31,9 @@ export function ConsolePage() {
     }
   }, []);
 
-  const allowed = !!me?.owner;
   useEffect(() => {
-    if (allowed) void load();
-  }, [allowed, load]);
-
-  if (session && me === null) return <div className="boot" role="status">Loading…</div>;
-  if (!allowed) {
-    return (
-      <div className="con">
-        <div className="con-in">
-          <h1>Platform console</h1>
-          <p>Only the platform owner can open the console.</p>
-          <Link className="btn btn-ghost btn-sm" to="/">Back to EA Meet</Link>
-        </div>
-      </div>
-    );
-  }
+    void load();
+  }, [load]);
 
   const repoUrl = data && data.repo.includes('/') && !data.repo.startsWith('demo/') ? `https://github.com/${data.repo}` : null;
 
@@ -60,11 +42,15 @@ export function ConsolePage() {
       <div className="con-in">
         <header className="con-head">
           <div>
-            <Link to="/" className="con-back"><Icon name="home" size={15} />Back to EA Meet</Link>
+            <span className="con-brand"><span className="logo" aria-hidden="true">EA</span><span>EA Meet Console</span></span>
             <h1>Platform console</h1>
             <p className="con-sub">Code moves from Development to Staging to Production. Every move is kept in the release history below.</p>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
+          <div className="con-who">
+            <span className="con-muted">Signed in as {user.name}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => void load()} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh'}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onSignOut}>Sign out</button>
+          </div>
         </header>
 
         {notice ? <div className="con-note ok" role="status">{notice}</div> : null}
@@ -141,7 +127,7 @@ function PromotePanel({ lane, onCancel, onDone }: { lane: LaneStatus; onCancel()
     setBusy(true);
     setErr(null);
     try {
-      const r = (await backend.platformConsole('promote', { from: lane.lane, note })) as { nothing?: boolean; release?: Release };
+      const r = (await consoleApi.call('promote', { from: lane.lane, note })) as { nothing?: boolean; release?: Release };
       onDone(r.nothing
         ? 'Nothing to move: the lanes were already the same.'
         : `Release ${r.release?.version ?? ''} is in ${LANE_NAMES[to]}.${to === 'main' ? ' Cloudflare rebuilds the live app in about 2 minutes.' : ''}`);
@@ -192,7 +178,7 @@ function History({ releases, repoUrl, canAct, onChanged }: { releases: Release[]
     setBusy(true);
     setErr(null);
     try {
-      await backend.platformConsole('rollback', { releaseId: r.id });
+      await consoleApi.call('rollback', { releaseId: r.id });
       setConfirm(null);
       onChanged(`${LANE_NAMES[r.to_lane]} is back to how it was before release ${r.version}.`);
     } catch (e) {

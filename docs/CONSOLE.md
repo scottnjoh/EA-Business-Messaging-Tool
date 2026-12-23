@@ -54,9 +54,10 @@ Versions are named by date, for example `2026.12.22.1` (the first release on 22 
      `VITE_SUPABASE_ANON_KEY` with the same values as the `ea-meetingapp` Worker
      (its **Settings → Build → Variables and secrets**).
    Then **Create and deploy**.
-7. **Let the console website talk to Supabase:** in Supabase, open **Edge Functions → Secrets**,
-   edit `ALLOWED_ORIGINS`, and add a comma and
-   `https://ea-meet-console.business-management-app.workers.dev` at the end. Save.
+7. **Let the console website talk to Supabase:** in Supabase, open **Edge Functions → Secrets**
+   and set `ALLOWED_ORIGINS` again (Supabase can't show the old value, so type the whole list):
+   `https://ea-meetingapp.business-management-app.workers.dev,https://ea-meet-console.business-management-app.workers.dev`
+   Save.
 
 To run the console on your own computer: `cd web`, `npm run dev:console`, and open
 http://localhost:5174 (demo mode without Supabase keys: scotty@acme.com, `eameet-demo1`).

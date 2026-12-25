@@ -55,6 +55,11 @@ interface CallsState {
   cameraOn: boolean;
   /** Camera on or off (the browser asks for permission the first time). */
   toggleCamera(): Promise<void>;
+  /** Your hand is up. */
+  hand: boolean;
+  toggleHand(): void;
+  /** Shows an emoji to everyone in the call for a few seconds. */
+  react(emoji: string): void;
   ring(userIds: string[]): Promise<void>;
   /** Remove finished calls from your history, or all of them. */
   hideCalls(callIds: string[]): Promise<void>;
@@ -292,6 +297,9 @@ export function CallsProvider({ children }: { children: ReactNode }) {
         if (!shareCancelled(e)) fail(e);
       }
     },
+    hand: !!media?.participants.find((p) => p.userId === me)?.hand,
+    toggleHand: () => session$.current?.setHand?.(!media?.participants.find((p) => p.userId === me)?.hand),
+    react: (emoji) => session$.current?.react?.(emoji),
     cameraOn: !!media?.cameraOn,
     async toggleCamera() {
       const s = session$.current;

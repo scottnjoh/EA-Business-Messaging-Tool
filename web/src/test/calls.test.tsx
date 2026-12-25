@@ -132,6 +132,14 @@ describe('call screen', () => {
     await user.click(within(controls).getByRole('button', { name: 'Mute' }));
     expect(within(controls).getByRole('button', { name: 'Unmute' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(stage).getByRole('listitem', { name: /Scotty N\. \(you\), muted/ })).toBeInTheDocument();
+    // Raise your hand, react, and lower the hand again.
+    await user.click(within(controls).getByRole('button', { name: 'Raise hand' }));
+    expect(within(stage).getByRole('listitem', { name: /Scotty N\. \(you\).*hand up/ })).toBeInTheDocument();
+    await user.click(within(controls).getByRole('button', { name: 'React' }));
+    await user.click(within(controls).getByRole('button', { name: 'React with 👏' }));
+    expect(within(stage).getByText('👏')).toBeInTheDocument();
+    await user.click(within(controls).getByRole('button', { name: 'Lower hand' }));
+    expect(within(stage).queryByRole('listitem', { name: /hand up/ })).not.toBeInTheDocument();
     // Notes autosave with a timestamp, private until shared.
     await user.click(within(controls).getByRole('button', { name: 'Notes' }));
     const notes = await screen.findByRole('complementary', { name: 'Call notes' });

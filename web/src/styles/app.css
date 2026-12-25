@@ -513,7 +513,7 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .mob-return span { margin-left: auto; font-weight: 700; color: var(--accent-2); }
 .icon-btn.live { color: #fff; background: var(--grad); animation: pulse 1.6s infinite; }
 /* Call screen in narrow windows (side panel open, small laptops) */
-.stage { container-type: inline-size; min-width: 0; }
+.stage { container-type: inline-size; min-width: 0; overflow: clip; /* never slides sideways to the glow behind it */ }
 .stage-h { flex-wrap: wrap; }
 .controls { flex-wrap: wrap; padding: 14px 12px 22px; }
 .right .rh .rh-meta { white-space: nowrap; }
@@ -842,8 +842,8 @@ html, body { overflow-x: hidden; }
 .tile .cam-video ~ .nm, .tile .cam-video ~ .role, .mtile .cam-video ~ b, .mtile .cam-video ~ small { position: relative; z-index: 1; background: rgba(17,19,23, .55); padding: 2px 10px; border-radius: 999px; }
 .tile .cam-video ~ .muted, .mtile .cam-video ~ .muted { z-index: 1; }
 .mtile:has(.cam-video) { justify-content: flex-end; padding-bottom: 10px; }
-.mctrl { gap: 4px; padding: 12px 10px; }
-.mctrl span { width: min(56px, 11vw); height: min(56px, 11vw); }
+.mctrl { gap: 10px 8px; padding: 12px 10px; flex-wrap: wrap; justify-content: center; }
+.mctrl span { width: min(54px, 14vw); height: min(54px, 14vw); }
 .mtiles:has(.cam-video) .mtile { height: 230px; }
 .ended-notes { max-height: min(60vh, 520px); overflow-y: auto; }
 .link-btn { border: 0; cursor: pointer; }
@@ -1001,3 +1001,20 @@ html, body { overflow-x: hidden; }
 
 /* "Staging: test copy", at the top of every page of a test copy (main.tsx). */
 .test-copy { position: fixed; z-index: 9999; top: 0; left: 50%; transform: translateX(-50%); pointer-events: none; background: #FBEBCB; color: #5B3D08; font-size: 12px; font-weight: 700; padding: 2px 14px 3px; border-radius: 0 0 9px 9px; box-shadow: 0 1px 3px rgba(43, 47, 54, .25); }
+
+/* Raised hands and reactions in a call */
+.mctrl .react-pop { left: auto; right: 50%; transform: translateX(50%); }
+.tile .hand, .mtile .hand { position: absolute; top: 12px; left: 14px; font-size: 22px; z-index: 2; line-height: 1; }
+.hand i { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent-deep); border-radius: 9px; padding: 2px 6px; margin-left: 2px; vertical-align: middle; }
+.ptile { position: relative; }
+.ptile .hand { font-size: 16px; }
+.react { position: absolute; left: 50%; bottom: 46%; transform: translateX(-50%); font-size: 44px; z-index: 3; line-height: 1; animation: react-up 4s ease-out forwards; pointer-events: none; }
+.ptile .react { font-size: 26px; bottom: 0; }
+@keyframes react-up { 0% { opacity: 0; margin-bottom: -20px; } 10% { opacity: 1; margin-bottom: 0; } 80% { opacity: 1; } 100% { opacity: 0; margin-bottom: 36px; } }
+@media (prefers-reduced-motion: reduce) { .react { animation: none; } }
+.hands { position: relative; z-index: 1; text-align: center; color: #fff; font-size: 13.5px; margin: 0 0 6px; }
+.react-w { position: relative; display: flex; }
+.react-pop { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; background: #2B2F36; border: 1px solid rgba(255,255,255,.16); border-radius: 14px; padding: 6px; z-index: 5; }
+.react-pop button, .mctrl .react-pop button { font-size: 24px; line-height: 1; width: 42px; height: 42px; border: 0; background: none; border-radius: 10px; cursor: pointer; }
+.react-pop button:hover, .react-pop button:focus-visible { background: rgba(255,255,255,.14); outline: 0; }
+@media (max-width: 1180px) { .controls { gap: 8px; } }

@@ -32,16 +32,24 @@ interface PeerInfo {
   screenTitle: string;
   /** When the screen share started, so everyone shows the newest presenter. */
   screenAt: number;
+  /** When the hand went up, or 0. Missing from older apps. */
+  hand?: number;
 }
 
 /** `sid` is new each time someone joins, so a rejoin (reload, reconnect) is told apart from the old connection. */
 export type Signal = { from: string; sid: string } & (
   | { kind: 'state'; info: PeerInfo }
   | { kind: 'bye' }
+  | { kind: 'react'; emoji: string }
   | { kind: 'sdp'; to: string; type: RTCSdpType; sdp: string }
   | { kind: 'ice'; to: string; candidate: RTCIceCandidateInit }
 );
 type Outgoing = Signal extends infer S ? (S extends Signal ? Omit<S, 'from' | 'sid'> : never) : never;
+
+/** What people can send during a call. Anything else that arrives is ignored. */
+export const REACTIONS = ['👍', '👏', '❤️', '😂', '🎉', '😮'];
+/** How long a reaction shows. */
+export const REACTION_MS = 4000;
 
 /** Someone missing from the channel for this long (and not connected to you) has left. Short gaps are network blips. */
 const GONE_MS = 20_000;
@@ -68,6 +76,8 @@ interface Peer {
   streams: Map<string, MediaStream>;
   senders: { cam?: RTCRtpSender; screen?: RTCRtpSender };
   info: PeerInfo;
+  reaction: string | null;
+  reactionTimer: number;
 }
 
 /** Not connected after this long means the network is blocking the direct connection. */
@@ -116,12 +126,15 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   let screenTrack: MediaStreamTrack | null = null;
   let screenTitle = '';
   let screenAt = 0;
+  let hand = 0;
+  let reaction: string | null = null;
+  let reactionTimer = 0;
 
   const myInfo = (): PeerInfo => ({
     muted, speaking: speaking && !muted,
     cam: camTrack ? camStream.id : null,
     screen: screenTrack ? screenStream.id : null,
-    screenTitle, screenAt,
+    screenTitle, screenAt, hand,
   });
 
   let soundBlocked = false;
@@ -174,8 +187,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       cameraOn: !!camTrack,
       screen: mine ?? theirScreens[theirScreens.length - 1] ?? null,
       participants: [
-        { userId, speaking: speaking && !muted, muted, video: camTrack ? new MediaStream([camTrack]) : null },
-        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p), link: link(p) })),
+        { userId, speaking: speaking && !muted, muted, video: camTrack ? new MediaStream([camTrack]) : null, hand: hand || null, reaction },
+        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p), link: link(p), hand: p.info.hand || null, reaction: p.reaction })),
       ],
     };
   };
@@ -218,6 +231,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     const p: Peer = {
       pc, since: Date.now(), localTypes: {}, iceErrors: [], remoteCands: 0, sid: theirSid, goneTimer: 0, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
       info: { muted: false, speaking: false, cam: null, screen: null, screenTitle: '', screenAt: 0 },
+      reaction: null, reactionTimer: 0,
     };
     peers.set(id, p);
 
@@ -269,6 +283,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     const p = peers.get(id);
     if (!p) return;
     window.clearTimeout(p.goneTimer);
+    window.clearTimeout(p.reactionTimer);
     p.pc.close();
     p.audio.remove();
     peers.delete(id);
@@ -285,6 +300,15 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     if (m.kind === 'state') {
       const p = addPeer(m.from, m.sid);
       if (p) p.info = m.info;
+      publish();
+      return;
+    }
+    if (m.kind === 'react') {
+      const p = peers.get(m.from);
+      if (!p || !REACTIONS.includes(m.emoji)) return;
+      window.clearTimeout(p.reactionTimer);
+      p.reaction = m.emoji;
+      p.reactionTimer = window.setTimeout(() => { p.reaction = null; publish(); }, REACTION_MS);
       publish();
       return;
     }
@@ -409,6 +433,19 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       for (const p of peers.values()) p.audio.muted = !on;
       publish();
     },
+    setHand(up) {
+      hand = up ? hand || Date.now() : 0;
+      sendState();
+      publish();
+    },
+    react(emoji) {
+      if (!REACTIONS.includes(emoji)) return;
+      window.clearTimeout(reactionTimer);
+      reaction = emoji;
+      reactionTimer = window.setTimeout(() => { reaction = null; publish(); }, REACTION_MS);
+      send({ kind: 'react', emoji });
+      publish();
+    },
     async startScreenShare() {
       if (isPhoneBrowser()) throw new Error(PHONE_SHARE_MESSAGE);
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser can’t share screens. Try Chrome, Edge or Firefox on a computer.');
@@ -464,6 +501,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       sig.leave();
       for (const id of [...peers.keys()]) removePeer(id);
       stopLevel();
+      window.clearTimeout(reactionTimer);
       mic?.getTracks().forEach((t) => t.stop());
       camTrack?.stop();
       screenTrack?.stop();

@@ -1,6 +1,7 @@
 import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare';
 import { getPrefs } from './prefs';
+import { REACTION_MS } from './p2pCalls';
 
 /**
  * Demo calls: no real audio leaves the browser. Other people are simulated:
@@ -322,6 +323,9 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
   let theirs: ScreenShare | null = null;
   /** Your real camera (shown only to you in the demo). */
   let myCam: MediaStream | null = null;
+  let myHand = 0;
+  let myReaction: string | null = null;
+  let reactionTimer = 0;
 
   const state = (): MediaState => ({
     quality: 'excellent',
@@ -333,7 +337,7 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       .map((p): LiveParticipant => {
         const isMe = p.userId === userId;
         const mutedNow = isMe ? myMuted : mutedOthers.has(p.userId);
-        return { userId: p.userId, muted: mutedNow, video: isMe ? myCam : null, speaking: isMe ? meSpeaking && !myMuted : speaker && speakingOther === p.userId && !mutedNow };
+        return { userId: p.userId, muted: mutedNow, video: isMe ? myCam : null, hand: isMe ? myHand || null : null, reaction: isMe ? myReaction : null, speaking: isMe ? meSpeaking && !myMuted : speaker && speakingOther === p.userId && !mutedNow };
       }),
   });
   const publish = () => {
@@ -403,6 +407,16 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       speaker = on;
       publish();
     },
+    setHand(up) {
+      myHand = up ? myHand || Date.now() : 0;
+      publish();
+    },
+    react(emoji) {
+      window.clearTimeout(reactionTimer);
+      myReaction = emoji;
+      reactionTimer = window.setTimeout(() => { myReaction = null; publish(); }, REACTION_MS);
+      publish();
+    },
     async startScreenShare() {
       if (isPhoneBrowser()) throw new Error(PHONE_SHARE_MESSAGE);
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser can’t share screens. Try Chrome, Edge or Firefox on a computer.');
@@ -436,6 +450,7 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       myCam?.getTracks().forEach((t) => t.stop());
       mine?.stream?.getTracks().forEach((t) => t.stop());
       window.clearTimeout(presentTimer);
+      window.clearTimeout(reactionTimer);
       window.clearInterval(tick);
       callListeners.delete(onCall);
       stopMic();

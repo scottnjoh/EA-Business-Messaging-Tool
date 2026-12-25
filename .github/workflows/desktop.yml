@@ -15,7 +15,7 @@
 #   variable DESKTOP_RELEASES_REPO  e.g. scottnjoh/ea-meet-releases
 #   secret   RELEASES_TOKEN         a token that may create releases there
 # The app is built with the public settings in web/.env.production, the same as the web app.
-# Never put the service_role key or any other secret in a variable or in that file.
+# Never put a password, token or any other secret in a variable or in that file.
 name: Desktop app
 
 on:
@@ -94,10 +94,13 @@ jobs:
         run: |
           npm ci
           npx vite build
-          # The desktop app must talk to the real Supabase project, never the built-in demo.
-          if ! grep -rqs "supabase.co" dist/assets; then
-            echo "::error::The web app was built without the Supabase settings in web/.env.production."
-            exit 1
+          # A released desktop app must talk to the real EA Meet server, never the built-in demo.
+          if ! grep -Eq '^VITE_API_URL=https://[^[:space:]]+' .env.production; then
+            if [ "${{ steps.plan.outputs.release }}" = "true" ]; then
+              echo "::error::Set VITE_API_URL in web/.env.production to your server's address (docs/SERVER-SETUP.md) before releasing the desktop app."
+              exit 1
+            fi
+            echo "::warning::VITE_API_URL is not set in web/.env.production, so this test build runs as a demo."
           fi
 
       - uses: dtolnay/rust-toolchain@stable

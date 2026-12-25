@@ -1,7 +1,7 @@
 /**
- * The platform console (like Odoo.sh): three lanes, each a branch of the GitHub repository.
- * Development = dev, Staging = staging, Production = main (Cloudflare builds main as the live app).
- * The real work happens in the "console" Edge Function; demo mode uses the fake data below.
+ * The platform console: three lanes, each a branch of the GitHub repository.
+ * Development = dev, Staging = staging, Production = main (what the live server is updated from).
+ * The real work happens on the EA Meet server (server/src/console.mjs); demo mode uses the fake data below.
  */
 
 export type Lane = 'dev' | 'staging' | 'main';

@@ -17,6 +17,7 @@ import type { IconName } from '../ui/iconPaths';
 import { Toggle } from './chat/Groups';
 import { EditProfile } from './ProfilePanel';
 import { useAvailable } from './GetApp';
+import { alertsOn, alertSupport, turnAlertsOff, turnAlertsOn } from '../lib/phoneAlerts';
 import { TwoStepSettings } from './TwoStep';
 
 export type SettingsSection = 'profile' | 'notifications' | 'audio' | 'appearance' | 'privacy' | 'workspace' | 'app';
@@ -158,7 +159,42 @@ function permission(): NotificationPermission | 'unsupported' {
   return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
 }
 
+/** On a phone: turn alerts on for this phone. On a computer: where to do that. */
+function PhoneAlerts() {
+  const support = alertSupport();
+  const [on, setOn] = useState(alertsOn);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const flip = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await (on ? turnAlertsOff() : turnAlertsOn());
+      setOn(alertsOn());
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not change phone alerts. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title="Phone alerts" note="Messages and calls show on your phone’s lock screen, even when EA Meet is closed. While you’re using EA Meet on a computer, your phone stays quiet.">
+      {support === 'not-a-phone' ? <p className="set-p">Open EA Meet on your phone, then turn this on here in its Settings.</p>
+        : support === 'unsupported' ? <p className="set-p">This phone’s browser can’t receive alerts. Update your phone, or try Chrome on Android or Safari on iPhone.</p>
+          : support === 'add-to-home-first' ? <p className="set-p"><b>First put EA Meet on your home screen:</b> open it in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open EA Meet from there and come back to this page.</p>
+            : (
+              <div className="set-acts">
+                <span className="set-p"><b>{on ? 'On for this phone.' : 'Off.'}</b></span>
+                <button type="button" className={`btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={() => void flip()}>{busy ? 'One moment…' : on ? 'Turn off' : 'Turn on phone alerts'}</button>
+              </div>
+            )}
+      {err ? <p className="form-err" role="alert">{err}</p> : null}
+    </Card>
+  );
+}
+
 function NotificationSettings() {
+  const phoneHere = alertSupport() !== 'not-a-phone';
   const prefs = usePrefs();
   const chat = useChat();
   const { me, people } = useAuth();
@@ -174,13 +210,14 @@ function NotificationSettings() {
   };
   return (
     <>
-      <Card title="Desktop alerts" note="Alerts show when EA Meet is in the background. Muted chats never alert.">
-        <Choice name="Desktop alerts" value={prefs.notify} onChange={pick} options={[
+      <PhoneAlerts />
+      <Card title={phoneHere ? 'What to alert me about' : 'Desktop alerts'} note="Alerts show when EA Meet is in the background. Muted chats never alert.">
+        <Choice name="Alerts" value={prefs.notify} onChange={pick} options={[
           ['all', 'Every new message'],
           ['mentions', 'Direct messages and @mentions', 'Recommended'],
           ['none', 'Nothing'],
         ]} />
-        {prefs.notify !== 'none' && perm !== 'granted' ? (
+        {prefs.notify !== 'none' && perm !== 'granted' && !phoneHere ? (
           <div className="set-warn">
             {perm === 'denied' ? 'Your browser is blocking alerts from EA Meet. Allow them in the browser’s site settings (the lock icon by the address).'
               : perm === 'unsupported' ? 'This browser can’t show alerts. EA Meet still shows a badge and plays sounds.'

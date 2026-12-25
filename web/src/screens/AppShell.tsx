@@ -27,6 +27,7 @@ import { isPhoneLayout } from '../lib/phoneLayout';
 import { useMeetings } from '../lib/meetings';
 import { AlertsWatcher, useNotificationFeed } from '../lib/notify';
 import { setUnreadBadge } from '../lib/desktop';
+import { usePhoneAlerts } from '../lib/phoneAlerts';
 
 type Tab = 'home' | 'chat' | 'calls' | 'files' | 'meet' | 'settings' | 'me';
 
@@ -74,6 +75,17 @@ export function AppShell() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.ready]);
+
+  // Phone alerts: a tapped one opens its chat.
+  usePhoneAlerts({
+    ready: chat.ready,
+    has: (id) => chat.conversations.some((c) => c.id === id),
+    open: (id) => {
+      setTab('chat');
+      setProfileId(null);
+      chat.open(id);
+    },
+  });
 
   // Starting or joining a call shows the call screen.
   useEffect(() => {

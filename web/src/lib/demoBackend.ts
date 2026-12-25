@@ -95,7 +95,7 @@ export function createDemoBackend(): Backend {
   const recovery = (userId: string): string[] | null => load(localStorage, twoStepKey(userId), null);
   const room = waitingRoom<{ s: Session; store: Storage }>();
   const plain = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const useCode = (userId: string, code: string) => {
+  const spendCode = (userId: string, code: string) => {
     const left = recovery(userId) ?? [];
     if (plain(code) === DEMO_SIGN_IN_CODE) return;
     if (!left.some((c) => plain(c) === plain(code))) throw new Error('That code is wrong. Use the newest one your app shows.');
@@ -114,7 +114,7 @@ export function createDemoBackend(): Backend {
       await wait();
       const held = room.get();
       if (!held) throw new Error('That took too long. Cancel, then sign in again.');
-      useCode(held.s.userId, code);
+      spendCode(held.s.userId, code);
       held.store.setItem(K_SESSION, JSON.stringify(held.s));
       emit();
       room.set(null);
@@ -139,7 +139,7 @@ export function createDemoBackend(): Backend {
     },
     async turnOff(code) {
       await wait();
-      useCode(me(), code);
+      spendCode(me(), code);
       localStorage.removeItem(twoStepKey(me()));
     },
   };
@@ -197,6 +197,13 @@ export function createDemoBackend(): Backend {
     mode: 'demo',
     companies: companies.api,
     twoStep,
+    alerts: {
+      key: async () => {
+        throw new Error('Preview mode can’t send phone alerts.');
+      },
+      on: async () => {},
+      off: async () => {},
+    },
     async getSession() {
       return readSession();
     },

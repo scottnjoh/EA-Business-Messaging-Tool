@@ -74,3 +74,17 @@ Links from emails open the web app. To finish in the Windows app instead:
   Android it uses the browser's own Install button; on iPhone it shows the two taps
   (Share, then Add to Home Screen). EA Meet then opens full screen like an app.
 - Either card can be hidden for 30 days, and neither shows inside the installed app.
+
+## Phone alerts
+
+On a phone, **Settings → Notifications → Turn on phone alerts** makes messages, calls,
+reminders and meetings show on the lock screen, even when EA Meet is closed.
+
+- **iPhone:** works only after EA Meet is on the home screen (Safari, Share, Add to Home
+  Screen), on iOS 16.4 or newer. **Android:** works in Chrome, installed or not.
+- While someone is using EA Meet elsewhere (active in the last five minutes), their phone stays quiet.
+- Alerts travel through the free service of the phone's browser maker (Google, Apple, Mozilla
+  or Microsoft). The text is encrypted for that one phone, so those companies can't read it.
+  The server needs outgoing internet access for this, and nothing has to be set up.
+- Signing out on the phone stops its alerts. If `FILE_SECRET` is changed, each phone starts
+  getting alerts again the next time EA Meet is opened on it.

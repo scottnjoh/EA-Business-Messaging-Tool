@@ -22,6 +22,7 @@ import { createCalls } from './calls.mjs';
 import { createConsole } from './console.mjs';
 import { createCompanies } from './companies.mjs';
 import { createClients, readVersion } from './clients.mjs';
+import { createAlerts } from './alerts.mjs';
 import { sendDue } from './later.mjs';
 import { loadFunctions, callFunction } from './rpc.mjs';
 import { HttpError, fromDatabase, isUuid, limiter, readJson } from './http.mjs';
@@ -33,10 +34,11 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const auth = createAuth(db, cfg.fileSecret);
   const mail = mailer ?? createMailer(cfg.mail, cfg.dataDir);
   const hub = createHub(db, (...a) => log('live:', ...a));
+  const alerts = createAlerts({ db, cfg, hub, fetchImpl, log });
   const files = createFiles(db, cfg);
   const calls = createCalls(db, cfg, fetchImpl);
   let functions = await loadFunctions(db);
-  const listener = listen(db.opts, 'ea_meet', (p) => void hub.onDatabaseEvent(p), () => hub.resync());
+  const listener = listen(db.opts, 'ea_meet', (p) => { void hub.onDatabaseEvent(p); void alerts.onDatabaseEvent(p); }, () => hub.resync());
   await listener.ready;
   const anyTries = limiter(600, 60_000); // per address, across everything (a runaway script, not a person)
   // A few times a day: forget expired sign-ins and links, and clear deleted files from disk.
@@ -89,13 +91,17 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   // Messages written to be sent later: posted within 15 seconds of their time.
   let sending = null;
   const sendLater = () => (sending ??= sendDue(db, log).catch((e) => void log('later: could not check:', e.message)).finally(() => { sending = null; }));
-  const laterTimer = setInterval(() => void sendLater(), 15_000);
+  const laterTimer = setInterval(() => {
+    void sendLater();
+    void alerts.checkTimes().catch((e) => void log('alerts: could not check:', e.message));
+  }, 15_000);
   laterTimer.unref();
   setTimeout(() => void checkPayments(), 90_000).unref();
   const running = { ...readVersion(CODE_DIR), started_at: new Date().toISOString() };
 
   const routes = {
     ...companies.routes,
+    ...alerts.routes(needUser, readJson),
     // ---------------------------------------------------------------- Sign-in
     'POST /api/auth/sign-in': async (req) => {
       const b = await readJson(req);
@@ -175,7 +181,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     'POST /api/realtime/presence': async (req) => {
       const u = await needUser(req);
       const b = await readJson(req);
-      hub.setStatus(u, b.cid, b.status);
+      hub.setStatus(u, b.cid, b.status, b.hidden);
       return { ok: true };
     },
     'POST /api/realtime/call-join': async (req) => {
@@ -303,6 +309,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     hub,
     mail,
     files,
+    alerts,
     sendInvite,
     clients,
     /** After new database files were run: pick up new functions. */

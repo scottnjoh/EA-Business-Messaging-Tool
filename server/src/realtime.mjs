@@ -137,9 +137,11 @@ export function createHub(db, log = () => {}) {
       if (!members.includes(user.id)) return;
       toUsers(members.filter((m) => m !== user.id), { k: 'typing', conversationId, userId: user.id });
     },
-    setStatus(user, cid, status) {
+    /** Is the person at EA Meet right now? A phone with EA Meet in the background doesn't count. */
+    isActive: (uid) => [...(byUser.get(uid) ?? [])].some((cid) => conns.get(cid).status === 'online' && !conns.get(cid).hidden),
+    setStatus(user, cid, status, hidden) {
       if (!(status in RANK) || status === 'offline') throw new HttpError(400, 'Bad request');
-      own(user, cid).status = status;
+      Object.assign(own(user, cid), { status, hidden: hidden === true });
       void tellPresence(user.id);
     },
 

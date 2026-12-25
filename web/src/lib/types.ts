@@ -197,9 +197,18 @@ export interface TwoStepApi {
   turnOff(code: string): Promise<void>;
 }
 
+/** Where to send this phone's alerts (lib/phoneAlerts.ts). */
+export interface AlertsApi {
+  /** The server's public key, which the phone's browser asks for. */
+  key(): Promise<string>;
+  on(sub: { endpoint: string; keys: { p256dh: string; auth: string }; level: 'all' | 'mentions' | 'none' }): Promise<void>;
+  off(): Promise<void>;
+}
+
 export interface Backend {
   readonly mode: 'server' | 'demo';
   readonly twoStep: TwoStepApi;
+  readonly alerts: AlertsApi;
   readonly companies: CompaniesApi;
   getSession(): Promise<Session | null>;
   onAuthChange(cb: (s: Session | null) => void): () => void;

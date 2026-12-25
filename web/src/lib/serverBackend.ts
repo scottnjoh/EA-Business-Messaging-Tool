@@ -5,6 +5,7 @@ import { createServerLater } from './serverLater';
 import { createServerMeetings } from './serverMeetings';
 import { createServerTwoStep, type SignInAnswer } from './twoStep';
 import { createServerCompanies } from './serverCompanies';
+import { detectPlatform } from './install';
 import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace, CompanyState } from './types';
 
 /**
@@ -96,6 +97,15 @@ export function createServerBackend(apiUrl: string): Backend {
     mode: 'server',
     companies: createServerCompanies(api, accept),
     twoStep,
+    alerts: {
+      key: async () => (await api.get<{ key: string }>('/push/key')).key,
+      async on(sub) {
+        await api.post('/push/on', sub);
+      },
+      async off() {
+        await api.post('/push/off');
+      },
+    },
     async getSession() {
       await checked;
       return toSession(api.session());
@@ -178,15 +188,18 @@ export function createServerBackend(apiUrl: string): Backend {
       // workspace with whether you're online or away. No connection means offline.
       let mine: PresenceStatus = status;
       let map: PresenceMap = {};
+      // A phone with EA Meet in the background gets phone alerts instead (server/src/alerts.mjs).
+      const phone = ['ios', 'android'].includes(detectPlatform());
+      const hidden = () => phone && document.visibilityState === 'hidden';
       const tell = () => {
         const cid = api.currentConnectionId();
-        if (cid && mine !== 'offline') void api.post('/realtime/presence', { cid, status: mine }).catch(() => {});
+        if (cid && mine !== 'offline') void api.post('/realtime/presence', { cid, status: mine, ...(phone ? { hidden: hidden() } : {}) }).catch(() => {});
       };
       const off = api.live((e) => {
         if (e.k === 'hello') {
           map = { ...e.presence, [userId]: mine };
           onChange(map);
-          if (mine !== 'online') tell();
+          if (mine !== 'online' || hidden()) tell();
         } else if (e.k === 'presence') {
           map = { ...map };
           if (e.status === 'offline') delete map[e.userId];
@@ -198,12 +211,16 @@ export function createServerBackend(apiUrl: string): Backend {
           onChange(map);
         }
       });
+      if (phone) document.addEventListener('visibilitychange', tell);
       return {
         setStatus(s) {
           mine = s;
           tell();
         },
-        leave: off,
+        leave() {
+          document.removeEventListener('visibilitychange', tell);
+          off();
+        },
       };
     },
     chat(userId, workspaceId) {

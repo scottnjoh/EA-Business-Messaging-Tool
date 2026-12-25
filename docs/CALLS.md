@@ -1,19 +1,14 @@
-# Calls (audio, video, screen sharing): setup
+# Calls (audio, video, screen sharing)
 
 Calls go **directly between the people in the call** (WebRTC). There is no call service
 to sign up for or pay for. Everyone connects to everyone, which works well for up to
 about 6 people in one call (each extra camera adds upload for everyone).
 
-To find each other, the browsers swap short messages over a private Supabase Realtime
-channel for that call. Only members of the call's channel, group or DM can join it.
+To find each other, the apps swap short set-up messages through your EA Meet server. Only
+members of the call's channel, group or DM can join it, and the server stamps who each
+message is from.
 
-## 1. Run the database change
-
-Supabase -> **SQL Editor -> New query**, paste the whole of
-`supabase/migrations/20261218000010_direct_calls.sql`, and press **Run**.
-(Calls also need `..._calls.sql` from earlier, which is already in place.)
-
-## 2. Try it
+## Try it
 
 Open EA Meet in two browsers (or on your phone), signed in as two people.
 
@@ -27,35 +22,44 @@ Open EA Meet in two browsers (or on your phone), signed in as two people.
 ## A relay for networks that block direct calls
 
 Many mobile networks and office firewalls block direct connections. The call then shows
-"Can't connect" and nobody hears each other. A TURN relay fixes this. Turnix gives one for
-free (10 GB of relayed traffic a month, no card):
+"Can't connect" and nobody hears each other. A relay (TURN) fixes this. It is only used
+when a direct connection fails. Choose one:
 
-1. Sign up at turnix.io. Open **Projects**, create a project (for example "EA Meet"), then
-   **API Tokens -> Create new API Token**, and copy the token (it's shown once).
-2. In Supabase **SQL Editor**, paste all of `supabase/migrations/20261220000012_turn_relay.sql`,
-   replace `PASTE_YOUR_TURNIX_TOKEN_HERE` at the bottom with the token, and press **Run**.
-   The result should say **Relay ready**. The token is kept encrypted in Supabase Vault.
+**A. The hosted relay you already use (Turnix; free for 10 GB of relayed traffic a month).**
+Put its API token in `/etc/ea-meet/env` as `TURNIX_API_TOKEN=...` and restart the server
+(`sudo systemctl restart ea-meet`). The token stays on the server; the app only ever gets
+a short-lived password.
 
-The relay is only used when a direct connection fails. To use a different relay instead,
-add it by hand:
+**B. Your own relay on the same server (coturn; free, nothing outside your server).**
 
-```sql
-insert into public.call_ice_servers (urls, username, credential) values (
-  array['turn:HOST:3478', 'turn:HOST:3478?transport=tcp'], 'USERNAME', 'PASSWORD');
+```bash
+apt-get install -y coturn
+cp /opt/ea-meet/server/deploy/turnserver.conf.example /etc/turnserver.conf
+nano /etc/turnserver.conf          # set static-auth-secret (openssl rand -hex 32) and realm
+ufw allow 3478 && ufw allow 5349/tcp && ufw allow 49160:49200/udp
+systemctl enable --now coturn
 ```
 
-## Optional upgrade: LiveKit (bigger calls)
+Then in `/etc/ea-meet/env` set `TURN_URLS=turn:meet.example.com:3478` and `TURN_SECRET=`
+the same secret, and restart the server. People get a relay password that works for 12
+hours. Relayed video uses your server's traffic allowance: one relayed video call is
+roughly 1 GB an hour, which the Vultr plan's monthly allowance covers many times over for
+a small team. This option has not been tried on a real network yet.
 
-For calls with many cameras, a media server (LiveKit) scales better. To switch: create a
-LiveKit Cloud project, add the Supabase secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY`,
-`LIVEKIT_API_SECRET` and `ALLOWED_ORIGINS`, deploy `supabase/functions/call-token`
-(with "Enforce JWT verification" off), and build the app with `VITE_CALL_MEDIA=livekit`.
+`cli.mjs check` says which relay is set.
+
+## Optional: LiveKit (bigger calls)
+
+For calls with many cameras, a media server (LiveKit) scales better. To switch: set
+`LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in `/etc/ea-meet/env`, and build
+the app with `VITE_CALL_MEDIA=livekit`. Not needed for a small team.
 
 ## Good to know
 
-- **Encryption:** audio, video and screens are encrypted between the browsers (DTLS-SRTP)
-  and don't pass through any EA Meet server.
-- **Notes** are stored in your Supabase database, visible only to the person who wrote
-  them, until they share one to the call chat.
+- **Encryption:** audio, video and screens are encrypted between the devices (DTLS-SRTP)
+  and don't pass through the EA Meet server. A relay passes the encrypted stream along
+  without being able to read it.
+- **Notes** are stored in your database, visible only to the person who wrote them, until
+  they share one to the call chat.
 - If someone closes the tab without hanging up, they drop out of the call after about
   3 minutes, and a call with nobody left in it ends on its own.

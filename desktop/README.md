@@ -3,7 +3,7 @@
 The desktop app is the EA Meet web app in its own window. It is built with
 [Tauri 2](https://tauri.app) and uses WebView2, the Edge engine that is part of
 Windows 10 and 11, so the installer is small (a few MB) and calls, video and screen
-sharing work as they do in Edge. It uses the same Supabase project as the web app:
+sharing work as they do in Edge. It talks to the same EA Meet server as the web app:
 same accounts, same workspaces, same messages and files.
 
 The screens are not copied: the installer bundles the build of `web/`, so every web
@@ -17,7 +17,7 @@ change is in the next desktop release automatically.
 | Tray icon | EA Meet keeps running next to the clock when its window is closed, so calls still ring. A red dot on the icon and a number on the taskbar button show unread messages. Right-click the icon to quit. |
 | Start with Windows | Optional. Settings -> Get the app -> "Start EA Meet when I sign in to Windows". It starts quietly in the tray. |
 | One copy | Opening EA Meet again brings the running window forward. |
-| `eameet://` links | Password-reset and sign-in emails asked for from the app open the app. Invite emails open the web page, which offers "Open this in the app". |
+| `eameet://` links | Invite and password-reset emails open a web page that offers "Open this in the app". For a sign-in email, type its 6-digit code into the app. |
 | Save dialog | Downloads ask where to save, starting in Downloads. |
 | Screen sharing | Windows' picker: the whole screen or one window. |
 | Microphone and camera | No browser-style question; Windows' own privacy switches still apply. |
@@ -25,36 +25,32 @@ change is in the next desktop release automatically.
 
 ## One-time setup (owner)
 
-Do these once, in this order. Steps 1 to 4 are on websites; nothing is installed on your PC.
+**The first release waits until EA Meet runs on your own server**
+([docs/SERVER-SETUP.md](../docs/SERVER-SETUP.md)), because the installer has the server's
+address built in. Then do these once, in this order.
 
-1. **Make the installers downloadable.** Done: this repository is public, so the "Get EA
-   Meet for Windows" button and automatic updates download straight from its Releases
-   page, and GitHub Actions costs no minutes. Two things follow from being public:
-   - Everyone can read the code, its history, the pull requests and the Actions run
-     pages. Never commit a secret (the Supabase URL and publishable key in
-     `web/.env.production` are meant to be public; they are in the web app already).
-   - The nightly database backup is no longer kept on GitHub, because anyone signed in
-     could download it. It needs Cloudflare R2 (see [docs/BACKUPS.md](../docs/BACKUPS.md)).
-
-   If the repository is ever made private again, installers need another public home:
-   create a public repository that only holds installers (for example
-   `ea-meet-releases`), add a fine-grained token with **Contents: Read and write** on it
-   as the secret `RELEASES_TOKEN`, add the variable `DESKTOP_RELEASES_REPO` (for example
-   `scottnjoh/ea-meet-releases`), and set `VITE_DESKTOP_RELEASES_REPO` in
-   `web/.env.production` to the same name.
-2. **Add the update key.** *Settings -> Secrets and variables -> Actions -> Secrets -> New
-   repository secret*. Name: `TAURI_SIGNING_PRIVATE_KEY`. Value: the whole content of the
-   key file. Installed copies only accept updates signed with this key, so keep a copy
-   somewhere safe (a password manager). If it's ever lost, see "If the update key is lost".
-3. **Supabase -> Authentication -> URL Configuration -> Redirect URLs:** add
-   `eameet://auth-callback`. This lets password-reset and sign-in emails open the app.
-   (Until it's added, those links open the web app instead, which still works.)
-4. **Supabase -> Edge Functions -> Secrets:** set `ALLOWED_ORIGINS` again with
-   `http://tauri.localhost` added at the end. Supabase can't show the old value, so type
-   the whole list:
-   `https://ea-meetingapp.business-management-app.workers.dev,https://ea-meet-console.business-management-app.workers.dev,http://tauri.localhost`
-   Without it, admins can't send invites from the desktop app (they still can from the web).
-5. **Release the first version** (next section).
+1. **Tell the app where the server is.** In `web/.env.production` set
+   `VITE_API_URL=https://meet.example.com` (your address). The release job refuses to make
+   a release without it. Nothing needs changing on the server: it always accepts the
+   desktop app.
+2. **Add the update key.** On GitHub: *Settings -> Secrets and variables -> Actions ->
+   Secrets -> New repository secret*. Name: `TAURI_SIGNING_PRIVATE_KEY`. Value: the whole
+   content of the key file. Installed copies only accept updates signed with this key, so
+   keep a copy somewhere safe (a password manager). If it's ever lost, see "If the update
+   key is lost".
+3. **Decide where installers are downloaded from.**
+   - *GitHub Releases (works today).* This repository is public, so the "Get EA Meet for
+     Windows" button and automatic updates download straight from its Releases page.
+     Being public also means everyone can read the code and its history: never commit a
+     secret.
+   - *Your own server.* Anything placed in `/var/lib/ea-meet-downloads` on the server is
+     served at `https://meet.example.com/downloads/`. To use it, set
+     `VITE_DOWNLOAD_WINDOWS=https://meet.example.com/downloads/EA-Meet-Windows-Setup.exe`
+     in `web/.env.production`, change the update address in
+     `desktop/src-tauri/tauri.conf.json` to `https://meet.example.com/downloads/latest.json`,
+     and after each release copy the installer, its `.sig` file and `latest.json` from the
+     release into that folder. This is not automated yet.
+4. **Release the first version** (next section).
 
 ## Releasing a new version
 
@@ -118,7 +114,7 @@ explains this with the rest of the first-time steps.
 
 The web app branches on `inDesktopApp()` in only these places: alerts and "is EA Meet in
 front" (`notify.tsx`), the unread badge (`AppShell.tsx`), downloads (`Files.tsx`), where
-email links return to (`supabaseBackend.ts`), the update card and Settings -> Get the app.
+the update card and Settings -> Get the app.
 In a browser each helper does nothing, and the desktop code isn't even downloaded.
 
 The npm packages `@tauri-apps/*` in `web/package.json` and the crates in

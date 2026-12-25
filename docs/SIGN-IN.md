@@ -1,57 +1,55 @@
 # Sign-in emails and "Get the app"
 
-## Sign in with an emailed link
+EA Meet is invite-only. Accounts, passwords and sign-in are handled by your own server;
+emails go out through your MailerSend account ([SERVER-SETUP.md](SERVER-SETUP.md), step 6).
 
-The sign-in screen has **Email me a sign-in link**. EA Meet emails a one-time link (and a
-6-digit code). It only works for people already invited: nobody can create an account
-this way. The screen says the same thing whether or not the email has an account.
+## The three emails
 
-### Email sending (needed before real use)
+| Email | Sent when | The link | Works for |
+|---|---|---|---|
+| **Invite** | An admin adds someone new | Opens "You're invited", where they choose their name and password | 7 days |
+| **Password reset** | Someone presses *Forgot password* | Opens "Choose a new password" | 1 hour |
+| **Sign-in link** | Someone presses *Email me a sign-in link* | Signs them in; the email also has a 6-digit code | 1 hour |
 
-Supabase's built-in email sender is for testing only: about 2 emails an hour, and only
-to addresses in your Supabase team. Invites, password resets and sign-in links all use
-it. For your team, connect an email service with a free tier (for example Resend or
-Brevo) under **Authentication -> Emails -> SMTP Settings**, then raise the hourly limit
-under **Authentication -> Rate Limits**.
+- Each link works once. Asking again cancels the earlier link of the same kind.
+- **Links that never show "expired":** work email (Outlook, Gmail) often opens links to
+  check them before the person does. An invite or reset link therefore only opens a page;
+  the link is used up when the person presses the button on it.
+- The sign-in and forgot-password screens say the same thing whether or not the email has
+  an account, and nobody can create an account that way.
+- To stop someone flooding an inbox, one address gets at most one email a minute and six
+  an hour. Wrong passwords are limited to ten tries in ten minutes.
+- The wording of the emails is in `server/src/mail.mjs`.
 
-### Add the code to the email
+## Passwords
 
-The link signs you in wherever it opens. The 6-digit code works anywhere, for example to
-sign in to the desktop app from an email you read on your phone. In **Authentication ->
-Emails -> Templates -> Magic Link**, add a line such as:
+At least 6 characters, with a capital letter, a small letter and a number. The app and the
+server check the same rule. Passwords are stored scrambled (bcrypt); nobody, including the
+owner, can read them. Changing a password cancels any emailed links still waiting; other
+devices stay signed in. To sign out every device, use **Sign out everywhere** in Settings.
 
-    Or enter this code in EA Meet: {{ .Token }}
+## If email is down
 
-(Supabase may require your own SMTP from the step above before templates can be edited.)
+On the server, print a one-time link and give it to the person yourself:
 
-### Allowed addresses
+```bash
+cd /opt/ea-meet/server
+runuser -u eameet -- node --env-file=/etc/ea-meet/env cli.mjs password-link their@email
+```
 
-**Authentication -> URL Configuration -> Redirect URLs** must include every address
-EA Meet runs at (for example `http://localhost:5173` and your Cloudflare address),
-or the link opens the wrong page.
+## Email links and the desktop app
 
-For the desktop app, also add `eameet://auth-callback`. A sign-in or password-reset email
-asked for from the desktop app then opens the desktop app. Without it, Supabase sends
-those links to the web app instead, which still works.
+Links from emails open the web app. To finish in the Windows app instead:
 
-### Email links and the desktop app
-
-| Email | Asked for from | The link opens |
-|---|---|---|
-| Sign-in link, password reset | the web app | the web app |
-| Sign-in link, password reset | the desktop app | the desktop app (`eameet://auth-callback`) |
-| Invite | an admin, anywhere | the web page "You're invited". On a Windows computer it also offers **Open this in the app** |
-
-An invite always opens the web page first because the new person may not have the desktop
-app yet. The invite isn't used up until they press **Set up my account** there or in the app.
+- **Invite and password reset:** the web page offers **Open this in the app**.
+- **Sign-in:** type the 6-digit code from the same email into the desktop app.
 
 ## "Get the app"
 
 - **Computers:** a small card at the bottom of the sidebar offers the desktop app for
-  Windows. The button downloads the installer from the latest GitHub release of the
-  repository named in `VITE_DESKTOP_RELEASES_REPO` (see [desktop/README.md](../desktop/README.md)).
-  Until a public release exists, the card says "coming soon". People install it with
-  [DESKTOP-USER-GUIDE.md](DESKTOP-USER-GUIDE.md).
+  Windows. Until a release exists, the card says "coming soon". Where the button
+  downloads from is set in `web/.env.production` (see [desktop/README.md](../desktop/README.md)).
+  People install it with [DESKTOP-USER-GUIDE.md](DESKTOP-USER-GUIDE.md).
 - **Phones:** a card at the top of Chats offers "Put EA Meet on your home screen". On
   Android it uses the browser's own Install button; on iPhone it shows the two taps
   (Share, then Add to Home Screen). EA Meet then opens full screen like an app.

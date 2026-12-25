@@ -1,4 +1,7 @@
 import { demoConsole } from '../lib/console';
+import { demoClientAction, type ClientDetail, type ConsoleOverview, type ConsoleSettings, type Instance, type NewClient, type Onboarded } from '../lib/consoleClients';
+import { camel } from '../lib/serverCompanies';
+import type { Plan, PlatformSettings } from '../lib/types';
 import { DEMO_PASSWORD } from '../lib/demoBackend';
 
 /**
@@ -18,7 +21,8 @@ export interface ConsoleApi {
   current(): Promise<ConsoleUser | null>;
   signIn(email: string, password: string): Promise<ConsoleUser>;
   signOut(): Promise<void>;
-  call(action: 'status' | 'promote' | 'rollback', body?: Record<string, unknown>): Promise<unknown>;
+  /** One of the server's console actions (server/src/console.mjs and clients.mjs). */
+  call(action: string, body?: Record<string, unknown>): Promise<unknown>;
 }
 
 const NOT_OWNER = 'This account is not the platform owner. Only the owner can use the console.';
@@ -93,10 +97,31 @@ function demoApi(): ConsoleApi {
     async signOut() {
       sessionStorage.removeItem(K);
     },
-    call: demoConsole,
+    call: (action, body = {}) => (action === 'status' || action === 'promote' || action === 'rollback' ? demoConsole(action, body) : demoClientAction(action, body)),
   };
 }
 
 const url = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
 
 export const consoleApi: ConsoleApi = url ? serverApi(url) : demoApi();
+
+const ask = async <T>(action: string, body?: Record<string, unknown>) => camel<T>(await consoleApi.call(action, body));
+
+/** Clients, payments and the online versions. */
+export const clientsApi = {
+  overview: () => ask<ConsoleOverview>('overview'),
+  instances: async () => (await ask<{ instances: Instance[] }>('instances')).instances,
+  client: (id: string) => ask<ClientDetail>('client', { id }),
+  onboard: (c: NewClient) => ask<Onboarded>('onboard', { ...c }),
+  resend: (id: string, userId: string) => ask('resend', { id, userId }),
+  /** pause = deactivate, resume = activate. */
+  act: (id: string, what: 'pause' | 'resume' | 'extend_trial') => ask('company', { id, do: what }),
+  payment: (id: string, p: { plan: string; people: number; months: number; amount: number; reference: string }) => ask('payment', { id, ...p }),
+  paid: (orderId: string, reference: string) => ask('paid', { orderId, reference }),
+  notes: (id: string, notes: string) => ask('notes', { id, notes }),
+  rule: (on: boolean, days: number) => ask('rule', { on, days }),
+  savePlan: (p: Plan) => ask('plan', { plan: { id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true } }),
+  saveSettings: (s: PlatformSettings | ConsoleSettings) => ask('settings', {
+    settings: { signup_open: s.signupOpen, trial_days: s.trialDays, trial_people: s.trialPeople, trial_gb: s.trialGb, currency: s.currency, payment_instructions: s.paymentInstructions, contact_email: s.contactEmail },
+  }),
+};

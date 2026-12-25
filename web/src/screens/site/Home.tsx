@@ -1,8 +1,6 @@
 import { Link } from 'react-router-dom';
-import { useInstallOffer } from '../../lib/install';
 import type { IconName } from '../../ui/iconPaths';
 import { Icon } from '../../ui/Icon';
-import { useAvailable } from '../GetApp';
 import { PlanCards } from './Pricing';
 import { SiteLayout, useSite, useTitle } from './SiteLayout';
 
@@ -102,16 +100,14 @@ export function Home() {
   );
 }
 
-/** The row of quick ways in, under the main picture. The app itself is downloaded after registering or signing in. */
+/** The row of quick ways in, under the main picture. */
 function Shortcuts() {
-  const offer = useInstallOffer();
-  const canDownload = useAvailable(offer.desktopUrl) && !!offer.desktopUrl;
   return (
     <nav className="shortcuts site-in" aria-label="Shortcuts">
       <Link to="/signup"><Icon name="userplus" size={22} />Register your company</Link>
       <Link to="/login"><Icon name="user" size={22} />Sign in to your workspace</Link>
       <Link to="/pricing"><Icon name="grid" size={22} />Compare plans</Link>
-      {canDownload ? <Link to="/login"><Icon name="download" size={22} />Sign in to get the {offer.platform === 'mac' ? 'Mac' : 'Windows'} app</Link> : null}
+      <Link to="/download"><Icon name="download" size={22} />Get the app for your phone or computer</Link>
     </nav>
   );
 }

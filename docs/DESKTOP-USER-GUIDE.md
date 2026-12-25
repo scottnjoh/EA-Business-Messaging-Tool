@@ -8,8 +8,9 @@ Works on Windows 10 and Windows 11.
 
 ## 1. Install
 
-1. Open EA Meet in your browser and press **Get EA Meet for Windows -> Download for
-   Windows** at the bottom of the sidebar (or Settings -> Get the app).
+1. On the EA Meet website press **Get the app -> Download for Windows** (no need to sign in
+   first). Inside EA Meet it is also at the bottom of the sidebar and in Settings -> Get the app.
+   On a phone, the same page shows how to put EA Meet on the home screen.
 2. Open the downloaded file, `EA-Meet-Windows-Setup.exe`.
 3. Windows shows a blue box: **"Windows protected your PC"**. This is expected: it appears
    for apps from small publishers.

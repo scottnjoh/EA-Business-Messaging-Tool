@@ -2,8 +2,8 @@ import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react
 import { backend } from '../lib/backend';
 import { DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
 import { saveText } from '../lib/desktop';
-import { qrPath } from '../lib/qr';
 import { Icon } from '../ui/Icon';
+import { Qr } from '../ui/Qr';
 import { AuthLayout, Field, SecureNote } from './AuthLayout';
 
 const text = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
@@ -44,16 +44,6 @@ export function SecondStep() {
       <SecureNote />
     </AuthLayout>
   );
-}
-
-function Qr({ value }: { value: string }) {
-  let pic: { size: number; d: string } | null = null;
-  try {
-    pic = qrPath(value);
-  } catch {
-    /* a very long email address: the key can still be typed */
-  }
-  return pic ? <svg className="ts-qr" viewBox={`0 0 ${pic.size} ${pic.size}`} role="img" aria-label="QR code for your authenticator app" shapeRendering="crispEdges"><path d={pic.d} /></svg> : null;
 }
 
 type Stage = { at: 'rest' } | { at: 'password' } | { at: 'scan'; secret: string; uri: string } | { at: 'codes'; codes: string[] } | { at: 'off' };
@@ -109,7 +99,7 @@ export function TwoStepSettings() {
           <li>In that app, add an account and scan this picture.</li>
           <li>Type the 6-digit code it shows below.</li>
         </ol>
-        <Qr value={stage.uri} />
+        <Qr value={stage.uri} label="QR code for your authenticator app" />
         <p className="set-p">Can’t scan? Type this key in the app: <code>{stage.secret.replace(/(.{4})(?=.)/g, '$1 ')}</code></p>
         {form('6-digit code', 'Turn on')}
         {backend.mode === 'demo' ? <p className="demo-hint"><b>Preview mode.</b> The code is <code>{DEMO_SIGN_IN_CODE}</code>.</p> : null}

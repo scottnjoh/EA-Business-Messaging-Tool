@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { appInFront, appLinkFor, checkForUpdate, DESKTOP_AUTH_REDIRECT, inDesktopApp, parseAppLink, saveWithDialog, setUnreadBadge, showDesktopAlert, startDesktop } from '../lib/desktop';
 
@@ -83,6 +83,53 @@ describe('"Get EA Meet for Windows" and GitHub Releases', () => {
     await card({ message: 'Not Found' }, 404);
     await waitFor(() => expect(screen.getByText(/desktop app coming soon/i)).toBeTruthy());
     expect(screen.queryByRole('link', { name: /download for windows/i })).toBeNull();
+  });
+});
+
+describe('the open download page', () => {
+  async function page(userAgent: string, status = 200) {
+    vi.resetModules();
+    vi.stubEnv('VITE_DESKTOP_RELEASES_REPO', 'acme/ea-meet');
+    vi.stubGlobal('navigator', { ...navigator, userAgent, maxTouchPoints: 5 });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ assets: [{ name: 'EA-Meet-Windows-Setup.exe' }] }), { status })));
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    const { App } = await import('../App');
+    window.location.hash = '#/download';
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Get EA Meet' })).toBeInTheDocument();
+    return screen.getAllByRole('article').map((a) => a.getAttribute('aria-label'));
+  }
+  const WINDOWS = 'https://github.com/acme/ea-meet/releases/latest/download/EA-Meet-Windows-Setup.exe';
+
+  it('starts with the phone on a phone, without signing in, and still has the Windows download', async () => {
+    expect(await page('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1')).toEqual(['EA Meet on this iPhone or iPad', 'EA Meet for Windows']);
+    expect(screen.getByText('Add to Home Screen')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download for Windows' })).toHaveAttribute('href', WINDOWS);
+  });
+
+  it('installs with one tap where Android allows it', async () => {
+    await page('Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140 Mobile');
+    expect(screen.getByText('Install app')).toBeInTheDocument();
+    const prompt = vi.fn(async () => {});
+    act(() => void window.dispatchEvent(Object.assign(new Event('beforeinstallprompt'), { prompt, userChoice: Promise.resolve({ outcome: 'accepted' }) })));
+    const install = await screen.findByRole('button', { name: 'Install EA Meet' });
+    await act(async () => install.click());
+    expect(prompt).toHaveBeenCalled();
+  });
+
+  it('keeps the download when GitHub is too busy to say whether it is there', async () => {
+    expect(await page('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 403)).toEqual(['EA Meet for Windows', 'EA Meet on your phone']);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByRole('link', { name: 'Download for Windows' })).toHaveAttribute('href', WINDOWS);
+    expect(screen.getByRole('img', { name: /QR code/ })).toBeInTheDocument();
+  });
+
+  it('notices links opened inside another app', async () => {
+    const { inAppBrowser } = await import('../lib/install');
+    expect(inAppBrowser('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) [FBAN/FBIOS;FBAV/480]')).toBe(true);
+    expect(inAppBrowser('Mozilla/5.0 (Linux; Android 15; Pixel 9; wv) Chrome/140')).toBe(true);
+    expect(inAppBrowser('Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/140 Mobile Safari/537.36')).toBe(false);
   });
 });
 

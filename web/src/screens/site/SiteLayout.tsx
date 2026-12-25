@@ -58,10 +58,12 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <header className="site-top">
         <div className="site-in">
           <Link to="/home" className="site-brand" aria-label="EA Meet home"><BrandMark />EA Meet</Link>
+          <Link to="/download" className="btn btn-ghost btn-sm site-get">Get the app</Link>
           <button type="button" className="site-burger" aria-expanded={menu} aria-controls="site-nav" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}><Icon name={menu ? 'x' : 'list'} size={20} /></button>
           <nav id="site-nav" className={menu ? 'open' : ''} aria-label="Main">
             {SECTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => go(id)}>{label}</button>)}
             <Link to="/pricing" aria-current={at.pathname === '/pricing' ? 'page' : undefined}>Pricing</Link>
+            <Link to="/download" aria-current={at.pathname === '/download' ? 'page' : undefined}>Get the app</Link>
             <span className="site-gap" />
             <LanguageButton />
             {session ? (
@@ -92,6 +94,7 @@ function SiteFooter({ onSection }: { onSection(id: string): void }) {
             <h2>Product</h2>
             {SECTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => onSection(id)}>{label}</button>)}
             <Link to="/pricing">Pricing</Link>
+            <Link to="/download">Get the app</Link>
           </div>
           <div>
             <h2>Business</h2>

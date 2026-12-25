@@ -566,7 +566,7 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .mgetapp-b { flex: 1; min-width: 0; }
 .mgetapp-b b { display: block; font-size: 14px; }
 .mgetapp-b small { color: var(--muted); font-size: 12.5px; }
-.mgetapp-how { margin: 8px 0 0 18px; font-size: 13px; line-height: 1.5; }
+.phone-steps { margin: 8px 0 0 18px; font-size: 13px; line-height: 1.5; }
 .mgetapp-a { display: flex; align-items: center; gap: 2px; }
 .top .btn { white-space: nowrap; }
 

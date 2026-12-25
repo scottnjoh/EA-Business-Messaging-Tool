@@ -20,6 +20,7 @@ import type { IconName } from '../ui/iconPaths';
 import { Toggle } from './chat/Groups';
 import { EditProfile } from './ProfilePanel';
 import { useAvailable } from './GetApp';
+import { PhoneSteps } from './PhoneSteps';
 import { alertsOn, alertSupport, turnAlertsOff, turnAlertsOn } from '../lib/phoneAlerts';
 import { TwoStepSettings } from './TwoStep';
 
@@ -686,10 +687,10 @@ function DesktopDownload() {
   const available = useAvailable(offer.desktopUrl);
   return (
     <Card title="Desktop app" note="Calls and alerts keep working when your browser is closed. Sign in with your password or an emailed link.">
-      {offer.desktopUrl && available ? (
+      {offer.desktopUrl && available !== false ? (
         <a className="btn btn-primary btn-sm" href={offer.desktopUrl} download><Icon name="download" size={15} />Download for {offer.platform === 'mac' ? 'Mac' : 'Windows'}</a>
       ) : offer.desktopUrl ? <p className="set-p">The desktop app isn’t ready to download yet. Your admin will share it soon.</p>
-        : <p className="set-p">The desktop app is for Windows. Open EA Meet on a Windows computer to download it.</p>}
+        : <Link className="btn btn-ghost btn-sm" to="/download"><Icon name="download" size={15} />See every download</Link>}
     </Card>
   );
 }
@@ -697,9 +698,10 @@ function DesktopDownload() {
 function PhoneInstall() {
   const offer = useInstallOffer();
   return (
-    <Card title="Phone" note="On iPhone: Safari → Share → Add to Home Screen. On Android: browser menu → Install app.">
+    <Card title="Phone" note="It opens full screen, like any other app.">
       {offer.canPrompt ? <button type="button" className="btn btn-primary btn-sm" onClick={() => void offer.prompt()}><Icon name="download" size={15} />Install EA Meet</button>
-        : <p className="set-p">Open EA Meet in your phone’s browser and add it to your home screen. It opens full screen, like an app.</p>}
+        : offer.platform === 'ios' || offer.platform === 'android' ? <PhoneSteps platform={offer.platform} />
+          : <Link className="btn btn-ghost btn-sm" to="/download"><Icon name="download" size={15} />Get it on your phone</Link>}
     </Card>
   );
 }

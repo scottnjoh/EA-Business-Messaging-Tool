@@ -36,6 +36,22 @@
 .shortcuts svg { color: var(--accent-deep); flex: none; }
 
 .band { padding: 80px 0; }
+.get h1 { font-size: clamp(30px, 4vw, 44px); letter-spacing: -.03em; font-weight: 800; }
+.get-s { margin: 12px 0 32px; font-size: 17px; color: var(--brown); }
+.get-c { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 24px; align-items: start; }
+.get article { border: 1px solid var(--line); border-radius: 18px; padding: 26px; background: var(--paper); display: grid; gap: 16px; }
+.band.get h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; letter-spacing: -.01em; }
+.get h2 svg { color: var(--accent-deep); flex: none; }
+.get article p, .get li { color: var(--brown); line-height: 1.5; }
+.get .btn-block { padding: 14px; font-size: 15.5px; }
+.get .get-n, .get details { font-size: 14px; }
+.get summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.get ol { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 15.5px; }
+.get details ol { font-size: 14px; margin-top: 10px; }
+.get .ts-qr { width: 176px; height: 176px; }
+.get-alt { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 12px; font-size: 14px; }
+.get-other { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 26px; color: var(--brown); }
+.site-get { display: none; }
 .band.alt { background: var(--cream-2); }
 #features { border-top: 1px solid var(--line); }
 .band h2 { font-size: clamp(26px, 3vw, 36px); letter-spacing: -.02em; font-weight: 750; }
@@ -194,7 +210,9 @@
 @media (max-width: 760px) {
   .site-in { width: calc(100% - 36px); }
   .band { padding: 56px 0; }
-  .site-burger { display: flex; }
+  .band.get { padding: 32px 0 48px; }
+  .site-get { display: inline-flex; margin-left: auto; white-space: nowrap; }
+  .site-burger { display: flex; margin-left: 0; }
   .site-top nav { display: none; }
   .site-top nav.open { display: flex; flex-direction: column; align-items: stretch; gap: 0; position: absolute; left: 0; right: 0; top: 100%; background: var(--paper); border-bottom: 1px solid var(--line); padding: 8px 18px 18px; }
   .site-top nav.open > a:not(.btn), .site-top nav.open > button { padding: 13px 0; }

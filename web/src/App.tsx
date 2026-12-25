@@ -18,6 +18,7 @@ import { Join, pendingInvite } from './screens/Join';
 import { GuestPage } from './screens/calls/GuestPage';
 import { PlatformPage } from './screens/Platform';
 import { Home } from './screens/site/Home';
+import { Download } from './screens/site/Download';
 import { Pricing } from './screens/site/Pricing';
 import { SignUp } from './screens/site/SignUp';
 
@@ -39,6 +40,7 @@ export function App() {
           <Route path="/accept-invite" element={<Ready><SetPassword mode="invite" /></Ready>} />
           <Route path="/home" element={<Home />} />
           <Route path="/pricing" element={<Pricing />} />
+          <Route path="/download" element={<Download />} />
           <Route path="/signup" element={<SignUp />} />
           <Route path="/join" element={<Ready><Join /></Ready>} />
           <Route path="/call/:token" element={<GuestPage />} />

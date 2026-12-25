@@ -35,6 +35,11 @@ export function detectPlatform(ua = navigator.userAgent, touchPoints = navigator
   return 'other';
 }
 
+/** Opened from a link inside another app (Facebook, LinkedIn…)? Those can't add anything to the home screen. */
+export function inAppBrowser(ua = navigator.userAgent): boolean {
+  return /FBAN|FBAV|FB_IAB|Instagram|LinkedInApp|MicroMessenger|WhatsApp|Snapchat|\bLine\/|; wv\)/i.test(ua);
+}
+
 /** Already running as an installed app (the desktop app, or added to the home screen)? */
 export function runningAsApp(): boolean {
   if (typeof window === 'undefined') return false;

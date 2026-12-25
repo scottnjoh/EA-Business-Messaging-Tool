@@ -1,8 +1,10 @@
 import { BrandMark } from './BrandMark';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { DESKTOP_RELEASES_REPO, WINDOWS_INSTALLER } from '../lib/config';
 import { inDesktopApp, installUpdate, useDesktopUpdate } from '../lib/desktop';
-import { useInstallOffer } from '../lib/install';
+import { runningAsApp, useInstallOffer } from '../lib/install';
+import { PhoneSteps } from './PhoneSteps';
 import { Icon } from '../ui/Icon';
 
 const RELEASE_CACHE = 'eameet.desktopRelease';
@@ -19,13 +21,14 @@ async function releasePublished(repo: string): Promise<boolean> {
   } catch {
     /* ask again */
   }
-  let ok = false;
+  let ok: boolean;
   try {
     const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!r.ok && r.status !== 404) return true; // GitHub is only busy (it counts requests per network): the link itself still works
     const release = r.ok ? ((await r.json()) as { assets?: { name: string }[] }) : null;
     ok = !!release?.assets?.some((a) => a.name === WINDOWS_INSTALLER);
   } catch {
-    ok = false;
+    return true; // couldn't ask: never hide the download for that
   }
   localStorage.setItem(RELEASE_CACHE, JSON.stringify({ repo, ok, at: Date.now() }));
   return ok;
@@ -53,7 +56,8 @@ export function useAvailable(url: string): boolean | null {
 export function DownloadStep() {
   const { desktopUrl, platform } = useInstallOffer();
   const available = useAvailable(desktopUrl);
-  if (inDesktopApp() || !desktopUrl || !available) return null;
+  if (runningAsApp()) return null;
+  if (!desktopUrl || available === false) return <Link to="/download" className="btn btn-ghost btn-block"><Icon name="download" size={16} />Get the app for your phone or computer</Link>;
   const os = platform === 'mac' ? 'Mac' : 'Windows';
   return (
     <div className="dj">
@@ -97,7 +101,7 @@ function InstallCard() {
       <button type="button" className="getapp-x" onClick={offer.dismiss} aria-label="Hide for 30 days"><Icon name="x" size={14} /></button>
       <div className="getapp-t"><Icon name="monitor" size={16} />{desktop ? `Get EA Meet for ${os}` : 'Install EA Meet'}</div>
       <small>Calls and alerts even when your browser is closed. Sign in with a link we email you.</small>
-      {desktop && available ? (
+      {desktop && offer.desktopUrl && available !== false ? (
         <a className="getapp-btn" href={offer.desktopUrl} download><Icon name="download" size={14} />Download for {os}</a>
       ) : offer.canPrompt ? (
         <button type="button" className="getapp-btn" onClick={() => void offer.prompt()}><Icon name="download" size={14} />Install</button>
@@ -113,7 +117,6 @@ export function MobileGetApp() {
   const offer = useInstallOffer();
   const [how, setHow] = useState(false);
   if (offer.hidden || (offer.platform !== 'ios' && offer.platform !== 'android')) return null;
-  const ios = offer.platform === 'ios';
   return (
     <aside className="mgetapp" aria-label="Get the EA Meet app">
       <span className="mgetapp-ic" aria-hidden="true"><BrandMark /></span>
@@ -121,19 +124,7 @@ export function MobileGetApp() {
         <b>Put EA Meet on your home screen</b>
         <small>Opens like an app, full screen, one tap away.</small>
         {how ? (
-          <ol className="mgetapp-how">
-            {ios ? (
-              <>
-                <li>Tap <b>Share</b> <Icon name="upload" size={13} /> at the bottom of Safari.</li>
-                <li>Choose <b>Add to Home Screen</b>.</li>
-              </>
-            ) : (
-              <>
-                <li>Tap the browser menu <b>⋮</b>.</li>
-                <li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li>
-              </>
-            )}
-          </ol>
+          <PhoneSteps platform={offer.platform} />
         ) : null}
       </div>
       <div className="mgetapp-a">

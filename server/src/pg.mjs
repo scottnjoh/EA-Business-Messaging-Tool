@@ -2,9 +2,13 @@
 //
 // It speaks the standard PostgreSQL wire protocol (version 3) and does only what the
 // server needs: queries with parameters, several statements in one go (for the database
-// files), LISTEN/NOTIFY, and password sign-in (SCRAM-SHA-256, MD5 or plain). Values come
-// back as text, except true/false, whole numbers and JSON, which become JavaScript values.
+// files), LISTEN/NOTIFY, COPY in and out (for moving data), password sign-in (SCRAM-SHA-256,
+// MD5 or plain) and encrypted connections (?sslmode=require or verify-full in the address).
+// Values come back as text, except true/false, whole numbers and JSON, which become
+// JavaScript values.
 import net from 'node:net';
+import tls from 'node:tls';
+import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
 
@@ -80,6 +84,10 @@ export function parseUrl(url) {
     user: decodeURIComponent(u.username || 'postgres'),
     password: decodeURIComponent(u.password || ''),
     database: decodeURIComponent(u.pathname.replace(/^\//, '')) || decodeURIComponent(u.username || 'postgres'),
+    // ?sslmode=require encrypts the connection; verify-full also checks who is on the other end
+    // (against the usual certificate authorities, or the file given as sslrootcert).
+    ssl: u.searchParams.get('sslmode') || undefined,
+    ca: u.searchParams.get('sslrootcert') || undefined,
   };
 }
 
@@ -98,25 +106,48 @@ export class Client extends EventEmitter {
     return new Promise((resolve, reject) => {
       const o = this.opts;
       this.started = { resolve, reject };
-      this.sock = o.host.startsWith('/') ? net.connect(`${o.host}/.s.PGSQL.${o.port}`) : net.connect(o.port, o.host);
-      this.sock.setNoDelay(true);
-      this.sock.on('connect', () => {
+      const local = o.host.startsWith('/');
+      const raw = local ? net.connect(`${o.host}/.s.PGSQL.${o.port}`) : net.connect(o.port, o.host);
+      raw.setNoDelay(true);
+      this.sock = raw;
+      const wantTls = !local && o.ssl && o.ssl !== 'disable' && o.ssl !== 'allow' && o.ssl !== 'prefer';
+      const begin = () => {
         const params = Buffer.concat([
           cstr('user'), cstr(o.user), cstr('database'), cstr(o.database),
           cstr('application_name'), cstr(o.name || 'ea-meet'), cstr('client_encoding'), cstr('UTF8'), Buffer.from([0]),
         ]);
         this.sock.write(Buffer.concat([int32(params.length + 8), int32(196608), params]));
+        this.sock.on('data', (d) => {
+          this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
+          try {
+            this.read();
+          } catch (e) {
+            this.fail(e);
+          }
+        });
+      };
+      raw.on('connect', () => {
+        if (!wantTls) return begin();
+        // Ask for an encrypted connection first; the server answers with one letter.
+        raw.write(Buffer.concat([int32(8), int32(80877103)]));
+        raw.once('data', (d) => {
+          if (d[0] !== 0x53 /* S */) return this.fail(new Error('The database server does not offer an encrypted connection'));
+          const verify = o.ssl === 'verify-full' || o.ssl === 'verify-ca';
+          let ca;
+          try {
+            ca = o.ca ? fs.readFileSync(o.ca) : undefined;
+          } catch (e) {
+            return this.fail(new Error(`Can't read the certificate file ${o.ca}: ${e.message}`));
+          }
+          const secure = tls.connect({ socket: raw, host: o.host, servername: net.isIP(o.host) ? undefined : o.host, ca, rejectUnauthorized: verify,
+            ...(o.ssl === 'verify-ca' ? { checkServerIdentity: () => undefined } : {}) });
+          this.sock = secure;
+          secure.on('error', (e) => this.fail(e));
+          secure.once('secureConnect', begin);
+        });
       });
-      this.sock.on('data', (d) => {
-        this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
-        try {
-          this.read();
-        } catch (e) {
-          this.fail(e);
-        }
-      });
-      this.sock.on('error', (e) => this.fail(e));
-      this.sock.on('close', () => this.fail(new Error('The database connection closed')));
+      raw.on('error', (e) => this.fail(e));
+      raw.on('close', () => this.fail(new Error('The database connection closed')));
     });
   }
 
@@ -205,6 +236,13 @@ export class Client extends EventEmitter {
         q.rowCount = Number.isFinite(n) ? n : 0;
         return undefined;
       }
+      case 'H': return undefined; // COPY ... TO STDOUT is starting
+      case 'd': // a piece of COPY data
+        if (q?.onData) q.onData(Buffer.from(b));
+        return undefined;
+      case 'G': // COPY ... FROM STDIN: the server is ready for the data
+        if (q?.source) void this.feed(q);
+        return undefined;
       case 'A': { // NOTIFY
         const end = b.indexOf(0, 4);
         return void this.emit('notification', { channel: b.toString('utf8', 4, end), payload: b.toString('utf8', end + 1, b.length - 1) });
@@ -287,6 +325,30 @@ export class Client extends EventEmitter {
   /** Several statements separated by ";" (no parameters): used to run the database files. */
   exec(text) {
     return this.enqueue({ text, params: undefined });
+  }
+
+  /** COPY (...) TO STDOUT: hands each piece of the output to onData. Resolves with the row count. */
+  copyOut(text, onData) {
+    return this.enqueue({ text, params: undefined, onData });
+  }
+
+  /** COPY table FROM STDIN: sends everything `source` yields (Buffers). Resolves with the row count. */
+  copyIn(text, source) {
+    return this.enqueue({ text, params: undefined, source });
+  }
+
+  async feed(q) {
+    try {
+      for await (const chunk of q.source) {
+        if (this.dead || this.active !== q) return; // the server already refused it
+        if (!this.sock.write(msg('d', chunk))) await new Promise((r) => this.sock.once('drain', r));
+      }
+      this.sock.write(msg('c'));
+    } catch (e) {
+      // Reading the data failed: tell the server to drop what it got so far.
+      if (!this.dead) this.sock.write(msg('f', cstr(String(e.message).slice(0, 200))));
+      q.error ??= e;
+    }
   }
 
   enqueue(q) {

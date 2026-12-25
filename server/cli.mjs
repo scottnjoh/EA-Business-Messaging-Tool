@@ -9,7 +9,9 @@
 //   password-link <email>          print a one-time link to choose a new password (if email is down)
 //   announce --from <sha> --to <sha> | --message "text"
 //                                  post "what's new" in #ea-meet-updates
-//   import-supabase <folder>       load a copy made by scripts/export-from-supabase.mjs (docs/MOVING-FROM-SUPABASE.md)
+//   import-supabase <folder> [--rehearse]
+//                                  load a copy made by export-from-supabase.mjs into this empty database
+//                                  (docs/MOVING-FROM-SUPABASE.md). --rehearse does everything, checks it, then undoes it.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { loadConfig } from './src/config.mjs';
@@ -134,8 +136,11 @@ const commands = {
   },
 
   async 'import-supabase'() {
-    if (!args[0]) fail('Usage: import-supabase <folder made by scripts/export-from-supabase.mjs> [--old-url https://<project>.supabase.co]');
-    await importSupabase({ db, cfg, dir: args[0], oldUrl: flag('old-url'), log: console.log });
+    if (!args[0] || args[0].startsWith('--')) fail('Usage: import-supabase <folder made by export-from-supabase.mjs> [--rehearse]');
+    const report = await importSupabase({ cfg, dir: args[0], rehearse: args.includes('--rehearse'), log: console.log });
+    const file = `${args[0].replace(/\/+$/, '')}/import-report${args.includes('--rehearse') ? '-rehearsal' : ''}.json`;
+    fs.writeFileSync(file, JSON.stringify(report, null, 2));
+    console.log(`Report saved: ${file}`);
   },
 
   async 'test-email'() {

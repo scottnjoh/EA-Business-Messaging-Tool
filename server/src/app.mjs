@@ -32,8 +32,15 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const listener = listen(db.opts, 'ea_meet', (p) => void hub.onDatabaseEvent(p), () => hub.resync());
   await listener.ready;
   const anyTries = limiter(600, 60_000); // per address, across everything (a runaway script, not a person)
-  const tidy = setInterval(() => void auth.cleanUp().catch(() => {}), 6 * 3_600_000);
+  // A few times a day: forget expired sign-ins and links, and clear deleted files from disk.
+  const tidyUp = async () => {
+    await auth.cleanUp().catch(() => {});
+    const done = await files.tidy().catch((e) => void log('tidy: could not clear old files:', e.message));
+    if (done && done.files + done.pictures + done.leftovers) log(`tidy: cleared ${done.files} deleted file(s), ${done.pictures} old picture(s), ${done.leftovers} unfinished upload(s)`);
+  };
+  const tidy = setInterval(() => void tidyUp(), 6 * 3_600_000);
   tidy.unref();
+  setTimeout(() => void tidyUp(), 60_000).unref();
 
   const ipOf = (req) => {
     const fwd = cfg.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() : '';
@@ -250,6 +257,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     auth,
     hub,
     mail,
+    files,
     sendInvite,
     /** After new database files were run: pick up new functions. */
     async reloadFunctions() {

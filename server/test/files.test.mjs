@@ -129,3 +129,46 @@ test('profile pictures and workspace logos', async () => {
     assert.equal((await fetch(`${s.base}/api/media/avatars/${bad}`)).status, 404, bad);
   }
 });
+
+test('deleted files, unsent uploads and replaced pictures are cleared from disk a day later', async () => {
+  const bytes = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(3000, 9)]);
+  const share = async () => {
+    const id = await begin(ann, 'notes.pdf', 'application/pdf', bytes);
+    await put(ann, id, bytes);
+    await s.rpc(ann.token, 'finish_upload', { fid: id });
+    const msg = await s.rpc(ann.token, 'send_message', { conv: dm, body: '', parent: null, file_ids: [id] });
+    return { id, msg: msg.id ?? msg };
+  };
+  const onDisk = (id) => fs.existsSync(path.join(s.dataDir, 'files', dm, id));
+  const kept = await share();
+  const deletedNow = await share();
+  const deletedLongAgo = await share();
+  await s.rpc(ann.token, 'delete_message', { mid: deletedNow.msg });
+  await s.rpc(ann.token, 'delete_message', { mid: deletedLongAgo.msg });
+  await s.app.db.q(`update public.files set deleted_at = now() - interval '25 hours' where id = $1`, [deletedLongAgo.id]);
+  // Uploaded but never sent: one just now, one two days ago.
+  const draft = await begin(ann, 'draft.pdf', 'application/pdf', bytes);
+  await put(ann, draft, bytes);
+  const abandoned = await begin(ann, 'abandoned.pdf', 'application/pdf', bytes);
+  await put(ann, abandoned, bytes);
+  await s.app.db.q(`update public.files set created_at = now() - interval '2 days' where id = $1`, [abandoned]);
+  // Pictures: Ben's current one, and one he replaced two days ago.
+  const current = (await s.rpc(ben.token, 'my_profile')).avatar_url.split('/api/media/avatars/')[1];
+  const dir = path.join(s.dataDir, 'public', 'avatars', ben.id);
+  fs.writeFileSync(path.join(dir, 'old.png'), PNG);
+  fs.writeFileSync(path.join(dir, 'new-not-saved-yet.png'), PNG);
+  const twoDaysAgo = new Date(Date.now() - 2 * 86_400_000);
+  fs.utimesSync(path.join(dir, 'old.png'), twoDaysAgo, twoDaysAgo);
+  fs.utimesSync(path.join(s.dataDir, 'public', 'avatars', current), twoDaysAgo, twoDaysAgo);
+
+  assert.deepEqual(await s.app.files.tidy(), { files: 1, pictures: 1, leftovers: 0 });
+  assert.deepEqual([kept.id, deletedNow.id, deletedLongAgo.id, draft, abandoned].map(onDisk), [true, true, false, true, true]);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [path.basename(current), 'new-not-saved-yet.png'].sort());
+  // The abandoned upload is now marked deleted (its bytes go a day later) and can't be sent any more.
+  const row = await s.app.db.one('select deleted_at is not null as deleted from public.files where id = $1', [abandoned]);
+  assert.equal(row.deleted, true);
+  await assert.rejects(s.rpc(ann.token, 'finish_upload', { fid: abandoned }));
+  // Everything still shared keeps working, and a second run finds nothing more to do.
+  assert.equal((await fetch(s.base + local((await linkFor(ben, kept.id, false)).body.url))).status, 200);
+  assert.deepEqual(await s.app.files.tidy(), { files: 0, pictures: 0, leftovers: 0 });
+});

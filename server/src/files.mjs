@@ -178,7 +178,55 @@ export function createFiles(db, cfg) {
       if (req.method === 'HEAD') return void res.end();
       await pipeline(fs.createReadStream(file), res).catch(() => {});
     },
-    /** Bytes used on disk by shared files and pictures (for the health check). */
+    /**
+     * Clears from disk what nobody can reach any more. Run a few times a day.
+     *  - uploads that were never sent in a message within a day are marked deleted;
+     *  - a day after a file is deleted (or its message is), its bytes are removed;
+     *  - pictures that were replaced more than a day ago are removed.
+     * The day's wait means last night's backup still holds anything deleted by mistake.
+     */
+    async tidy() {
+      const done = { files: 0, pictures: 0, leftovers: 0 };
+      await db.q(`update public.files set deleted_at = now()
+        where message_id is null and deleted_at is null and created_at < now() - interval '1 day'`);
+      const gone = await db.q(`select id, storage_key from public.files
+        where stored_size is not null and deleted_at < now() - interval '1 day' limit 5000`);
+      for (const f of gone.rows) {
+        try {
+          fs.rmSync(diskPath(f.storage_key), { force: true });
+        } catch {
+          continue; // a key that isn't a path of ours: leave the row for a person to look at
+        }
+        await db.q('update public.files set stored_size = null where id = $1', [f.id]);
+        done.files++;
+      }
+      // Pictures: keep the ones a profile or workspace points at.
+      const used = new Set((await db.q(`select avatar_url as u from public.profiles where avatar_url is not null
+        union all select logo_url from public.workspaces where logo_url is not null`)).rows
+        .map((r) => String(r.u).split('/api/media/avatars/')[1]).filter(Boolean));
+      const old = (file) => Date.now() - fs.statSync(file).mtimeMs > 86_400_000;
+      const walk = (dir, rel) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, e.name);
+          const r = rel ? `${rel}/${e.name}` : e.name;
+          if (e.isDirectory()) walk(full, r);
+          else if (e.isFile() && !used.has(r) && old(full)) {
+            fs.rmSync(full, { force: true });
+            done.pictures++;
+          }
+        }
+      };
+      walk(path.join(publicDir, 'avatars'), '');
+      // Uploads that were cut off part-way.
+      for (const e of fs.readdirSync(tmpDir)) {
+        const full = path.join(tmpDir, e);
+        if (old(full)) {
+          fs.rmSync(full, { force: true, recursive: true });
+          done.leftovers++;
+        }
+      }
+      return done;
+    },
     diskPath,
     dirs: { filesDir, publicDir, tmpDir },
   };

@@ -52,7 +52,7 @@ test('sign in with a password; wrong ones are refused the same way for any email
 });
 
 test('a password hash made by the old system still signs in', async () => {
-  // Supabase stored bcrypt hashes of this shape ($2a$10$...). This one is for "OldPassw0rd".
+  // The old hosted system stored bcrypt hashes of this shape ($2a$10$...). This one is for "OldPassw0rd".
   const h = (await s.app.db.one(`select crypt('OldPassw0rd', gen_salt('bf', 10)) as h`)).h;
   await s.app.db.q(`insert into app.users (email, password_hash, password_set) values ('moved@x.com', $1, true)`, [h]);
   assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'moved@x.com', password: 'OldPassw0rd' } })).status, 200);

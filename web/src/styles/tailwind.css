@@ -5,23 +5,23 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @theme {
-  --color-accent: #F26B4A;
-  --color-accent-2: #FF9270;
-  --color-accent-deep: #D9532F;
-  --color-accent-soft: #FFE0D3;
-  --color-accent-tint: #FFF1EA;
-  --color-brown: #4E413B;
-  --color-brown-2: #3B312C;
-  --color-brown-3: #6B5B53;
-  --color-brown-4: #8A786E;
-  --color-cream: #FFEED0;
-  --color-cream-2: #FFF8EC;
-  --color-cream-3: #F6DFBB;
-  --color-paper: #FFFCF6;
-  --color-ink: #2E2622;
-  --color-muted: #8A786E;
-  --color-line: #EED9B8;
+  --color-accent: #D9594C;
+  --color-accent-2: #E8877C;
+  --color-accent-deep: #C2473B;
+  --color-accent-soft: #F8DAD6;
+  --color-accent-tint: #FCF1EF;
+  --color-brown: #2B2F36;
+  --color-brown-2: #1F2228;
+  --color-brown-3: #4B515C;
+  --color-brown-4: #6A707B;
+  --color-cream: #F5F3EF;
+  --color-cream-2: #FAF8F5;
+  --color-cream-3: #E6E4DF;
+  --color-paper: #FFFFFF;
+  --color-ink: #2B2F36;
+  --color-muted: #6A707B;
+  --color-line: #DFE0E3;
   --color-ok: #3FA56B;
-  --color-danger: #D9412B;
+  --color-danger: #B3261E;
   --font-sans: 'Inter Variable', Inter, system-ui, sans-serif;
 }

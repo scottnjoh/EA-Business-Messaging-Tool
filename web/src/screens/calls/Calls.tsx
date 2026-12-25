@@ -66,8 +66,8 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
   return (
     <>
       <main className="stage" aria-label={`Call: ${title}`}>
-        <span className="blob" style={{ width: 420, height: 420, background: '#F26B4A', left: -120, top: -160 }} />
-        <span className="blob" style={{ width: 360, height: 360, background: '#FF9270', right: -100, bottom: -140, opacity: 0.25 }} />
+        <span className="blob" style={{ width: 420, height: 420, background: '#D9594C', left: -120, top: -160 }} />
+        <span className="blob" style={{ width: 360, height: 360, background: '#E8877C', right: -100, bottom: -140, opacity: 0.25 }} />
         {screen ? (
           <>
             {/* The design's screen-share view (d-share): people as a row, the shared screen below. */}
@@ -513,7 +513,7 @@ export function IncomingCall({ call, onOpenConversation }: { call: Call; onOpenC
         <div className="cname">
           <h2>{name}</h2>
           <p>{where ? `Calling ${where}…` : 'Incoming audio call…'}</p>
-          {caller?.department ? <p style={{ fontSize: 13, color: '#B49F90', marginTop: 4 }}>{caller.department}</p> : null}
+          {caller?.department ? <p style={{ fontSize: 13, color: '#9AA0AB', marginTop: 4 }}>{caller.department}</p> : null}
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ marginBottom: 34 }}>{quick}</div>
@@ -919,7 +919,7 @@ function DemoDashboard() {
   const bars = [38, 52, 46, 61, 58, 72, 80, 94];
   return (
     <div className="demo-screen" role="img" aria-label="Launch Dashboard: sign-ups, activation, pipeline and NPS">
-      <div className="bar"><i style={{ background: '#F26B4A' }} /><i style={{ background: '#E9A23B' }} /><i style={{ background: '#7A9E7E' }} /><span className="url">analytics.acme.internal/launch/q1</span></div>
+      <div className="bar"><i style={{ background: '#D9594C' }} /><i style={{ background: '#E9A23B' }} /><i style={{ background: '#7A9E7E' }} /><span className="url">analytics.acme.internal/launch/q1</span></div>
       <div className="dash">
         <div className="kpis">{kpis.map(([a, b, c]) => <div className="kpi" key={a}><small>{a}</small><b>{b}</b><em>{c}</em></div>)}</div>
         <div className="chart">
@@ -931,8 +931,8 @@ function DemoDashboard() {
           <h4>Activation by region</h4>
           <div className="donut" />
           <div className="legend">
-            <span><i style={{ background: '#F26B4A' }} />West Africa</span><span><i style={{ background: '#4E413B' }} />Europe</span>
-            <span><i style={{ background: '#E9A23B' }} />Americas</span><span><i style={{ background: '#F6DFBB' }} />Other</span>
+            <span><i style={{ background: '#D9594C' }} />West Africa</span><span><i style={{ background: '#2B2F36' }} />Europe</span>
+            <span><i style={{ background: '#E9A23B' }} />Americas</span><span><i style={{ background: '#E6E4DF' }} />Other</span>
           </div>
           <div className="regions">{([['Lagos', 82], ['Paris', 64], ['Accra', 58]] as const).map(([n, v]) => <div key={n}><span>{n}</span><b>{v}%</b><div className="prog"><i style={{ width: `${v}%` }} /></div></div>)}</div>
         </div>

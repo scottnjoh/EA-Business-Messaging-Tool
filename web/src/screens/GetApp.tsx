@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark';
 import { useEffect, useState } from 'react';
 import { DESKTOP_RELEASES_REPO, WINDOWS_INSTALLER } from '../lib/config';
 import { inDesktopApp, installUpdate, useDesktopUpdate } from '../lib/desktop';
@@ -101,7 +102,7 @@ export function MobileGetApp() {
   const ios = offer.platform === 'ios';
   return (
     <aside className="mgetapp" aria-label="Get the EA Meet app">
-      <span className="mgetapp-ic" aria-hidden="true">P</span>
+      <span className="mgetapp-ic" aria-hidden="true"><BrandMark /></span>
       <div className="mgetapp-b">
         <b>Put EA Meet on your home screen</b>
         <small>Opens like an app, full screen, one tap away.</small>

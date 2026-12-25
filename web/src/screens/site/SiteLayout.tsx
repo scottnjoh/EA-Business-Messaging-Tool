@@ -1,3 +1,4 @@
+import { BrandMark } from '../BrandMark';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
@@ -55,7 +56,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
     <div className="site">
       <header className="site-top">
         <div className="site-in">
-          <Link to="/home" className="site-brand" aria-label="EA Meet home"><span className="logo" aria-hidden="true">E</span>EA Meet</Link>
+          <Link to="/home" className="site-brand" aria-label="EA Meet home"><BrandMark />EA Meet</Link>
           <button type="button" className="site-burger" aria-expanded={menu} aria-controls="site-nav" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}><Icon name={menu ? 'x' : 'list'} size={20} /></button>
           <nav id="site-nav" className={menu ? 'open' : ''} aria-label="Main">
             {SECTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => go(id)}>{label}</button>)}

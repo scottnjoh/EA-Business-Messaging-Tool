@@ -1,3 +1,4 @@
+import { BrandMark } from '../screens/BrandMark';
 import { useCallback, useEffect, useState } from 'react';
 import { LANE_NAMES, type ConsoleStatus, type LaneStatus, type Release } from '../lib/console';
 import { consoleApi, type ConsoleUser } from './api';
@@ -42,7 +43,7 @@ export function ConsolePage({ user, onSignOut }: { user: ConsoleUser; onSignOut(
       <div className="con-in">
         <header className="con-head">
           <div>
-            <span className="con-brand"><span className="logo" aria-hidden="true">EA</span><span>EA Meet Console</span></span>
+            <span className="con-brand"><BrandMark /><span>EA Meet Console</span></span>
             <h1>Platform console</h1>
             <p className="con-sub">Code moves from Development to Staging to Production. Every move is kept in the release history below.</p>
           </div>

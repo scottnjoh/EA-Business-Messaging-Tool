@@ -12,17 +12,17 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 /** One plain layout for every email: a heading, a few lines, one button, and the link in full. */
 function layout({ heading, lines, button, link, code, footer }) {
   const text = [heading, '', ...lines, '', link ? `${button}: ${link}` : '', code ? `${link ? 'Or enter' : 'Enter'} this code in EA Meet: ${code}` : '', '', footer].filter((l) => l !== null).join('\n');
-  const html = `<!doctype html><html><body style="margin:0;background:#f6f1ec;font-family:Inter,Segoe UI,Arial,sans-serif;color:#2b211c">
+  const html = `<!doctype html><html><body style="margin:0;background:#FAF8F5;font-family:Inter,Segoe UI,Arial,sans-serif;color:#2B2F36">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:14px;padding:32px">
 <tr><td>
-<p style="margin:0 0 20px;font-size:18px;font-weight:700;color:#e2553a">EA Meet</p>
+<p style="margin:0 0 20px;font-size:18px;font-weight:700;color:#C2473B">EA Meet</p>
 <h1 style="margin:0 0 12px;font-size:22px">${esc(heading)}</h1>
 ${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">${esc(l)}</p>`).join('\n')}
-${link ? `<p style="margin:24px 0"><a href="${esc(link)}" style="background:#e2553a;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;display:inline-block">${esc(button)}</a></p>` : ''}
+${link ? `<p style="margin:24px 0"><a href="${esc(link)}" style="background:#C2473B;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;display:inline-block">${esc(button)}</a></p>` : ''}
 ${code ? `<p style="margin:0 0 12px;font-size:15px">${link ? 'Or enter' : 'Enter'} this code in EA Meet:</p><p style="margin:0 0 20px;font-size:28px;font-weight:700;letter-spacing:6px">${esc(code)}</p>` : ''}
-${link ? `<p style="margin:0 0 12px;font-size:12px;color:#7c6a61;word-break:break-all">If the button doesn’t work, copy this address into your browser:<br>${esc(link)}</p>` : ''}
-<p style="margin:20px 0 0;font-size:12px;color:#7c6a61">${esc(footer)}</p>
+${link ? `<p style="margin:0 0 12px;font-size:12px;color:#5C6370;word-break:break-all">If the button doesn’t work, copy this address into your browser:<br>${esc(link)}</p>` : ''}
+<p style="margin:20px 0 0;font-size:12px;color:#5C6370">${esc(footer)}</p>
 </td></tr></table></td></tr></table></body></html>`;
   return { text, html };
 }

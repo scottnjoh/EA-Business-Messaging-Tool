@@ -1,3 +1,4 @@
+import { BrandMark } from './BrandMark';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
@@ -15,8 +16,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
     <div className="login">
       <div className="lpane" aria-hidden="false">
         <span className="blob login-blob" aria-hidden="true" />
-        {runningAsApp() ? <div className="brand"><span className="logo" style={{ margin: 0 }} aria-hidden="true">E</span>EA Meet</div>
-          : <Link to="/home" className="brand" aria-label="EA Meet home"><span className="logo" style={{ margin: 0 }} aria-hidden="true">E</span>EA Meet</Link>}
+        {runningAsApp() ? <div className="brand"><BrandMark />EA Meet</div>
+          : <Link to="/home" className="brand" aria-label="EA Meet home"><BrandMark />EA Meet</Link>}
         <h1>
           Conversations that <span>move work forward.</span>
         </h1>
@@ -29,7 +30,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <div><Icon name="share" />Screen sharing</div>
           <div><Icon name="clip" />Secure file sharing</div>
         </div>
-        <div className="floaty" style={{ right: 70, top: 300 }} aria-hidden="true">
+        <div className="floaty" style={{ right: 70, bottom: 250 }} aria-hidden="true">
           <Avatar person={{ fullName: 'Amara Okafor', color: 1, avatarUrl: null }} size={34} />
           <div><b>Amara Okafor</b><small>Launch deck is ready 🔥</small></div>
         </div>
@@ -37,7 +38,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <span className="floaty-ic"><Icon name="phone" /></span>
           <div>
             <b>Huddle · 4 people</b>
-            <small style={{ color: '#FFE5D9', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <small style={{ color: '#FBE3DF', display: 'flex', alignItems: 'center', gap: 6 }}>
               <span className="wave"><i /><i /><i /><i /><i /></span> Kofi is speaking
             </small>
           </div>

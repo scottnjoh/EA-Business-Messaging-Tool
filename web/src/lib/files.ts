@@ -51,14 +51,14 @@ export type FileGroup = 'docs' | 'images' | 'audio' | 'other';
 export function fileBadge(f: Pick<FileMeta, 'name' | 'mime'>): { label: string; color: string; group: FileGroup } {
   const ext = extension(f.name);
   const m = f.mime;
-  if (m === 'application/pdf' || ext === 'pdf') return { label: 'PDF', color: '#E2553A', group: 'docs' };
+  if (m === 'application/pdf' || ext === 'pdf') return { label: 'PDF', color: '#C2473B', group: 'docs' };
   if (['xls', 'xlsx', 'csv', 'ods', 'numbers'].includes(ext)) return { label: 'XLS', color: '#3F8F7A', group: 'docs' };
-  if (['ppt', 'pptx', 'key', 'odp'].includes(ext)) return { label: 'PPT', color: '#F26B4A', group: 'docs' };
+  if (['ppt', 'pptx', 'key', 'odp'].includes(ext)) return { label: 'PPT', color: '#D9594C', group: 'docs' };
   if (['doc', 'docx', 'txt', 'rtf', 'odt', 'md', 'pages'].includes(ext)) return { label: 'DOC', color: '#5B8BA8', group: 'docs' };
   if (m.startsWith('image/')) return { label: (ext || 'IMG').toUpperCase().slice(0, 4), color: '#E9A23B', group: 'images' };
   if (m.startsWith('audio/')) return { label: (ext || 'MP3').toUpperCase().slice(0, 4), color: '#B5677D', group: 'audio' };
   if (['fig', 'sketch', 'psd', 'ai'].includes(ext)) return { label: ext.toUpperCase(), color: '#8E6BB0', group: 'other' };
-  return { label: (ext || 'FILE').toUpperCase().slice(0, 4), color: '#7C6A61', group: 'other' };
+  return { label: (ext || 'FILE').toUpperCase().slice(0, 4), color: '#5C6370', group: 'other' };
 }
 
 export function formatBytes(n: number): string {

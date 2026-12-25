@@ -291,7 +291,7 @@ export function SharedFiles({ c }: { c: Conversation }) {
 
 type Tab = 'all' | 'docs' | 'images' | 'audio' | 'shared' | 'starred';
 const TABS: [Tab, string][] = [['all', 'All files'], ['docs', 'Documents'], ['images', 'Images'], ['audio', 'Audio'], ['shared', 'Shared with me'], ['starred', 'Starred']];
-const GROUP_COLORS: Record<FileGroup, string> = { docs: '#F26B4A', images: '#FF9270', audio: '#E9A23B', other: '#FFEED0' };
+const GROUP_COLORS: Record<FileGroup, string> = { docs: '#D9594C', images: '#E8877C', audio: '#E9A23B', other: '#F5F3EF' };
 
 /** Starred files are a personal list kept on this device. */
 function useStars(userId: string) {

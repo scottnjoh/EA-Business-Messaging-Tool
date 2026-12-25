@@ -197,6 +197,28 @@ An update takes the server away for two or three seconds. People's apps reconnec
 themselves and catch up on anything they missed. Updating posts the list of changes in
 #ea-meet-updates, as before; a change with `[no announce]` in its description is left out.
 
+### Automatic updates
+
+The server can update itself. Turn it on once:
+
+```bash
+/opt/ea-meet/server/deploy/auto-update.sh on
+```
+
+Every five minutes it asks GitHub whether the branch it follows has a new version. If so, it
+copies the database to `/var/backups/ea-meet/before-update.dump` and runs `update.sh`. A new
+version is live within about ten minutes of a push.
+
+- It waits while people are in a call.
+- If a version can't be built, the running one stays, and it tries three times.
+- If a version doesn't start, it goes back to the one before and doesn't try that one again.
+- `auto-update.sh status` says whether it is on and what happened last; `auto-update.sh off`
+  turns it off. Updating by hand still works.
+
+Nothing on GitHub holds a key to the server: the server asks GitHub, never the other way
+round. But whatever is pushed to that branch goes live, so turn on two-factor sign-in for
+every GitHub account that can push to it.
+
 Keep the server itself up to date about once a month: `apt-get update && apt-get -y upgrade`,
 then `reboot` if it asks for one. Ubuntu installs security fixes by itself in between.
 
@@ -204,16 +226,17 @@ then `reboot` if it asks for one. Ubuntu installs security fixes by itself in be
 
 If the new code or the build fails, nothing changes: the code is put back and the version
 that was running keeps running. If the
-server does not come back after an update, the script says so and prints the version it
-was on before. To go back to that version:
+new version does not start, the script goes back to the one before it and says so. If you
+want to go back later for another reason:
 
 ```bash
-cd /opt/ea-meet && runuser -u eabuild -- git checkout THE-VERSION-IT-PRINTED
+cd /opt/ea-meet && runuser -u eabuild -- git checkout THE-VERSION-YOU-WANT
 cd web && runuser -u eabuild -- env HOME=/home/eabuild VITE_API_URL=/ npx vite build
 systemctl restart ea-meet
 ```
 
-Database changes made by the newer version stay in place; they are written so the older
+With automatic updates on, turn them off first (`auto-update.sh off`), or the server moves
+forward again. Database changes made by the newer version stay in place; they are written so the older
 version keeps working with them.
 
 ## The desktop app and other web addresses

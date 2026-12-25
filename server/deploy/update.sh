@@ -7,7 +7,8 @@
 #   sudo /opt/ea-meet/server/deploy/update.sh staging    # switch to another branch, and follow it from now on
 #
 # If anything fails before the switch, nothing changes: the code is put back and the version
-# that was running keeps running.
+# that was running keeps running. If the new version does not start, the one before it is put
+# back. To have the server do this by itself: auto-update.sh on
 set -Eeuo pipefail
 
 ETC="${EA_MEET_ETC:-/etc/ea-meet}"
@@ -24,6 +25,9 @@ PUBLIC_URL="$(setting PUBLIC_URL | sed 's:/*$::')"
 CONSOLE_URL="$(setting CONSOLE_URL)"
 PORT="$(setting PORT)"; PORT="${PORT:-8787}"
 [ -n "$PUBLIC_URL" ] || { echo "PUBLIC_URL is not set in $ENV."; exit 1; }
+# Only one update at a time (by hand or automatic).
+exec 9>"${EA_MEET_LOCK:-/run/ea-meet-update.lock}"
+flock -n 9 || { echo "Another update is running. Try again in a few minutes."; exit 1; }
 as_build() { runuser -u "$BUILD_USER" -- env HOME="/home/$BUILD_USER" "$@"; }
 
 cd "$APP"
@@ -73,26 +77,37 @@ STAGE=switch
 # Swap the folders in one step each, so nobody is ever served half a web app.
 if [ -d dist ]; then rm -rf dist.old; mv dist dist.old; fi
 mv dist.new dist
-rm -rf dist.old
 if [ -d dist-console.new ]; then
   if [ -d dist-console ]; then rm -rf dist-console.old; mv dist-console dist-console.old; fi
   mv dist-console.new dist-console
-  rm -rf dist-console.old
 fi
-echo "$BRANCH" > "$ETC/branch"
 
 echo "== Restarting the server (it updates the database by itself)"
-systemctl restart ea-meet
-OK=0
-for _ in $(seq 1 30); do
-  if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then OK=1; break; fi
-  sleep 1
-done
-if [ "$OK" != 1 ]; then
-  echo "The server did not come back. See why with:  journalctl -u ea-meet -n 50"
-  echo "The version before this update was $BEFORE (docs/SERVER-SETUP.md, \"If an update goes wrong\")."
-  exit 1
+healthy() {
+  for _ in $(seq 1 "${EA_MEET_WAIT:-30}"); do
+    if curl -fsS --max-time 5 "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then return 0; fi
+    sleep 1
+  done
+  return 1
+}
+systemctl restart ea-meet || true
+if ! healthy; then
+  echo "The new version did not start. See why with:  journalctl -u ea-meet -n 50"
+  if [ "$BEFORE" = "$AFTER" ]; then exit 1; fi
+  echo "== Going back to the version before it ($BEFORE)"
+  cd "$APP"
+  if [ "$BEFORE_BRANCH" = HEAD ]; then as_build git checkout --quiet --force --detach "$BEFORE"
+  else as_build git checkout --quiet --force -B "$BEFORE_BRANCH" "$BEFORE"; fi
+  for d in dist dist-console; do
+    if [ -d "web/$d.old" ]; then rm -rf "web/$d"; mv "web/$d.old" "web/$d"; fi
+  done
+  systemctl restart ea-meet || true
+  if healthy; then echo "The version before is running again."
+  else echo "It did not start either (docs/SERVER-SETUP.md, \"If an update goes wrong\")."; fi
+  exit 3   # 3 = it was built but did not start
 fi
+rm -rf dist.old dist-console.old
+echo "$BRANCH" > "$ETC/branch"
 
 if [ "$BRANCH" = main ] && [ "$BEFORE" != "$AFTER" ]; then
   echo "== Posting what's new"

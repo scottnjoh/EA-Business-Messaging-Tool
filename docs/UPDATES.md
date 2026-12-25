@@ -2,7 +2,7 @@
 
 Every workspace has a **#ea-meet-updates** channel. Each time the server is updated to a
 newer version of `main` (`sudo /opt/ea-meet/server/deploy/update.sh`, see
-[SERVER-SETUP.md](SERVER-SETUP.md)), a message there lists what's new, one line per
+[SERVER-SETUP.md](SERVER-SETUP.md), by hand or automatically), a message there lists what's new, one line per
 change, taken from the commit titles. Everyone gets the usual new-message alert. Only
 admins can post in the channel; members can reply in threads.
 

@@ -33,7 +33,7 @@ export interface Workspace {
 /** trial and active: everything works. ended: no new people or files. suspended: read only. */
 export type CompanyState = 'active' | 'trial' | 'ended' | 'suspended';
 
-/** A plan companies can choose. Price per person per month; null = not decided yet ("ask us"). */
+/** A server size companies can choose. Price per company per month; null = not decided yet ("ask us"). */
 export interface Plan {
   id: string;
   name: string;
@@ -41,6 +41,8 @@ export interface Plan {
   priceMonth: number | null;
   maxPeople: number | null;
   storageGb: number;
+  /** A place on the shared server, or a server of their own (by agreement). */
+  server?: 'shared' | 'own';
   listed?: boolean;
 }
 
@@ -104,6 +106,9 @@ export interface PlatformSettings {
   currency: string;
   paymentInstructions: string;
   contactEmail: string;
+  /** How many people and GB the shared server has room for. */
+  serverPeople?: number;
+  serverGb?: number;
 }
 
 /** What the platform owner sees of each company: numbers and orders, never messages. */
@@ -147,7 +152,7 @@ export interface CompaniesApi {
   acceptInvite(token: string): Promise<string>;
   overview(workspaceId: string): Promise<CompanyOverview>;
   setDomainJoin(workspaceId: string, allow: boolean): Promise<void>;
-  order(workspaceId: string, o: { plan: string; people: number; months: number }): Promise<Order>;
+  order(workspaceId: string, o: { plan: string; people?: number; months: number }): Promise<Order>;
   cancelOrder(workspaceId: string, orderId: string): Promise<void>;
   platform(): Promise<PlatformOverview>;
   savePlan(plan: Plan): Promise<void>;
@@ -412,6 +417,10 @@ export interface LiveParticipant {
   muted: boolean;
   /** Their camera, while it's on (video calls). */
   video?: MediaStream | null;
+  /** When they raised their hand (ms), while it is up: the earliest hand goes first. */
+  hand?: number | null;
+  /** The reaction they just sent; it disappears after a few seconds. */
+  reaction?: string | null;
   /** Direct calls: whether your connection to them is up yet. */
   link?: 'connecting' | 'connected' | 'failed';
 }
@@ -453,6 +462,10 @@ export interface MediaSession {
   stopScreenShare(): Promise<void>;
   /** Turns your camera on or off (asks the browser the first time). */
   setCamera(on: boolean): Promise<void>;
+  /** Your hand up or down, for everyone in the call to see. */
+  setHand?(up: boolean): void;
+  /** Shows an emoji on your tile for a few seconds. */
+  react?(emoji: string): void;
   disconnect(): void;
   /** Technical details for troubleshooting a call that won't connect (direct calls only). */
   details?(): string;

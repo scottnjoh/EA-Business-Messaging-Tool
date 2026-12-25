@@ -1,3 +1,4 @@
+import { DEMO_PLANS } from './plans';
 import type { CompaniesApi, CompanyState, Order, Plan, PlatformSettings, Workspace } from './types';
 
 /**
@@ -33,11 +34,7 @@ const PUBLIC_MAIL = /^(gmail|yahoo|hotmail|outlook|live|icloud|proton|protonmail
 
 const seed = (houseName: string): Store => ({
   settings: { signupOpen: true, trialDays: 30, trialPeople: 25, trialGb: 1, currency: 'USD', paymentInstructions: '', contactEmail: '' },
-  plans: [
-    { id: 'starter', name: 'Starter', summary: 'For a small team getting organised.', priceMonth: null, maxPeople: 10, storageGb: 1, listed: true },
-    { id: 'business', name: 'Business', summary: 'For a growing company with several teams.', priceMonth: null, maxPeople: 50, storageGb: 5, listed: true },
-    { id: 'enterprise', name: 'Enterprise', summary: 'For larger companies. We agree the details with you.', priceMonth: null, maxPeople: null, storageGb: 20, listed: true },
-  ],
+  plans: DEMO_PLANS(),
   companies: [{ id: HOUSE_ID, name: houseName, country: '', size: '', house: true, planId: null, seats: null, trialEndsAt: null, paidUntil: null, suspended: false, domain: null, createdBy: null, createdAt: '2026-01-05T09:00:00Z', orders: [] }],
 });
 
@@ -147,15 +144,15 @@ export function createDemoCompanies(host: DemoHost) {
       await host.wait();
       return change((s) => {
         const c = mine(s, workspaceId);
-        const p = must(s.plans.find((x) => x.id === o.plan), 'Choose a plan.');
+        const p = must(s.plans.find((x) => x.id === o.plan), 'Choose a server size.');
         if (p.priceMonth === null) throw new Error(`The price for ${p.name} isn’t set yet. Contact EA Meet for a quote.`);
-        if (o.people < peopleIn(c.id).size) throw new Error(`You already have ${peopleIn(c.id).size} people. Order at least that many.`);
-        if (p.maxPeople !== null && o.people > p.maxPeople) throw new Error(`${p.name} covers up to ${p.maxPeople} people. Choose a bigger plan.`);
+        const places = p.maxPeople ?? must(o.people, 'Enter how many people will use EA Meet.');
+        if (places < peopleIn(c.id).size) throw new Error(`You already have ${peopleIn(c.id).size} people, and ${p.name} is for up to ${places}. Choose a bigger size.`);
         for (const x of c.orders) if (x.status === 'open') x.status = 'cancelled';
         const n = 1001 + s.companies.reduce((sum, x) => sum + x.orders.length, 0);
         const order: Order = {
-          id: `or-${n}`, number: `EAM-${n}`, plan: p.name, people: o.people, months: o.months, unitPrice: p.priceMonth, currency: s.settings.currency,
-          amount: p.priceMonth * o.people * o.months, status: 'open', reference: null, createdAt: new Date().toISOString(), paidAt: null, paidUntil: null,
+          id: `or-${n}`, number: `EAM-${n}`, plan: p.name, people: places, months: o.months, unitPrice: p.priceMonth, currency: s.settings.currency,
+          amount: p.priceMonth * o.months, status: 'open', reference: null, createdAt: new Date().toISOString(), paidAt: null, paidUntil: null,
         };
         c.orders.unshift(order);
         return order;

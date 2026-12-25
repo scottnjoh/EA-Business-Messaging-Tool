@@ -36,6 +36,15 @@ async function register(email: string, company: string) {
   await user.click(screen.getByRole('button', { name: 'Continue' }));
   await user.type(await screen.findByLabelText('Company name'), company);
   await user.click(screen.getByRole('button', { name: 'Create company' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('how many people');
+  // The number of people picks the server size; a smaller one can't be chosen.
+  await user.type(screen.getByLabelText('How many people will use EA Meet?'), '12');
+  expect(screen.getByRole('radio', { name: /^Team/ })).toBeChecked();
+  expect(screen.getByRole('radio', { name: /^Starter/ })).toBeDisabled();
+  await user.clear(screen.getByLabelText('How many people will use EA Meet?'));
+  await user.type(screen.getByLabelText('How many people will use EA Meet?'), '4');
+  expect(screen.getByRole('radio', { name: /^Starter/ })).toBeChecked();
+  await user.click(screen.getByRole('button', { name: 'Create company' }));
   await screen.findByRole('heading', { name: `${company} is ready` });
 }
 
@@ -47,7 +56,7 @@ describe('the public website', () => {
     expect(within(nav).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '#/login');
     expect(within(nav).getByRole('link', { name: 'Register your company' })).toHaveAttribute('href', '#/signup');
     // No price is made up: until the owner sets one, plans say so.
-    expect(await screen.findAllByText('Ask for a price')).toHaveLength(3);
+    expect(await screen.findAllByText('Ask for a price')).toHaveLength(5);
   });
 
   it('opens the app, not the website, for someone signed in; signing out goes to sign-in', async () => {
@@ -88,7 +97,7 @@ describe('companies', () => {
     await signIn('scotty@acme.com');
     go('#/platform');
     const starter = await screen.findByRole('form', { name: 'Starter plan' });
-    await user.type(within(starter).getByLabelText(/Price per person/), '3');
+    await user.type(within(starter).getByLabelText(/Price a month/), '15');
     await user.click(within(starter).getByRole('button', { name: 'Save Starter' }));
     expect(await screen.findByText('Starter saved.')).toBeInTheDocument();
     owner.unmount();
@@ -98,10 +107,10 @@ describe('companies', () => {
     await asUser('nadia@northwind.com');
     const admin = render(<App />);
     go('#/company');
-    const people = await screen.findByLabelText('People');
+    const people = await screen.findByLabelText('How many people?');
     await user.clear(people);
     await user.type(people, '5');
-    expect(screen.getByText('USD 180')).toBeInTheDocument(); // 3 × 5 people × 12 months
+    expect(screen.getByText('USD 180')).toBeInTheDocument(); // 15 × 12 months, whatever the number of people
     await user.click(screen.getByRole('button', { name: 'Place order' }));
     expect(await screen.findByRole('heading', { name: 'How to pay' })).toBeInTheDocument();
     admin.unmount();
@@ -116,7 +125,7 @@ describe('companies', () => {
     await asUser('nadia@northwind.com');
     render(<App />);
     go('#/company');
-    expect(await screen.findByText('1 of 5')).toBeInTheDocument();
+    expect(await screen.findByText('1 of 10')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
   }, 40_000);
 

@@ -116,12 +116,12 @@ export const clientsApi = {
   resend: (id: string, userId: string) => ask('resend', { id, userId }),
   /** pause = deactivate, resume = activate. */
   act: (id: string, what: 'pause' | 'resume' | 'extend_trial') => ask('company', { id, do: what }),
-  payment: (id: string, p: { plan: string; people: number; months: number; amount: number; reference: string }) => ask('payment', { id, ...p }),
+  payment: (id: string, p: { plan: string; people?: number; months: number; amount: number; reference: string }) => ask('payment', { id, ...p }),
   paid: (orderId: string, reference: string) => ask('paid', { orderId, reference }),
   notes: (id: string, notes: string) => ask('notes', { id, notes }),
   rule: (on: boolean, days: number) => ask('rule', { on, days }),
   savePlan: (p: Plan) => ask('plan', { plan: { id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true } }),
   saveSettings: (s: PlatformSettings | ConsoleSettings) => ask('settings', {
-    settings: { signup_open: s.signupOpen, trial_days: s.trialDays, trial_people: s.trialPeople, trial_gb: s.trialGb, currency: s.currency, payment_instructions: s.paymentInstructions, contact_email: s.contactEmail },
+    settings: { signup_open: s.signupOpen, trial_days: s.trialDays, trial_people: s.trialPeople, trial_gb: s.trialGb, currency: s.currency, payment_instructions: s.paymentInstructions, contact_email: s.contactEmail, server_people: s.serverPeople, server_gb: s.serverGb },
   }),
 };

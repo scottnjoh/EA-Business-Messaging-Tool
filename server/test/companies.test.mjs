@@ -42,7 +42,7 @@ test('the website’s information is public and has no invented prices', async (
   const { status, body } = await s.call('GET', '/api/site');
   assert.equal(status, 200);
   assert.equal(body.signup_open, true);
-  assert.deepEqual(body.plans.map((p) => [p.id, p.price_month]), [['starter', null], ['business', null], ['enterprise', null]]);
+  assert.deepEqual(body.plans.map((p) => [p.id, p.price_month]), [['starter', null], ['team', null], ['business', null], ['business-plus', null], ['enterprise', null]]);
   assert.equal(JSON.stringify(body).includes('payment_instructions'), false);
 });
 
@@ -184,11 +184,10 @@ test('client admins add workspaces to their own company only', async () => {
 
 test('ordering and paying: prices from the owner, plan starts when paid, limits follow', async () => {
   await refused(s.rpc(acme.token, 'place_order', { ws: acme.ws, plan: 'starter', people: 3, months: 1 }), /price for Starter isn’t set/);
-  await s.rpc(owner.token, 'platform_save_plan', { plan: { id: 'starter', name: 'Starter', summary: 'Small', price_month: '2.50', max_people: '10', storage_gb: 1, listed: true } });
+  await s.rpc(owner.token, 'platform_save_plan', { plan: { id: 'starter', name: 'Starter', summary: 'Small', price_month: '7.50', max_people: '3', storage_gb: 1, listed: true } });
   await s.rpc(owner.token, 'platform_save_settings', { settings: { signup_open: true, trial_days: 14, trial_people: 25, trial_gb: 1, currency: 'xaf', payment_instructions: 'Pay by bank transfer.', contact_email: 'billing@house.com' } });
   const order = (json, who = acme) => s.call('POST', '/api/billing/order', { token: who.token, json: { workspaceId: who.ws, plan: 'starter', people: 3, months: 6, ...json } });
-  assert.match((await order({ people: 1 })).body.error, /already have 2 people/);
-  assert.match((await order({ people: 11 })).body.error, /covers up to 10/);
+  assert.equal((await order({ people: undefined })).body.people, 3, 'the size says how many places');
   assert.equal((await order({ months: 2 })).status, 400);
   assert.equal((await order({ people: -5 })).status, 400);
   assert.equal((await order({ people: 2.5 })).status, 400);
@@ -196,7 +195,7 @@ test('ordering and paying: prices from the owner, plan starts when paid, limits 
   const o = (await order({ people: 3 })).body;
   assert.deepEqual([o.amount, o.currency, o.status, o.people], [45, 'XAF', 'open', 3]);
   const all = (await s.rpc(acme.token, 'company_overview', { ws: acme.ws })).orders;
-  assert.deepEqual(all.map((x) => x.status), ['open', 'cancelled'], 'a new order replaces the one waiting');
+  assert.deepEqual(all.map((x) => x.status), ['open', 'cancelled', 'cancelled'], 'a new order replaces the one waiting');
   await sleep(100);
   assert.match(lastMail('ann@acme.com').text, /XAF 45\.00[\s\S]*Pay by bank transfer\./);
   assert.ok(lastMail('billing@house.com').subject.includes(o.number));

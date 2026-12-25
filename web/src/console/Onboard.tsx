@@ -3,11 +3,12 @@ import { channelName, type ConsoleOverview, type NewClient, type Onboarded } fro
 import { day, errText, money, plural } from '../lib/format';
 import { Icon } from '../ui/Icon';
 import { clientsApi } from './api';
+import { planPrice } from '../lib/plans';
+import { SizePicker, sizeFor } from '../screens/SizePicker';
 import { PaymentFields, readPayment } from './Clients';
 import type { Go } from './Console';
 
-const STEPS = ['Company', 'Plan', 'People', 'Channels', 'Check'];
-const SIZES = ['1-10', '11-50', '51-200', '201-500', 'More than 500'];
+const STEPS = ['Company', 'Server', 'People', 'Channels', 'Check'];
 const IDEAS = ['sales', 'projects', 'finance', 'support', 'human-resources'];
 const MAX_COLLEAGUES = 20;
 const isEmail = (s: string) => /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/.test(s);
@@ -15,7 +16,7 @@ const isEmail = (s: string) => /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]{2,}$/
 /** Brings a new client on board: five short steps, then everything is made in one go and the invitations go out. */
 export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onDone(): Promise<void> }) {
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ name: '', country: '', size: SIZES[0], paid: false, trialDays: String(o.settings.trialDays), plan: o.plans[0]?.id ?? '', people: '', months: '1', amount: '', reference: '', adminName: '', adminEmail: '', colleagues: '', channels: [] as string[], own: '' });
+  const [f, setF] = useState({ name: '', country: '', size: '', paid: false, trialDays: String(o.settings.trialDays), plan: '', people: '', months: '1', amount: '', reference: '', adminName: '', adminEmail: '', colleagues: '', channels: [] as string[], own: '' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<Onboarded | null>(null);
@@ -27,10 +28,12 @@ export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onD
   }, [step, made]);
   const set = (x: Partial<typeof f>) => { setErr(null); setF((v) => ({ ...v, ...x })); };
 
-  const plan = o.plans.find((p) => p.id === f.plan);
+  const users = Number(f.size) || 1;
+  const plan = sizeFor(o.plans, users, f.plan);
+  const left = o.room.people - o.room.peopleGiven;
   const colleagues = [...new Set(f.colleagues.split(/[\s,;<>]+/).filter(Boolean).map((x) => x.toLowerCase()))].filter((x) => x !== f.adminEmail.trim().toLowerCase());
   const total = 1 + colleagues.length;
-  const room = f.paid ? Number(f.people) || null : Math.min(plan?.maxPeople ?? Infinity, o.settings.trialPeople);
+  const room = f.paid ? plan?.maxPeople ?? (Number(f.people) || null) : Math.min(plan?.maxPeople ?? Infinity, o.settings.trialPeople);
   const payment = f.paid ? readPayment(f, 1, plan) : null;
 
   /** What is wrong with a step, or null. */
@@ -40,9 +43,10 @@ export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onD
       if (name.length < 2) return 'Enter the company’s name.';
       if (/:\/\/|www\.|[<>@/\\]/i.test(name)) return 'Use the company’s name only, without a web address.';
       if (o.clients.some((c) => c.name.toLowerCase() === name.toLowerCase())) return `There is already a client called ${name}.`;
+      if (!Number(f.size)) return 'Enter how many people will use EA Meet.';
     }
     if (s === 1) {
-      if (!plan) return 'Choose a plan.';
+      if (!plan) return 'Choose a server size.';
       if (typeof payment === 'string') return payment;
       const d = Number(f.trialDays);
       if (!f.paid && !(f.trialDays.trim() !== '' && Number.isInteger(d) && d >= 1 && d <= 365)) return 'Enter the free trial in days, 1 to 365.';
@@ -63,7 +67,7 @@ export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onD
     if (wrong) return setErr(wrong);
     if (step < STEPS.length - 1) return setStep(step + 1);
     const n: NewClient = {
-      name: f.name.trim(), country: f.country.trim(), size: f.size === 'More than 500' ? '500+' : f.size, plan: f.plan,
+      name: f.name.trim(), country: f.country.trim(), size: String(users), plan: plan!.id,
       ...(payment && typeof payment !== 'string' ? { payment: { ...payment, reference: f.reference.trim() } } : { trialDays: Number(f.trialDays) }),
       admin: { name: f.adminName.trim(), email: f.adminEmail.trim() }, colleagues, channels: f.channels,
     };
@@ -99,25 +103,28 @@ export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onD
       <button type="button" className="con-back" onClick={() => go('clients')}><Icon name="left" size={15} />All clients</button>
       <form className="con-wiz panel" onSubmit={(e) => void next(e)} noValidate aria-label="New client">
         <ol className="su-steps">{STEPS.map((s, i) => <li key={s} className={i < step ? 'done' : i === step ? 'on' : ''} aria-current={i === step ? 'step' : undefined}><span aria-hidden="true">{i < step ? <Icon name="check" size={13} /> : i + 1}</span>{s}</li>)}</ol>
-        <h1 ref={head} tabIndex={-1}>{['Which company is it?', 'What do they start with?', 'Who should get in?', 'Which channels do they need?', 'Is everything right?'][step]}</h1>
+        <h1 ref={head} tabIndex={-1}>{['Which company is it?', 'Which server size fits them?', 'Who should get in?', 'Which channels do they need?', 'Is everything right?'][step]}</h1>
         <div className="of">
           {step === 0 ? <>
             <label>Company name<input autoFocus maxLength={60} value={f.name} onChange={(e) => set({ name: e.target.value })} /></label>
             <div className="of-r">
               <label>Country<input maxLength={60} autoComplete="off" value={f.country} onChange={(e) => set({ country: e.target.value })} /></label>
-              <label>People working there<select value={f.size} onChange={(e) => set({ size: e.target.value })}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select></label>
+              <label>How many people will use EA Meet?<input inputMode="numeric" value={f.size} onChange={(e) => set({ size: e.target.value.replace(/\D/g, '').slice(0, 5) })} /></label>
             </div>
           </> : null}
           {step === 1 ? <>
+            <SizePicker plans={o.plans} people={users} value={plan?.id ?? ''} currency={o.settings.currency} name="size" onPick={(id) => set({ plan: id })} />
+            {plan?.server === 'own' ? <p className="set-p">They start on the shared server. Agree the price and their own server with them before they move.</p>
+              : room && room > left ? <p className="form-err" role="status">The shared server has {left > 0 ? `only ${left}` : 'no'} places left of {o.room.people}, and this needs {room}. You can still go on, but make the server bigger soon.</p>
+                : <p className="set-p">The shared server has {left} of {o.room.people} places free.</p>}
             <label className="ck"><input type="radio" name="how" checked={!f.paid} onChange={() => set({ paid: false })} />A free trial</label>
             <label className="ck"><input type="radio" name="how" checked={f.paid} onChange={() => set({ paid: true })} />They have already paid</label>
-            {f.paid ? <PaymentFields f={f} set={set} plans={o.plans} currency={o.settings.currency} /> : (
+            {f.paid ? <PaymentFields pickSize={false} f={{ ...f, plan: plan?.id ?? '' }} set={set} plans={o.plans} currency={o.settings.currency} /> : (
               <div className="of-r">
-                <label>Plan after the trial<select value={f.plan} onChange={(e) => set({ plan: e.target.value })}>{o.plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
                 <label>Free trial, days<input inputMode="numeric" value={f.trialDays} onChange={(e) => set({ trialDays: e.target.value })} /></label>
               </div>
             )}
-            {plan ? <p className="set-p">{plan.name}: {plan.maxPeople ? `up to ${plan.maxPeople} people` : 'no limit on people'}, {plan.storageGb} GB for files. {f.paid ? '' : `A free trial covers up to ${room} people.`}</p> : null}
+            {!f.paid && plan ? <p className="set-p">The free trial covers up to {room} people. After it: {plan.name}, {plan.priceMonth === null ? 'no price set yet' : planPrice(plan, o.settings.currency).replace('Free', 'free')}.</p> : null}
           </> : null}
           {step === 2 ? <>
             <div className="of-r">
@@ -136,8 +143,8 @@ export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onD
           </> : null}
           {step === 4 ? (
             <dl className="con-dl wide">
-              <dt>Company</dt><dd>{[f.name.trim(), f.country.trim(), `${f.size} people`].filter(Boolean).join(', ')}</dd>
-              <dt>Plan</dt><dd>{plan?.name}, {payment && typeof payment !== 'string' ? `paid ${money(payment.amount, o.settings.currency)} for ${plural(payment.people, 'person', 'people')}, ${plural(payment.months, 'month')}` : `free trial until ${day(new Date(Date.now() + Number(f.trialDays) * 864e5).toISOString())}`}</dd>
+              <dt>Company</dt><dd>{[f.name.trim(), f.country.trim(), plural(users, 'person', 'people')].filter(Boolean).join(', ')}</dd>
+              <dt>Server</dt><dd>{plan?.name}, {payment && typeof payment !== 'string' ? `paid ${money(payment.amount, o.settings.currency)} for ${plural(payment.people, 'person', 'people')}, ${plural(payment.months, 'month')}` : `free trial until ${day(new Date(Date.now() + Number(f.trialDays) * 864e5).toISOString())}`}</dd>
               <dt>Admin</dt><dd>{f.adminName.trim()}, {f.adminEmail.trim()}</dd>
               <dt>Colleagues</dt><dd>{colleagues.length ? colleagues.join(', ') : 'None yet'}</dd>
               <dt>Channels</dt><dd>{['general', ...f.channels].map((c) => `#${c}`).join(', ')}</dd>

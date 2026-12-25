@@ -9,7 +9,7 @@ import type { CompanyOverview, CompanyState, Order } from '../lib/types';
 import { Icon } from '../ui/Icon';
 import { InvitePeople } from './InvitePeople';
 import { DomainJoin } from './site/SignUp';
-import { planPeople } from './site/Pricing';
+import { SizePicker, sizeFor } from './SizePicker';
 import { useSite, useTitle } from './site/SiteLayout';
 
 /** The plain frame of the two management pages (Company and billing, Platform). */
@@ -64,7 +64,7 @@ export function CompanyPage() {
           ) : <PlanStatus c={c} />}
         </Panel>
         {!c.house ? (
-          <Panel title={open ? 'Waiting for your payment' : c.state === 'active' ? 'Renew or change' : 'Choose a plan'}>
+          <Panel title={open ? 'Waiting for your payment' : c.state === 'active' ? 'Renew or change' : 'Choose a server size'}>
             {open ? <OpenOrder o={open} c={c} wsId={ws.id} onChange={load} /> : <OrderForm c={c} wsId={ws.id} onDone={load} />}
           </Panel>
         ) : null}
@@ -107,17 +107,18 @@ function OrderForm({ c, wsId, onDone }: { c: CompanyOverview; wsId: string; onDo
   const info = site && site !== 'error' ? site : null;
   const plans = info?.plans ?? [];
   const [planId, setPlanId] = useState(c.planId ?? '');
-  const [people, setPeople] = useState(String(Math.max(c.people, c.peopleLimit && c.state === 'active' ? c.peopleLimit : 1)));
+  const [people, setPeople] = useState(String(c.people));
   const [months, setMonths] = useState(12);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const plan = plans.find((p) => p.id === planId) ?? plans[0];
   const n = Number(people);
   const valid = Number.isInteger(n) && n > 0;
+  const plan = sizeFor(plans, Math.max(valid ? n : 1, c.people), planId) ?? plans[0];
   if (!plan || !info) return <p role="status">Loading…</p>;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!valid) return setErr('Enter how many people will use EA Meet.');
+    if (n < c.people) return setErr(`You already have ${c.people} people.`);
     setBusy(true);
     setErr(null);
     try {
@@ -131,16 +132,15 @@ function OrderForm({ c, wsId, onDone }: { c: CompanyOverview; wsId: string; onDo
   return (
     <form onSubmit={submit} noValidate className="of">
       <div className="of-r">
-        <label>Plan<select value={plan.id} onChange={(e) => { setPlanId(e.target.value); setErr(null); }}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label>People<input type="number" min={1} max={100000} value={people} onChange={(e) => { setPeople(e.target.value); setErr(null); }} /></label>
+        <label>How many people?<input type="number" min={1} max={100000} value={people} onChange={(e) => { setPeople(e.target.value); setErr(null); }} /></label>
         <label>Pay for<select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{[1, 3, 6, 12].map((m) => <option key={m} value={m}>{plural(m, 'month')}</option>)}</select></label>
       </div>
-      <p className="set-p">{planPeople(plan)}, {plan.storageGb} GB for files.</p>
+      <SizePicker plans={plans} people={Math.max(valid ? n : 1, c.people)} value={plan.id} currency={info.currency} name="of-plan" onPick={(id) => { setPlanId(id); setErr(null); }} />
       {plan.priceMonth === null ? (
         <p className="set-p">{info.contactEmail ? <>Write to <a className="link" href={`mailto:${info.contactEmail}`}>{info.contactEmail}</a> for the price of {plan.name}.</> : `The price of ${plan.name} isn’t published yet. Your trial works meanwhile.`}</p>
       ) : (
         <>
-          <p className="of-total"><span>{money(plan.priceMonth, info.currency)} × {plural(valid ? n : 0, 'person', 'people')} × {plural(months, 'month')}</span><b>{money(plan.priceMonth * (valid ? n : 0) * months, info.currency)}</b></p>
+          <p className="of-total"><span>{plan.name}: {money(plan.priceMonth, info.currency)} × {plural(months, 'month')}</span><b>{money(plan.priceMonth * months, info.currency)}</b></p>
           {err ? <p className="form-err" role="alert">{err}</p> : null}
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Placing the order…' : 'Place order'}</button>
           <p className="hint" style={{ margin: '10px 0 0' }}>You see how to pay next. Nothing is charged automatically.</p>

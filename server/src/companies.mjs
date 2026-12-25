@@ -121,8 +121,8 @@ export function createCompanies({ db, cfg, auth, mail, needUser, ipOf, log }) {
     'POST /api/billing/order': async (req) => {
       const user = await needUser(req);
       const b = await readJson(req);
-      if (!isUuid(b.workspaceId) || !Number.isInteger(b.people) || !Number.isInteger(b.months) || b.people > 100_000) throw new HttpError(400, 'Check the number of people and months.');
-      const order = (await asUser(user, 'select public.place_order($1, $2, $3, $4) as r', [b.workspaceId, String(b.plan ?? ''), b.people, b.months])).r;
+      if (!isUuid(b.workspaceId) || !Number.isInteger(b.months) || (b.people != null && !(Number.isInteger(b.people) && b.people > 0 && b.people <= 100_000))) throw new HttpError(400, 'Check the number of people and months.');
+      const order = (await asUser(user, 'select public.place_order($1, $2, $3, $4) as r', [b.workspaceId, String(b.plan ?? ''), b.people ?? null, b.months])).r;
       const info = await orderEmails(order);
       if (mail.ready) {
         const message = templates.order({ order, company: info.company, instructions: info.instructions, link: billingLink });

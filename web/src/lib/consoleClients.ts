@@ -1,5 +1,6 @@
 import type { CompanyState, Order, Plan, PlatformSettings } from './types';
 import type { Lane } from './console';
+import { DEMO_PLANS } from './plans';
 
 /**
  * What the console knows about clients (server/src/clients.mjs): names, numbers and orders,
@@ -70,6 +71,8 @@ export interface ConsoleOverview {
   settings: ConsoleSettings;
   plans: Plan[];
   system: ServerState;
+  /** What the shared server has room for, and what clients were given. */
+  room: { people: number; gb: number; peopleGiven: number; gbGiven: number };
 }
 
 /** An online version of EA Meet, as it answered just now. up = null: it has no address yet. */
@@ -98,7 +101,7 @@ export interface NewClient {
   size: string;
   plan: string;
   trialDays?: number;
-  payment?: { people: number; months: number; amount: number; reference: string };
+  payment?: { people?: number; months: number; amount: number; reference: string };
   admin: { name: string; email: string };
   colleagues: string[];
   channels: string[];
@@ -121,6 +124,8 @@ export function attention(o: ConsoleOverview, instances: Instance[] | null, now 
   if (disk && disk.free / disk.total < 0.2) add('high', 'disk', `The server’s disk is ${Math.round((1 - disk.free / disk.total) * 100)}% full.`);
   if (memory.free / memory.total < 0.08) add('high', 'memory', 'The server is short of memory.');
   if (lastBackup && now - new Date(lastBackup).getTime() > 1.5 * DAY) add('high', 'backup', `The last backup is from ${new Date(lastBackup).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. There should be one every night.`);
+  const full = Math.max(o.room.peopleGiven / o.room.people, o.room.gbGiven / o.room.gb);
+  if (full >= 0.8) add(full >= 1 ? 'high' : 'normal', 'room', full >= 1 ? 'The shared server is full. Make it bigger before you add clients.' : `The shared server is ${Math.round(full * 100)}% given out. Plan a bigger one.`, { page: 'plans' });
   if (mail === 'none') add('high', 'mail', 'Email is not set up, so nobody can be invited.');
   for (const c of o.clients) {
     if (c.house) continue;
@@ -152,10 +157,10 @@ const dayAt = (d: number) => at(d).slice(0, 10);
 const allDone = { adminIn: true, invited: true, teamIn: true, message: true, call: true, paid: true };
 const base = (id: string, name: string, x: Partial<ConsoleClient>): ConsoleClient => ({
   id, name, country: 'Cameroon', size: '11-50', house: false, notes: '', createdAt: at(-60), state: 'active', payment: 'paid', pauseReason: null, endsAt: at(120), graceUntil: null,
-  planId: 'business', plan: 'Business', people: 14, peopleLimit: 25, storageUsed: 1.4e9, storageGb: 5, contact: `admin@${id}.example`, contactName: 'Company admin', lastDay: dayAt(0),
+  planId: 'business', plan: 'Business', people: 14, peopleLimit: 50, storageUsed: 1.4e9, storageGb: 10, contact: `admin@${id}.example`, contactName: 'Company admin', lastDay: dayAt(0),
   active7: 11, active30: 13, messages7: 420, messages30: 1730, calls30: 38, minutes30: 910, openOrder: null, setup: { ...allDone }, ...x,
 });
-const demoOrder = (n: number, x: Partial<Order>): Order => ({ id: `o${n}`, number: `EA-${1000 + n}`, plan: 'Business', people: 20, months: 3, unitPrice: 3, currency: 'USD', amount: 180, status: 'paid', reference: 'Bank transfer', createdAt: at(-20), paidAt: at(-19), paidUntil: at(70), ...x });
+const demoOrder = (n: number, x: Partial<Order>): Order => ({ id: `o${n}`, number: `EA-${1000 + n}`, plan: 'Business', people: 50, months: 3, unitPrice: 50, currency: 'USD', amount: 150, status: 'paid', reference: 'Bank transfer', createdAt: at(-20), paidAt: at(-19), paidUntil: at(70), ...x });
 
 function seed() {
   const clients: ConsoleClient[] = [
@@ -164,18 +169,14 @@ function seed() {
     base('mbalmayo', 'Mbalmayo Clinic', { contactName: 'Dr Ruth Ngo', size: '51-200', people: 41, peopleLimit: 50, active7: 33, active30: 39, messages7: 960, messages30: 3900, calls30: 71, minutes30: 1480, endsAt: at(5) }),
     base('savane', 'Savane Foods', { contactName: 'Ibrahim Sali', state: 'ended', payment: 'overdue', endsAt: at(-4), people: 9, active7: 6, active30: 8, messages7: 80, messages30: 510, calls30: 9, minutes30: 120 }),
     base('atlas', 'Atlas Studio', { contactName: 'Lea Mbarga', planId: 'starter', plan: 'Starter', size: '1-10', createdAt: at(-9), state: 'trial', payment: 'trial', endsAt: at(21), people: 4, peopleLimit: 10, storageGb: 1, storageUsed: 6e7, active7: 3, active30: 3, messages7: 46, messages30: 46, calls30: 0, minutes30: 0,
-      openOrder: demoOrder(7, { plan: 'Starter', people: 5, months: 6, amount: 60, unitPrice: 2, status: 'open', reference: null, paidAt: null, paidUntil: null, createdAt: at(-1) }), setup: { ...allDone, call: false, paid: false } }),
+      openOrder: demoOrder(7, { plan: 'Starter', people: 10, months: 6, amount: 90, unitPrice: 15, status: 'open', reference: null, paidAt: null, paidUntil: null, createdAt: at(-1) }), setup: { ...allDone, call: false, paid: false } }),
     base('douala', 'Douala Print', { contactName: 'Eric Fotso', state: 'suspended', payment: 'overdue', pauseReason: 'unpaid', endsAt: at(-18), people: 7, active7: 0, active30: 4, messages7: 0, messages30: 60, calls30: 1, minutes30: 12, lastDay: dayAt(-11) }),
   ];
   return {
     clients,
-    settings: { signupOpen: true, trialDays: 30, trialPeople: 25, trialGb: 1, currency: 'USD', paymentInstructions: '', contactEmail: '', autoPause: true, graceDays: 7 } as ConsoleSettings,
-    plans: [
-      { id: 'starter', name: 'Starter', summary: 'For a small team getting organised.', priceMonth: null, maxPeople: 10, storageGb: 1, listed: true },
-      { id: 'business', name: 'Business', summary: 'For a growing company with several teams.', priceMonth: null, maxPeople: 50, storageGb: 5, listed: true },
-      { id: 'enterprise', name: 'Enterprise', summary: 'For larger companies. We agree the details with you.', priceMonth: null, maxPeople: null, storageGb: 20, listed: true },
-    ] as Plan[],
-    orders: { kribi: [demoOrder(3, {})], mbalmayo: [demoOrder(2, { people: 50, amount: 450, paidUntil: at(5) })], savane: [demoOrder(1, { paidUntil: at(-4) })] } as Record<string, Order[]>,
+    settings: { signupOpen: true, trialDays: 30, trialPeople: 25, trialGb: 1, currency: 'USD', paymentInstructions: '', contactEmail: '', autoPause: true, graceDays: 7, serverPeople: 250, serverGb: 80 } as ConsoleSettings,
+    plans: DEMO_PLANS(),
+    orders: { kribi: [demoOrder(3, {})], mbalmayo: [demoOrder(2, { months: 6, amount: 300, paidUntil: at(5) })], savane: [demoOrder(1, { paidUntil: at(-4) })] } as Record<string, Order[]>,
     invited: {} as Record<string, string[]>,
   };
 }
@@ -194,7 +195,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
   await new Promise((r) => setTimeout(r, 120));
   const c = store.clients.find((x) => x.id === b.id);
   const need = () => { if (!c || (c.house && action !== 'client' && action !== 'notes')) throw new Error('This company runs EA Meet and can’t be changed here'); return c; };
-  const plan = (id: unknown) => { const p = store.plans.find((x) => x.id === id); if (!p) throw new Error('Choose a plan.'); return p; };
+  const plan = (id: unknown) => { const p = store.plans.find((x) => x.id === id); if (!p) throw new Error('Choose a server size.'); return p; };
   const activate = (x: ConsoleClient, o: Order) => {
     const from = x.payment === 'paid' && x.endsAt ? new Date(x.endsAt).getTime() : Date.now();
     const until = new Date(from + o.months * 30.4 * DAY).toISOString();
@@ -208,6 +209,9 @@ export async function demoClientAction(action: string, b: Record<string, unknown
     case 'overview':
       return structuredClone({
         clients: store.clients, settings: store.settings, plans: store.plans, days: demoDays(70),
+        room: store.clients.filter((x) => x.state === 'active' || x.state === 'trial').reduce(
+          (r, x) => ({ ...r, peopleGiven: r.peopleGiven + (x.peopleLimit ?? x.people), gbGiven: r.gbGiven + (x.storageGb ?? 0) }),
+          { people: store.settings.serverPeople ?? 50, gb: store.settings.serverGb ?? 30, peopleGiven: 0, gbGiven: 0 }),
         system: { memory: { total: 2.1e9, free: 9e8 }, disk: { total: 5.5e10, free: 3.9e10 }, database: 6.2e7, load: 0.2, cpus: 1, startedAt: at(-3), lastBackup: at(-0.4), mail: 'mailersend', relay: true, connections: 23, people: 19, calls: 2 },
       });
     case 'instances':
@@ -226,11 +230,11 @@ export async function demoClientAction(action: string, b: Record<string, unknown
       if (store.clients.some((x) => x.name.toLowerCase() === n.name.trim().toLowerCase())) throw new Error(`There is already a company called ${n.name.trim()}.`);
       const p = plan(n.plan);
       const id = `c${store.clients.length + 1}`;
-      const made = base(id, n.name.trim(), { country: n.country, size: n.size, createdAt: at(0), planId: p.id, plan: p.name, state: 'trial', payment: 'trial', endsAt: at(n.trialDays ?? 0), people: 1 + n.colleagues.length, peopleLimit: p.maxPeople, storageUsed: 0, storageGb: 1, contact: n.admin.email, contactName: n.admin.name,
+      const made = base(id, n.name.trim(), { country: n.country, size: n.size, createdAt: at(0), planId: p.id, plan: p.name, state: 'trial', payment: 'trial', endsAt: at(n.trialDays ?? 0), people: 1 + n.colleagues.length, peopleLimit: Math.min(p.maxPeople ?? Infinity, store.settings.trialPeople), storageUsed: 0, storageGb: 1, contact: n.admin.email, contactName: n.admin.name,
         lastDay: null, active7: 0, active30: 0, messages7: 0, messages30: 0, calls30: 0, minutes30: 0, setup: { adminIn: false, invited: n.colleagues.length > 0, teamIn: false, message: false, call: false, paid: false } });
       store.clients.splice(1, 0, made);
       store.invited[id] = n.colleagues;
-      if (n.payment) activate(made, demoOrder(20 + store.clients.length, { plan: p.name, ...n.payment, unitPrice: 0, status: 'open' }));
+      if (n.payment) activate(made, demoOrder(20 + store.clients.length, { plan: p.name, ...n.payment, people: p.maxPeople ?? n.payment.people ?? 1, unitPrice: 0, status: 'open' }));
       return { companyId: id, name: made.name, emails: [n.admin.email, ...n.colleagues].map((email) => ({ email, sent: true })) } satisfies Onboarded;
     }
     case 'company': {
@@ -241,7 +245,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
       return { ok: true };
     }
     case 'payment':
-      return activate(need(), demoOrder(40 + Math.floor(Math.random() * 900), { plan: plan(b.plan).name, people: b.people as number, months: b.months as number, amount: b.amount as number, reference: b.reference as string, status: 'open' }));
+      return activate(need(), demoOrder(40 + Math.floor(Math.random() * 900), { plan: plan(b.plan).name, people: plan(b.plan).maxPeople ?? (b.people as number), months: b.months as number, amount: b.amount as number, reference: b.reference as string, status: 'open' }));
     case 'paid': {
       const x = store.clients.find((y) => y.openOrder?.id === b.orderId);
       if (!x) throw new Error('That order is not waiting for payment');
@@ -251,7 +255,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
     case 'resend': return { ok: true };
     case 'rule': Object.assign(store.settings, { autoPause: b.on, graceDays: b.days }); return { ok: true };
     case 'plan': { const p = b.plan as Record<string, unknown>; Object.assign(plan(p.id), { name: p.name, summary: p.summary, priceMonth: p.price_month, maxPeople: p.max_people, storageGb: p.storage_gb, listed: p.listed }); return { ok: true }; }
-    case 'settings': { const s = b.settings as Record<string, unknown>; Object.assign(store.settings, { signupOpen: s.signup_open, trialDays: s.trial_days, trialPeople: s.trial_people, trialGb: s.trial_gb, currency: s.currency, paymentInstructions: s.payment_instructions, contactEmail: s.contact_email }); return { ok: true }; }
+    case 'settings': { const s = b.settings as Record<string, unknown>; Object.assign(store.settings, { signupOpen: s.signup_open, trialDays: s.trial_days, trialPeople: s.trial_people, trialGb: s.trial_gb, currency: s.currency, paymentInstructions: s.payment_instructions, contactEmail: s.contact_email, serverPeople: s.server_people, serverGb: s.server_gb }); return { ok: true }; }
     default: throw new Error('Unknown action');
   }
 }

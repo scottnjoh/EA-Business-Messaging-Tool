@@ -49,7 +49,7 @@ export function createServerCompanies(api: ServerApi): CompaniesApi {
     },
     async saveSettings(s) {
       await api.rpc('platform_save_settings', {
-        settings: { signup_open: s.signupOpen, trial_days: s.trialDays, trial_people: s.trialPeople, trial_gb: s.trialGb, currency: s.currency, payment_instructions: s.paymentInstructions, contact_email: s.contactEmail },
+        settings: { signup_open: s.signupOpen, trial_days: s.trialDays, trial_people: s.trialPeople, trial_gb: s.trialGb, currency: s.currency, payment_instructions: s.paymentInstructions, contact_email: s.contactEmail, server_people: s.serverPeople, server_gb: s.serverGb },
       });
     },
     async companyAction(companyId, action) {

@@ -9,11 +9,10 @@ import { Icon } from '../../ui/Icon';
 import { Field } from '../AuthLayout';
 import { DownloadStep } from '../GetApp';
 import { InvitePeople } from '../InvitePeople';
-import { planPeople } from './Pricing';
+import { SizePicker, sizeFor } from '../SizePicker';
 import { SiteLayout, useSite, useTitle } from './SiteLayout';
 
 const STEPS = ['Your email', 'Your account', 'Your company', 'Your team'];
-const SIZES = ['1–10', '11–50', '51–200', '201–1,000', 'More than 1,000'];
 
 /** Registering a company: confirm your email, choose a password, name the company, invite people. */
 export function SignUp() {
@@ -162,14 +161,16 @@ function CompanyStep({ onCreated }: { onCreated(ws: { id: string; name: string }
   const nav = useNavigate();
   const site = useSite();
   const plans = site && site !== 'error' ? site.plans : [];
+  const currency = site && site !== 'error' ? site.currency : 'USD';
   const trialDays = site && site !== 'error' ? site.trialDays : 0;
   const [params] = useSearchParams();
   const [found, setFound] = useState<{ id: string; name: string }[]>([]);
   const [name, setName] = useState('');
   const [country, setCountry] = useState('');
-  const [size, setSize] = useState(SIZES[0]);
+  const [size, setSize] = useState('');
   const [chosen, setChosen] = useState(params.get('plan') ?? '');
-  const plan = plans.some((p) => p.id === chosen) ? chosen : (plans[0]?.id ?? '');
+  const people = Number(size) || 1;
+  const plan = sizeFor(plans, people, chosen)?.id ?? '';
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { void backend.companies.joinable().then(setFound, () => {}); }, []);
@@ -189,8 +190,10 @@ function CompanyStep({ onCreated }: { onCreated(ws: { id: string; name: string }
   const create = (e: FormEvent) => {
     e.preventDefault();
     if (name.trim().length < 2) return setErr('Enter your company’s name.');
+    if (!Number.isInteger(Number(size)) || Number(size) < 1) return setErr('Enter how many people will use EA Meet.');
+    if (!plan) return setErr('That is more people than we can take here. Contact us and we’ll set up a server for you.');
     void run(async () => {
-      const id = await backend.companies.create({ name: name.trim(), country: country.trim(), size, plan });
+      const id = await backend.companies.create({ name: name.trim(), country: country.trim(), size: String(Number(size)), plan });
       await open(id);
       onCreated({ id, name: name.trim() });
     });
@@ -211,22 +214,12 @@ function CompanyStep({ onCreated }: { onCreated(ws: { id: string; name: string }
       <form onSubmit={create} noValidate>
         <Field id="su-co" label="Company name" icon="home" autoComplete="organization" value={name} onChange={(v) => { setName(v.slice(0, 60)); setErr(null); }} />
         <Field id="su-country" label="Country" icon="globe" autoComplete="country-name" value={country} onChange={(v) => setCountry(v.slice(0, 60))} />
-        <div className="field">
-          <label htmlFor="su-size">How many people work there?</label>
-          <div className="inp"><Icon name="users" size={17} /><select id="su-size" value={size} onChange={(e) => setSize(e.target.value)}>{SIZES.map((s) => <option key={s}>{s}</option>)}</select></div>
-        </div>
-        <fieldset className="su-plans">
-          <legend>Plan</legend>
-          {plans.map((p) => (
-            <label key={p.id} className={`set-choice ${plan === p.id ? 'on' : ''}`}>
-              <input type="radio" name="su-plan" className="sr-only" checked={plan === p.id} onChange={() => setChosen(p.id)} />
-              <span className="rdot" aria-hidden="true" /><span><b>{p.name}</b><small>{planPeople(p)}, {p.storageGb} GB for files</small></span>
-            </label>
-          ))}
-        </fieldset>
-        {trialDays ? <p className="hint">Your {trialDays}-day free trial starts now, for up to {site && site !== 'error' ? site.trialPeople : 0} people. You choose how to pay later.</p> : null}
+        <Field id="su-size" label="How many people will use EA Meet?" icon="users" inputMode="numeric" value={size} onChange={(v) => { setSize(v.replace(/\D/g, '').slice(0, 5)); setErr(null); }} />
+        <SizePicker plans={plans} people={people} value={plan} currency={currency} name="su-plan" onPick={setChosen} />
+        {plans.find((p) => p.id === plan)?.server === 'own' ? <p className="hint">Your trial runs on the shared server. We contact you about setting up your own.</p> : null}
+        {trialDays ? <p className="hint">Your {trialDays}-day free trial starts now, for up to {site && site !== 'error' ? site.trialPeople : 0} people. You pay nothing now.</p> : null}
         {err ? <p className="form-err" role="alert">{err}</p> : null}
-        <button type="submit" className="btn btn-primary btn-block" disabled={busy || !plan}>{busy ? 'One moment…' : 'Create company'}</button>
+        <button type="submit" className="btn btn-primary btn-block" disabled={busy || !plans.length}>{busy ? 'One moment…' : 'Create company'}</button>
       </form>
     </>
   );

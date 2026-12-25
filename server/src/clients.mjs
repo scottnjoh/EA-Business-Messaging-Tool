@@ -107,7 +107,7 @@ export function createClients({ db, cfg, auth, mail, sendInvite, askToJoin, stat
     if (channels.length > 10 || channels.some((c) => !CHANNEL.test(c))) throw new HttpError(400, 'Channel names use small letters, numbers and dashes, up to 10 channels.');
     const pay = b.payment ? { people: num(b.payment.people), months: num(b.payment.months), amount: num(b.payment.amount), reference: String(b.payment.reference ?? '').slice(0, 120) } : null;
     const trial = pay ? 0 : num(b.trialDays);
-    if (![trial, ...(pay ? [pay.people, pay.months] : [])].every((n) => Number.isInteger(n) && n >= 0 && n <= 100_000) || (pay && !(pay.amount >= 0))) throw new HttpError(400, 'Check the numbers.');
+    if (![trial, ...(pay ? [pay.people ?? 1, pay.months] : [])].every((n) => Number.isInteger(n) && n >= 0 && n <= 100_000) || (pay && !(pay.amount >= 0))) throw new HttpError(400, 'Check the numbers.');
 
     // Everything or nothing: a problem halfway leaves no half-made client behind.
     const made = await db.tx(async (c) => {
@@ -156,11 +156,11 @@ export function createClients({ db, cfg, auth, mail, sendInvite, askToJoin, stat
 
   const actions = {
     async overview() {
-      const [clients, days, s, plans, sys] = await Promise.all([
+      const [clients, days, s, plans, sys, room] = await Promise.all([
         one('select app.console_clients() as r'), one('select app.console_days() as r'),
         one('select to_jsonb(s) - $1::text as r from app.platform_settings s', ['only_one']),
-        one('select jsonb_agg(to_jsonb(p) order by p.sort) as r from public.plans p'), system()]);
-      return { clients, days, settings: s, plans, system: sys };
+        one('select jsonb_agg(to_jsonb(p) order by p.sort) as r from public.plans p'), system(), one('select app.server_room() as r')]);
+      return { clients, days, settings: s, plans, system: sys, room };
     },
     async instances() {
       return { instances: await instances() };
@@ -200,7 +200,7 @@ export function createClients({ db, cfg, auth, mail, sendInvite, askToJoin, stat
     async payment(user, b) {
       const c = await needClient(b.id);
       const order = await asOwner(user, 'select public.platform_record_payment($1, $2, $3, $4, $5, $6) as r',
-        [b.id, String(b.plan ?? ''), whole(b.people), whole(b.months), num(b.amount), String(b.reference ?? '').slice(0, 120)]);
+        [b.id, String(b.plan ?? ''), b.people == null ? null : whole(b.people), whole(b.months), num(b.amount), String(b.reference ?? '').slice(0, 120)]);
       await mailTo(await contact(c.id), templates.paid({ order, company: c.name, link: billingLink }));
       return { order };
     },

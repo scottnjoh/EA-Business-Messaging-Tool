@@ -74,11 +74,12 @@ test('onboarding refuses mistakes and leaves nothing behind', async () => {
   const n = await users();
   const sent = s.outbox().length;
   for (const [change, re] of [
-    [{ name: 'nova ltd' }, /already a company/], [{ name: 'http://x.com' }, /name only/], [{ plan: 'nope' }, /Choose a plan/], [{ admin: { name: 'A', email: 'nope' } }, /admin’s email/],
+    [{ name: 'nova ltd' }, /already a company/], [{ name: 'http://x.com' }, /name only/], [{ plan: 'nope' }, /Choose a (plan|server size)/], [{ admin: { name: 'A', email: 'nope' } }, /admin’s email/],
     [{ admin: { name: '', email: 'a@b.com' } }, /admin’s name/], [{ admin: { name: 'Me', email: 'OWNER@house.com' } }, /not yours/], [{ colleagues: ['x@y.com', 'bad address'] }, /not a valid email/],
     [{ channels: ['Bad Name'] }, /Channel names/], [{ trialDays: 999 }, /0 to 365/], [{ trialDays: 'x' }, /numbers/], [{ colleagues: [{ a: 1 }] }, /Bad request/],
     [{ payment: { people: 1, months: 2, amount: 5 } }, /1, 3, 6 or 12/],
-    [{ plan: 'starter', payment: { people: 1, months: 1, amount: 5 }, colleagues: ['q1@new.com', 'q2@new.com'] }, /covers 1 people/],
+    [{ plan: 'enterprise', payment: { people: 1, months: 1, amount: 5 }, colleagues: ['q1@new.com', 'q2@new.com'] }, /covers 1 people/],
+    [{ plan: 'enterprise', payment: { months: 1, amount: 5 } }, /how many people/],
   ]) {
     const r = await con('onboard', { ...base, name: 'Fresh Co', admin: { name: 'New', email: 'new@new.com' }, ...change });
     assert.equal(r.status, 400, JSON.stringify(change));
@@ -91,7 +92,7 @@ test('onboarding refuses mistakes and leaves nothing behind', async () => {
 test('a client who already paid starts active, with a receipt; an existing account becomes its admin', async () => {
   const r = await ok('onboard', { name: 'Zed Works', plan: 'starter', admin: { name: 'Zed', email: 'zed@other.com' }, payment: { people: 5, months: 3, amount: 100, reference: 'MOMO 77' } });
   const c = await client(r.companyId);
-  assert.deepEqual([c.state, c.payment, c.people_limit, c.setup.admin_in, c.setup.paid], ['active', 'paid', 5, true, true]);
+  assert.deepEqual([c.state, c.payment, c.people_limit, c.setup.admin_in, c.setup.paid], ['active', 'paid', 10, true, true]);
   const { orders } = await ok('client', { id: r.companyId });
   assert.deepEqual([orders.length, orders[0].status, orders[0].amount, orders[0].reference], [1, 'paid', 100, 'MOMO 77']);
   assert.ok(mails('zed@other.com').some((m) => /is ready on EA Meet/.test(m.subject)));
@@ -182,7 +183,9 @@ test('numbers for the overview, the server and the three instances', async () =>
   assert.equal(o.days.length, 30);
   assert.equal(o.days.at(-1).people, 3, 'owner, Zed and Nina used it today');
   assert.deepEqual([o.settings.auto_pause, o.settings.grace_days, 'only_one' in o.settings], [true, 5, false]);
-  assert.deepEqual(o.plans.map((p) => p.id), ['starter', 'business', 'enterprise']);
+  assert.deepEqual(o.plans.map((p) => p.id), ['starter', 'team', 'business', 'business-plus', 'enterprise']);
+  // Zed's 10 places, Nova's 50, and the house by its people.
+  assert.deepEqual([o.room.people, o.room.people_given, o.room.gb], [50, 10 + 50 + o.clients.find((c) => c.house).people, 30]);
   assert.ok(o.system.disk.total > o.system.disk.free && o.system.database > 1e6 && o.system.memory.free > 0);
   assert.deepEqual([o.system.lastBackup, o.system.mail], ['2026-12-24T02:17:00.000Z', 'file']);
 
@@ -197,9 +200,10 @@ test('numbers for the overview, the server and the three instances', async () =>
 test('plans and settings can be changed from the console', async () => {
   const o = await ok('overview');
   await ok('plan', { plan: { ...o.plans[0], price_month: 4 } });
-  await ok('settings', { settings: { ...o.settings, currency: 'XAF' } });
+  await ok('settings', { settings: { ...o.settings, currency: 'XAF', server_people: undefined, server_gb: 200 } });
   const after = await ok('overview');
   assert.deepEqual([after.plans[0].price_month, after.settings.currency, after.settings.auto_pause], [4, 'XAF', true]);
+  assert.deepEqual([after.room.people, after.room.gb], [50, 200], 'what isn’t sent stays');
 });
 
 test('the version comes from Git’s own files', () => {

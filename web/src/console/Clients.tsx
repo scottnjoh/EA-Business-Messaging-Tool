@@ -185,19 +185,20 @@ export function OpenOrder({ o, name, run }: { o: Order; name: string; run: Run }
 
 /** The amount in words a person would check: what the numbers mean, or what is wrong with them. */
 export function readPayment(f: { people: string; months: string; amount: string }, atLeast: number, plan: Plan | undefined): string | { people: number; months: number; amount: number } {
-  const [people, months, amount] = [Number(f.people), Number(f.months), Number(f.amount.replace(/[\s,]/g, ''))];
+  // A size with a limit opens all its places; only one without a limit needs a number.
+  const [people, months, amount] = [plan?.maxPeople ?? Number(f.people), Number(f.months), Number(f.amount.replace(/[\s,]/g, ''))];
   if (!Number.isInteger(people) || people < 1) return 'Enter how many people they paid for.';
-  if (people < atLeast) return `They have ${plural(atLeast, 'person', 'people')} already. Enter at least that many.`;
-  if (plan?.maxPeople && people > plan.maxPeople) return `${plan.name} covers up to ${plan.maxPeople} people. Choose a bigger plan.`;
+  if (people < atLeast) return `They have ${plural(atLeast, 'person', 'people')} already. ${plan?.maxPeople ? `${plan.name} is for up to ${plan.maxPeople}: choose a bigger size.` : 'Enter at least that many.'}`;
   if (f.amount.trim() === '' || !(amount >= 0)) return 'Enter the amount received as a number.';
   return { people, months, amount };
 }
 
-export function PaymentFields({ f, set, plans, currency }: { f: { plan: string; people: string; months: string; amount: string; reference: string }; set(x: Partial<typeof f>): void; plans: Plan[]; currency: string }) {
+export function PaymentFields({ f, set, plans, currency, pickSize = true }: { pickSize?: boolean; f: { plan: string; people: string; months: string; amount: string; reference: string }; set(x: Partial<typeof f>): void; plans: Plan[]; currency: string }) {
+  const plan = plans.find((p) => p.id === f.plan);
   return (
     <div className="of-r">
-      <label>Plan<select value={f.plan} onChange={(e) => set({ plan: e.target.value })}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-      <label>People<input inputMode="numeric" value={f.people} onChange={(e) => set({ people: e.target.value })} /></label>
+      {pickSize ? <label>Server size<select value={f.plan} onChange={(e) => set({ plan: e.target.value })}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.maxPeople ? `up to ${p.maxPeople}` : 'no limit'})</option>)}</select></label> : null}
+      {plan && plan.maxPeople === null ? <label>People<input inputMode="numeric" value={f.people} onChange={(e) => set({ people: e.target.value })} /></label> : null}
       <label>For<select value={f.months} onChange={(e) => set({ months: e.target.value })}>{[1, 3, 6, 12].map((m) => <option key={m} value={m}>{plural(m, 'month')}</option>)}</select></label>
       <label>Amount received ({currency})<input inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value })} /></label>
       <label>Payment reference<input maxLength={120} placeholder="Optional" value={f.reference} onChange={(e) => set({ reference: e.target.value })} /></label>

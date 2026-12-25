@@ -4,6 +4,7 @@ import { plural } from '../lib/format';
 import { Icon } from '../ui/Icon';
 import { Activity } from './Charts';
 import { UpTag } from './Environments';
+import { Given } from './Plans';
 import type { Go } from './Console';
 
 /** The first page: what needs doing, how the business and the server are, and how much EA Meet is used. */
@@ -53,13 +54,13 @@ export function OverviewPage({ o, instances, go }: { o: ConsoleOverview; instanc
             {!instances ? <li>Checking…</li> : null}
           </ul>
         </section>
-        <ServerPanel s={o.system} />
+        <ServerPanel s={o.system} room={o.room} />
       </div>
     </>
   );
 }
 
-function ServerPanel({ s }: { s: ServerState }) {
+function ServerPanel({ s, room }: { s: ServerState; room: ConsoleOverview['room'] }) {
   const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const used = (x: { total: number; free: number }) => ({ pct: Math.round((1 - x.free / x.total) * 100), text: `${formatBytes(x.total - x.free)} of ${formatBytes(x.total)}` });
   const bars = [['Memory', used(s.memory)], ...(s.disk ? [['Disk', used(s.disk)]] : [])] as [string, { pct: number; text: string }][];
@@ -67,6 +68,7 @@ function ServerPanel({ s }: { s: ServerState }) {
     <section className="panel" aria-label="Server">
       <h2>Server</h2>
       {bars.map(([name, u]) => <div className="usage" key={name}><span>{name}</span><b>{u.text}</b><i aria-hidden="true"><i style={{ width: `${u.pct}%` }} /></i></div>)}
+      <Given label="Places given to clients" given={room.peopleGiven} of={room.people} unit="people" />
       <dl className="con-dl">
         <dt>Database</dt><dd>{formatBytes(s.database)}</dd>
         <dt>Last backup</dt><dd>{s.lastBackup ? when(s.lastBackup) : 'Not recorded yet'}</dd>

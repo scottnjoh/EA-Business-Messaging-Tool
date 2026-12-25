@@ -57,3 +57,9 @@ The first time a link opens the app, your browser asks **"Open EA Meet?"**. Pres
 ## Removing it
 
 Windows **Settings -> Apps -> Installed apps -> EA Meet -> Uninstall**.
+
+## The desktop icon still shows the old logo
+
+Windows remembers icons and can keep showing an old one. Updates now refresh it by themselves.
+To refresh it by hand, open PowerShell, type `ie4uinit.exe -show` and press Enter. If it stays,
+delete the icon and drag **EA Meet** from the Start menu's list of apps to the desktop.

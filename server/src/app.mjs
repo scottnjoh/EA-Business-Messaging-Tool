@@ -30,7 +30,7 @@ const CODE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '
 
 export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mailer } = {}) {
   const db = createDb(cfg.databaseUrl, cfg.poolSize);
-  const auth = createAuth(db);
+  const auth = createAuth(db, cfg.fileSecret);
   const mail = mailer ?? createMailer(cfg.mail, cfg.dataDir);
   const hub = createHub(db, (...a) => log('live:', ...a));
   const files = createFiles(db, cfg);
@@ -99,8 +99,17 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     // ---------------------------------------------------------------- Sign-in
     'POST /api/auth/sign-in': async (req) => {
       const b = await readJson(req);
-      return auth.signIn(b.email, b.password, ipOf(req), req.headers['user-agent']);
+      return auth.signIn(b.email, b.password, ipOf(req), req.headers['user-agent'], b.twoStep === true);
     },
+    // Two-step sign-in: the code after the password, and turning it on or off.
+    'POST /api/auth/second-step': async (req) => {
+      const b = await readJson(req);
+      return auth.secondStep(b.ticket, b.code, req.headers['user-agent']);
+    },
+    'GET /api/auth/two-step': async (req) => auth.twoStepStatus((await needUser(req)).id),
+    'POST /api/auth/two-step/start': async (req) => auth.twoStepStart(await needUser(req), (await readJson(req)).password),
+    'POST /api/auth/two-step/on': async (req) => auth.twoStepOn((await needUser(req)).id, (await readJson(req)).code),
+    'POST /api/auth/two-step/off': async (req) => ({ ok: await auth.twoStepOff((await needUser(req)).id, (await readJson(req)).code) }),
     'GET /api/auth/session': async (req) => {
       const u = await needUser(req);
       return { user: { id: u.id, email: u.email, needsPassword: u.needsPassword } };
@@ -132,7 +141,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     },
     'POST /api/auth/verify-code': async (req) => {
       const b = await readJson(req);
-      return auth.verifyCode(b.email, b.code, req.headers['user-agent']);
+      return auth.verifyCode(b.email, b.code, req.headers['user-agent'], b.twoStep === true);
     },
     // Emails a password-reset link. Always answers the same.
     'POST /api/auth/recover': async (req) => {
@@ -149,8 +158,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     'POST /api/auth/open-link': async (req) => {
       const b = await readJson(req);
       const kinds = b.type === 'invite' ? ['invite'] : b.type === 'recovery' ? ['recovery'] : b.type === 'signin' ? ['signin'] : [];
-      const s = await auth.openLink(b.token, kinds, req.headers['user-agent']);
-      return { token: s.token, user: s.user };
+      return auth.openLink(b.token, kinds, req.headers['user-agent'], b.twoStep === true);
     },
     'POST /api/auth/password': async (req) => {
       const u = await needUser(req);

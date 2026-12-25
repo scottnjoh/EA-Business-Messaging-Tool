@@ -180,8 +180,26 @@ export type PresenceMap = Record<string, PresenceStatus>;
  * - demoBackend: runs fully in the browser with the design's demo people,
  *   used when no server address is configured (e.g. a preview link).
  */
+/** Two-step sign-in: a code from an authenticator app after the password or emailed link. */
+export interface TwoStepApi {
+  /** Someone signed in with the first step and still has to give the code. */
+  waiting(): boolean;
+  onWaiting(cb: (on: boolean) => void): () => void;
+  /** Finishes that sign-in with a 6-digit code or a recovery code. */
+  finish(code: string): Promise<void>;
+  /** Back to the start of signing in. */
+  cancel(): void;
+  status(): Promise<{ on: boolean; codesLeft: number }>;
+  /** The key for the authenticator app, typed or as a QR code. Not on until `turnOn`. */
+  start(password: string): Promise<{ secret: string; uri: string }>;
+  /** Returns the recovery codes, which are shown only this once. */
+  turnOn(code: string): Promise<string[]>;
+  turnOff(code: string): Promise<void>;
+}
+
 export interface Backend {
   readonly mode: 'server' | 'demo';
+  readonly twoStep: TwoStepApi;
   readonly companies: CompaniesApi;
   getSession(): Promise<Session | null>;
   onAuthChange(cb: (s: Session | null) => void): () => void;

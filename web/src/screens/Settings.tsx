@@ -17,6 +17,7 @@ import type { IconName } from '../ui/iconPaths';
 import { Toggle } from './chat/Groups';
 import { EditProfile } from './ProfilePanel';
 import { useAvailable } from './GetApp';
+import { TwoStepSettings } from './TwoStep';
 
 export type SettingsSection = 'profile' | 'notifications' | 'audio' | 'appearance' | 'privacy' | 'workspace' | 'app';
 
@@ -390,6 +391,9 @@ function PrivacySettings() {
           {msg ? <p className={msg.ok ? 'set-ok' : 'form-err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p> : null}
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
         </form>
+      </Card>
+      <Card title="Two-step sign-in" note="After your password, EA Meet also asks for a code from your phone. Someone who learns your password still can’t get in.">
+        <TwoStepSettings />
       </Card>
       <Card title="Signed-in devices" note="Lost a laptop or phone? Sign out everywhere, then sign in again here.">
         <div className="set-acts">

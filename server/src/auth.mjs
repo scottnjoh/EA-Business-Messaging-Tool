@@ -5,6 +5,7 @@
 // long random token; only its SHA-256 is stored. Email links carry a one-time token.
 import crypto from 'node:crypto';
 import { HttpError, limiter } from './http.mjs';
+import { base32, matchStep } from './totp.mjs';
 
 const DAY = 86_400_000;
 const SESSION_DAYS = 30; // signed out after this long without using the app
@@ -23,7 +24,8 @@ export function passwordProblem(pw) {
   return null;
 }
 
-export function createAuth(db) {
+/** `secret` (FILE_SECRET) locks the authenticator keys, so a copy of the database alone doesn't hold them. */
+export function createAuth(db, secret = '') {
   const cache = new Map(); // token hash -> { user, until }: saves a database look-up per request
   const signInTries = limiter(10, 10 * 60_000); // per email and address
   const emailSends = limiter(1, 60_000); // one email a minute per address, like before
@@ -39,6 +41,57 @@ export function createAuth(db) {
     await c.query('update app.users set last_sign_in_at = now() where id = $1', [userId]);
     const u = (await c.query('select id, email, invited_at, password_set from app.users where id = $1', [userId])).rows[0];
     return { token, user: toUser(u) };
+  }
+
+  // ---- Two-step sign-in ----
+  const key = Buffer.from(crypto.hkdfSync('sha256', secret, '', 'ea-meet two-step sign-in', 32));
+  const lock = (text) => {
+    const iv = crypto.randomBytes(12);
+    const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+    return Buffer.concat([iv, c.update(text, 'utf8'), c.final(), c.getAuthTag()]).toString('base64');
+  };
+  const unlock = (stored) => {
+    const b = Buffer.from(stored, 'base64');
+    const d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
+    d.setAuthTag(b.subarray(-16));
+    return Buffer.concat([d.update(b.subarray(12, -16)), d.final()]).toString('utf8');
+  };
+  const tickets = new Map(); // first step done, waiting for the code: hash of ticket -> { userId, until, tries }
+  const settingUp = new Map(); // user id -> { secret, until }: shown, not turned on yet
+  const codeTries = limiter(10, 15 * 60_000); // per person, across all their sign-ins
+  const tidy = (map) => {
+    for (const [k, v] of map) if (v.until < Date.now()) map.delete(k);
+  };
+  const cleanCode = (code) => String(code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  /** Is this a good code for the person: from their authenticator app, or an unused recovery code? Uses it up. */
+  async function useCode(userId, given) {
+    if (!codeTries.hit(userId)) throw new HttpError(429, 'Too many tries. Wait 15 minutes and try again.');
+    const code = cleanCode(given);
+    if (/^\d{6}$/.test(code)) {
+      const r = await db.one('select secret from app.two_step where user_id = $1', [userId]);
+      const step = r && matchStep(unlock(r.secret), code);
+      if (!step || !(await db.one('update app.two_step set last_step = $2 where user_id = $1 and last_step < $2 returning user_id', [userId, step]))) return false;
+    } else {
+      const h = sha256(`${userId}:${code}`);
+      if (!(await db.one('update app.two_step set codes = array_remove(codes, $2) where user_id = $1 and $2 = any(codes) returning user_id', [userId, h]))) return false;
+    }
+    codeTries.reset(userId);
+    return true;
+  }
+
+  /**
+   * The person proved who they are once (password, emailed link or code): signs them in, or
+   * hands back a ticket for the second step when they turned that on.
+   */
+  async function signedInOnce(userId, userAgent, knowsTwoStep) {
+    if (!(await db.one('select 1 as x from app.two_step where user_id = $1', [userId]))) return startSession(userId, userAgent);
+    // An app from before two-step sign-in existed can't ask for the code.
+    if (!knowsTwoStep) throw new HttpError(400, 'This account uses two-step sign-in. Update EA Meet, then sign in again.');
+    tidy(tickets);
+    const ticket = newToken();
+    tickets.set(sha256(ticket), { userId, until: Date.now() + 10 * 60_000, tries: 0 });
+    return { twoStep: ticket };
   }
 
   let seen = { day: '', users: new Set() };
@@ -79,7 +132,7 @@ export function createAuth(db) {
       for (const [h, v] of cache) if (v.user.id === userId) cache.delete(h);
     },
 
-    async signIn(email, password, ip, userAgent) {
+    async signIn(email, password, ip, userAgent, knowsTwoStep) {
       const e = cleanEmail(email);
       if (!signInTries.hit(`${e}|${ip}`)) throw new HttpError(429, 'Too many tries. Wait a few minutes and try again.');
       // One bcrypt check is always run, so a wrong email takes as long as a wrong password.
@@ -89,7 +142,7 @@ export function createAuth(db) {
         [e, String(password ?? '').slice(0, 200), '$2a$10$abcdefghijklmnopqrstuuJ4/2xwt6Qqv8ACq6hWsyUL8zrZFxZq6']);
       if (!r?.id || !r.stored || r.stored !== r.given) throw new HttpError(400, 'Wrong email or password.');
       signInTries.reset(`${e}|${ip}`);
-      return startSession(r.id, userAgent);
+      return signedInOnce(r.id, userAgent, knowsTwoStep);
     },
     async signOut(tokenHash) {
       cache.delete(tokenHash);
@@ -125,15 +178,15 @@ export function createAuth(db) {
       return { token, code };
     },
     /** Uses up the token from an email link and signs the person in. Works once. */
-    async openLink(token, kinds, userAgent) {
+    async openLink(token, kinds, userAgent, knowsTwoStep) {
       const r = await db.one(
         `update app.email_tokens set used_at = now() where token_hash = $1 and used_at is null and expires_at > now() and kind = any($2::text[])
          returning user_id, kind`, [sha256(String(token ?? '')), kinds]);
       if (!r) throw new HttpError(400, 'This link has expired or was already used.');
-      return { ...(await startSession(r.user_id, userAgent)), kind: r.kind };
+      return signedInOnce(r.user_id, userAgent, knowsTwoStep);
     },
     /** Signs in with the 6-digit code from a sign-in email. Five wrong tries cancel the code. */
-    async verifyCode(email, code, userAgent) {
+    async verifyCode(email, code, userAgent, knowsTwoStep) {
       const fail = new HttpError(400, 'That code is wrong or has expired. Ask for a new email.');
       const t = await db.one(
         `select t.token_hash, t.user_id, t.code_hash, t.attempts from app.email_tokens t join app.users u on u.id = t.user_id
@@ -147,7 +200,60 @@ export function createAuth(db) {
       }
       const used = await db.one('update app.email_tokens set used_at = now() where token_hash = $1 and used_at is null returning user_id', [t.token_hash]);
       if (!used) throw fail;
-      return startSession(t.user_id, userAgent);
+      return signedInOnce(t.user_id, userAgent, knowsTwoStep);
+    },
+    signedInOnce,
+
+    /** The second step: the code finishes the sign-in the ticket is for. */
+    async secondStep(ticket, code, userAgent) {
+      const h = sha256(String(ticket ?? ''));
+      const t = tickets.get(h);
+      if (!t || t.until < Date.now()) throw new HttpError(400, 'That took too long. Cancel, then sign in again.');
+      t.tries += 1;
+      if (t.tries > 5) {
+        tickets.delete(h);
+        throw new HttpError(429, 'Too many wrong codes. Cancel, then sign in again.');
+      }
+      if (!(await useCode(t.userId, code))) throw new HttpError(400, 'That code is wrong. Use the newest one your app shows.');
+      tickets.delete(h);
+      return startSession(t.userId, userAgent);
+    },
+    async twoStepStatus(userId) {
+      const r = await db.one('select cardinality(codes) as n from app.two_step where user_id = $1', [userId]);
+      return { on: !!r, codes_left: r?.n ?? 0 };
+    },
+    /** Starts turning it on: the key for the authenticator app. Nothing changes until a code from the app comes back. */
+    async twoStepStart(user, password) {
+      if (!signInTries.hit(`two-step|${user.id}`)) throw new HttpError(429, 'Too many tries. Wait a few minutes and try again.');
+      const r = await db.one('select password_hash as stored, crypt($2, password_hash) as given from app.users where id = $1', [user.id, String(password ?? '').slice(0, 200)]);
+      if (!r?.stored) throw new HttpError(400, 'Choose a password first (above), then turn this on.');
+      if (r.stored !== r.given) throw new HttpError(400, 'That is not your password.');
+      if ((await this.twoStepStatus(user.id)).on) throw new HttpError(400, 'Two-step sign-in is already on.');
+      tidy(settingUp);
+      const secretKey = base32(crypto.randomBytes(20));
+      settingUp.set(user.id, { secret: secretKey, until: Date.now() + 20 * 60_000 });
+      return { secret: secretKey, uri: `otpauth://totp/EA%20Meet:${encodeURIComponent(user.email.slice(0, 60))}?secret=${secretKey}&issuer=EA%20Meet` };
+    },
+    /** Turns it on, once a code shows that the app has the key. Returns the recovery codes, shown once. */
+    async twoStepOn(userId, code) {
+      const s = settingUp.get(userId);
+      if (!s || s.until < Date.now()) throw new HttpError(400, 'That took too long. Start again.');
+      if (!codeTries.hit(userId)) throw new HttpError(429, 'Too many tries. Wait 15 minutes and try again.');
+      const given = cleanCode(code);
+      const step = /^\d{6}$/.test(given) ? matchStep(s.secret, given) : null;
+      if (!step) throw new HttpError(400, 'That code is wrong. Use the newest one your app shows, and check that your phone’s clock is right.');
+      const codes = Array.from({ length: 10 }, () => base32(crypto.randomBytes(7)).slice(0, 10));
+      await db.q(
+        `insert into app.two_step (user_id, secret, last_step, codes) values ($1, $2, $3, $4::text[]) on conflict (user_id) do nothing`,
+        [userId, lock(s.secret), step, codes.map((c) => sha256(`${userId}:${c}`))]);
+      settingUp.delete(userId);
+      codeTries.reset(userId);
+      return { codes: codes.map((c) => `${c.slice(0, 5)}-${c.slice(5)}`) };
+    },
+    /** Turns it off. The person gives a code; the owner's server command (cli.mjs two-step-off) needs none. */
+    async twoStepOff(userId, code, byServer = false) {
+      if (!byServer && !(await useCode(userId, code))) throw new HttpError(400, 'That code is wrong. Use the newest one your app shows, or a recovery code.');
+      return !!(await db.one('delete from app.two_step where user_id = $1 returning user_id', [userId]));
     },
     startSession,
     /** Tidies away expired sessions and old links (run now and then). */

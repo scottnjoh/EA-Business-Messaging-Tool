@@ -3,7 +3,8 @@ import { createDemoCalls } from './demoCalls';
 import { createDemoLater } from './demoLater';
 import { createDemoMeetings } from './demoMeetings';
 import { createDemoCompanies, HOUSE_ID } from './demoCompanies';
-import type { Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace } from './types';
+import { waitingRoom } from './twoStep';
+import type { TwoStepApi, Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace } from './types';
 import { WORKSPACE } from './config';
 
 /**
@@ -89,6 +90,59 @@ export function createDemoBackend(): Backend {
     if (!w || w.members[me()] !== 'admin') throw new Error('Only workspace admins can do that');
     return { list, w };
   };
+  // Two-step sign-in, pretending: every authenticator code is DEMO_SIGN_IN_CODE.
+  const twoStepKey = (userId: string) => `ea-meet-demo.two-step.${userId}`;
+  const recovery = (userId: string): string[] | null => load(localStorage, twoStepKey(userId), null);
+  const room = waitingRoom<{ s: Session; store: Storage }>();
+  const plain = (code: string) => code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const useCode = (userId: string, code: string) => {
+    const left = recovery(userId) ?? [];
+    if (plain(code) === DEMO_SIGN_IN_CODE) return;
+    if (!left.some((c) => plain(c) === plain(code))) throw new Error('That code is wrong. Use the newest one your app shows.');
+    localStorage.setItem(twoStepKey(userId), JSON.stringify(left.filter((c) => plain(c) !== plain(code))));
+  };
+  /** The first step is done: in, or on to the code. */
+  const enter = (s: Session, store: Storage = localStorage) => {
+    if (recovery(s.userId)) return room.set({ s, store });
+    store.setItem(K_SESSION, JSON.stringify(s));
+    emit();
+  };
+  const twoStep: TwoStepApi = {
+    waiting: () => room.get() !== null,
+    onWaiting: room.on,
+    async finish(code) {
+      await wait();
+      const held = room.get();
+      if (!held) throw new Error('That took too long. Cancel, then sign in again.');
+      useCode(held.s.userId, code);
+      held.store.setItem(K_SESSION, JSON.stringify(held.s));
+      emit();
+      room.set(null);
+    },
+    cancel: () => room.set(null),
+    async status() {
+      const left = recovery(me());
+      return { on: !!left, codesLeft: left?.length ?? 0 };
+    },
+    async start(password) {
+      await wait();
+      if (password !== DEMO_PASSWORD) throw new Error('That is not your password.');
+      const secret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+      return { secret, uri: `otpauth://totp/EA%20Meet:${encodeURIComponent(readSession()?.email ?? '')}?secret=${secret}&issuer=EA%20Meet` };
+    },
+    async turnOn(code) {
+      await wait();
+      if (plain(code) !== DEMO_SIGN_IN_CODE) throw new Error('That code is wrong. Use the newest one your app shows, and check that your phone’s clock is right.');
+      const codes = Array.from({ length: 10 }, (_, i) => `DEMO${'ABCDEFGHIJ'[i]}-CODE${'ABCDEFGHIJ'[i]}`);
+      localStorage.setItem(twoStepKey(me()), JSON.stringify(codes));
+      return codes;
+    },
+    async turnOff(code) {
+      await wait();
+      useCode(me(), code);
+      localStorage.removeItem(twoStepKey(me()));
+    },
+  };
   const listeners = new Set<(s: Session | null) => void>();
   const profiles = (): Profile[] => load(localStorage, K_PROFILES, SEED);
   const saveProfiles = (list: Profile[]) => localStorage.setItem(K_PROFILES, JSON.stringify(list));
@@ -121,8 +175,7 @@ export function createDemoBackend(): Backend {
         user = p(`u-${Math.random().toString(36).slice(2, 8)}`, e, e.split('@')[0], '', '', list.length % 6);
         saveProfiles([...list, user]);
       }
-      localStorage.setItem(K_SESSION, JSON.stringify({ userId: user.id, email: e, ...(isNew ? { needsPassword: true } : {}) }));
-      emit();
+      enter({ userId: user.id, email: e, ...(isNew ? { needsPassword: true } : {}) });
     },
     workspacesOf: (companyId) => workspaces().filter((w) => (w.companyId ?? HOUSE_ID) === companyId),
     companyOf,
@@ -143,6 +196,7 @@ export function createDemoBackend(): Backend {
   return {
     mode: 'demo',
     companies: companies.api,
+    twoStep,
     async getSession() {
       return readSession();
     },
@@ -155,9 +209,7 @@ export function createDemoBackend(): Backend {
       const user = profiles().find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
       // Same message for unknown email and wrong password, so we never reveal who has an account.
       if (!user || password !== DEMO_PASSWORD) throw new Error('Wrong email or password.');
-      const s: Session = { userId: user.id, email: user.email };
-      (remember ? localStorage : sessionStorage).setItem(K_SESSION, JSON.stringify(s));
-      emit();
+      enter({ userId: user.id, email: user.email }, remember ? localStorage : sessionStorage);
     },
     async sendSignInLink() {
       // The preview sends no email; the "check your email" screen offers a pretend link.
@@ -167,8 +219,7 @@ export function createDemoBackend(): Backend {
       await wait();
       const user = profiles().find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
       if (!user || code.trim() !== DEMO_SIGN_IN_CODE) throw new Error('That code is wrong or has expired. Ask for a new email.');
-      localStorage.setItem(K_SESSION, JSON.stringify({ userId: user.id, email: user.email }));
-      emit();
+      enter({ userId: user.id, email: user.email });
     },
     async signOut() {
       localStorage.removeItem(K_SESSION);

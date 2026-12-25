@@ -9,6 +9,7 @@
 //   migrate                        bring the database up to date
 //   create-owner <email> [name]    make the first account (the owner) and print its set-password link
 //   password-link <email>          print a one-time link to choose a new password (if email is down)
+//   two-step-off <email>           turn two-step sign-in off for someone who lost their phone and recovery codes
 //   announce --from <sha> --to <sha> | --message "text"
 //                                  post "what's new" in #ea-meet-updates
 //   import-supabase <folder> [--rehearse]
@@ -149,6 +150,11 @@ const commands = {
     console.log(`  ${cfg.appUrl}/#/reset-password?token_hash=${encodeURIComponent(token)}\n`);
   },
 
+  async 'two-step-off'() {
+    const u = await userByEmail(args[0] ?? '');
+    if (!u) fail('No account has that email.');
+    console.log(await auth.twoStepOff(u.id, null, true) ? `Two-step sign-in is off for ${u.email}. They sign in with their password again.` : `Two-step sign-in was not on for ${u.email}.`);
+  },
   async announce() {
     let lines;
     let ref;

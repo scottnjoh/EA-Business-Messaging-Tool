@@ -1051,3 +1051,9 @@ button.saved-open { cursor: pointer; }
 /* Beside an open details panel the meeting cards are narrow: the small labels give way. */
 .meetings-page .mcol { container-type: inline-size; }
 @container (max-width: 420px) { .meet .tags { display: none; } }
+/* Two-step sign-in */
+.ts-scan ol { margin: 0 0 12px 18px; list-style: decimal; display: grid; gap: 4px; font-size: 13.5px; }
+.ts-qr { display: block; width: 200px; height: 200px; background: #fff; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; }
+.ts-qr path { fill: #000; }
+.ts-scan code, .ts-codes code { font: 600 13px ui-monospace, monospace; }
+.ts-codes { list-style: none; margin: 12px 0; padding: 12px; background: var(--cream-2); border-radius: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }

@@ -3,6 +3,7 @@ import { createServerChat } from './serverChat';
 import { createServerCalls } from './serverCalls';
 import { createServerLater } from './serverLater';
 import { createServerMeetings } from './serverMeetings';
+import { createServerTwoStep, type SignInAnswer } from './twoStep';
 import { createServerCompanies } from './serverCompanies';
 import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace, CompanyState } from './types';
 
@@ -61,6 +62,7 @@ const toSession = (s: ServerSession | null): Session | null => (s ? { userId: s.
 
 export function createServerBackend(apiUrl: string): Backend {
   const api = createServerApi(apiUrl || window.location.origin);
+  const { twoStep, accept } = createServerTwoStep(api);
 
   // A sign-in link from an email arrives as "#access_token=<one-time pass>&type=magiclink".
   // Swap the pass for a sign-in once, and take it out of the address bar straight away.
@@ -72,7 +74,7 @@ export function createServerBackend(apiUrl: string): Backend {
     history.replaceState(null, '', window.location.pathname + window.location.search + '#/');
     if (!token) return;
     try {
-      api.setSession(await api.post<ServerSession>('/auth/open-link', { token, type: 'signin' }, { anonymous: true }));
+      accept(await api.post<SignInAnswer>('/auth/open-link', { token, type: 'signin', twoStep: true }, { anonymous: true }));
     } catch {
       /* used or expired: the sign-in screen shows, where a new email can be asked for */
     }
@@ -92,7 +94,8 @@ export function createServerBackend(apiUrl: string): Backend {
 
   return {
     mode: 'server',
-    companies: createServerCompanies(api),
+    companies: createServerCompanies(api, accept),
+    twoStep,
     async getSession() {
       await checked;
       return toSession(api.session());
@@ -102,7 +105,7 @@ export function createServerBackend(apiUrl: string): Backend {
     },
     async signIn(email, password, remember) {
       api.setRemember(remember);
-      api.setSession(await api.post<ServerSession>('/auth/sign-in', { email: email.trim(), password }, { anonymous: true }));
+      accept(await api.post<SignInAnswer>('/auth/sign-in', { email: email.trim(), password, twoStep: true }, { anonymous: true }));
     },
     async signOut() {
       await api.post('/auth/sign-out').catch(() => {});
@@ -120,7 +123,7 @@ export function createServerBackend(apiUrl: string): Backend {
     },
     async verifySignInCode(email, code) {
       try {
-        api.setSession(await api.post<ServerSession>('/auth/verify-code', { email: email.trim(), code: code.trim() }, { anonymous: true }));
+        accept(await api.post<SignInAnswer>('/auth/verify-code', { email: email.trim(), code: code.trim(), twoStep: true }, { anonymous: true }));
       } catch (e) {
         throw new Error(e instanceof ApiError && e.status === 0 ? e.message : 'That code is wrong or has expired. Ask for a new email.');
       }
@@ -130,7 +133,7 @@ export function createServerBackend(apiUrl: string): Backend {
       await api.post('/auth/recover', { email: email.trim() }, { anonymous: true }).catch(() => {});
     },
     async openEmailLink(token, type) {
-      api.setSession(await api.post<ServerSession>('/auth/open-link', { token, type }, { anonymous: true }));
+      accept(await api.post<SignInAnswer>('/auth/open-link', { token, type, twoStep: true }, { anonymous: true }));
     },
     async setPassword(password) {
       await api.post('/auth/password', { password });

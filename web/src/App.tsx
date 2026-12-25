@@ -11,6 +11,7 @@ import { DesktopSiteNotice } from './screens/DesktopSiteNotice';
 import { AppShell } from './screens/AppShell';
 import { Login } from './screens/Login';
 import { ForgotPassword, SetPassword } from './screens/PasswordScreens';
+import { SecondStep, useSecondStep } from './screens/TwoStep';
 import { NoWorkspace } from './screens/Workspaces';
 import { CompanyPage } from './screens/Company';
 import { Join, pendingInvite } from './screens/Join';
@@ -24,12 +25,13 @@ import { SignUp } from './screens/site/SignUp';
  * rewrite rules, and so links stay valid in previews.
  */
 export function App() {
+  const secondStep = useSecondStep();
   return (
     <AuthProvider>
       <HashRouter>
         <PendingRoute />
         <DesktopSiteNotice />
-        <Routes>
+        {secondStep ? <SecondStep /> : <Routes>
           <Route path="/login" element={<SignedOut><Login /></SignedOut>} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<Ready><SetPassword mode="reset" /></Ready>} />
@@ -42,7 +44,7 @@ export function App() {
           <Route path="/platform" element={<SignedIn><PlatformPage /></SignedIn>} />
           <Route path="/" element={<Front />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </Routes>}
       </HashRouter>
     </AuthProvider>
   );

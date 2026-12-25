@@ -2,7 +2,7 @@ import { demoConsole } from '../lib/console';
 import { demoClientAction, type ClientDetail, type ConsoleOverview, type ConsoleSettings, type Instance, type NewClient, type Onboarded } from '../lib/consoleClients';
 import { camel } from '../lib/serverCompanies';
 import type { Plan, PlatformSettings } from '../lib/types';
-import { DEMO_PASSWORD } from '../lib/demoBackend';
+import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
 
 /**
  * Sign-in and server calls for the console website. It signs in to the same EA Meet server
@@ -19,7 +19,9 @@ export interface ConsoleApi {
   readonly mode: 'server' | 'demo';
   /** The signed-in owner, or null. Signs out anyone who isn't the owner. */
   current(): Promise<ConsoleUser | null>;
-  signIn(email: string, password: string): Promise<ConsoleUser>;
+  /** Answers null when the account uses two-step sign-in: `secondStep` finishes it. */
+  signIn(email: string, password: string): Promise<ConsoleUser | null>;
+  secondStep(code: string): Promise<ConsoleUser>;
   signOut(): Promise<void>;
   /** One of the server's console actions (server/src/console.mjs and clients.mjs). */
   call(action: string, body?: Record<string, unknown>): Promise<unknown>;
@@ -64,16 +66,24 @@ function serverApi(apiUrl: string): ConsoleApi {
     return { email: prof.email, name: prof.full_name || prof.email || 'Owner' };
   };
 
+  let ticket = '';
+  const enter = async (t: string): Promise<ConsoleUser> => {
+    localStorage.setItem(KEY, t);
+    const me = await owner();
+    if (!me) throw new Error('Could not sign in. Try again.');
+    return me;
+  };
+
   return {
     mode: 'server',
     current: () => owner().catch(() => null),
     async signIn(email, password) {
-      const s = await request<{ token: string }>('/auth/sign-in', { email: email.trim(), password }, false);
-      localStorage.setItem(KEY, s.token);
-      const me = await owner();
-      if (!me) throw new Error('Could not sign in. Try again.');
-      return me;
+      const s = await request<{ token: string } | { twoStep: string }>('/auth/sign-in', { email: email.trim(), password, twoStep: true }, false);
+      if ('token' in s) return enter(s.token);
+      ticket = s.twoStep;
+      return null;
     },
+    secondStep: async (code) => enter((await request<{ token: string }>('/auth/second-step', { ticket, code: code.trim() }, false)).token),
     async signOut() {
       await request('/auth/sign-out').catch(() => {});
       localStorage.removeItem(KEY);
@@ -91,6 +101,12 @@ function demoApi(): ConsoleApi {
     async signIn(email, password) {
       if (password !== DEMO_PASSWORD) throw new Error('Wrong email or password.');
       if (email.trim().toLowerCase() !== OWNER.email) throw new Error(NOT_OWNER);
+      if (localStorage.getItem('ea-meet-demo.two-step.u-sn')) return null;
+      sessionStorage.setItem(K, '1');
+      return OWNER;
+    },
+    async secondStep(code) {
+      if (code.trim() !== DEMO_SIGN_IN_CODE) throw new Error('That code is wrong. Use the newest one your app shows.');
       sessionStorage.setItem(K, '1');
       return OWNER;
     },

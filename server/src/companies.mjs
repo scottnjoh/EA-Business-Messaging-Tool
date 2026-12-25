@@ -99,7 +99,7 @@ export function createCompanies({ db, cfg, auth, mail, needUser, ipOf, log }) {
       // "invited_at" marks an account that still has to choose its password.
       await db.q('insert into app.users (email, invited_at) values ($1, now()) on conflict (email) do nothing', [email]);
       const u = await db.one('select id from app.users where email = $1', [email]);
-      return auth.startSession(u.id, req.headers['user-agent']);
+      return auth.signedInOnce(u.id, req.headers['user-agent'], b.twoStep === true);
     },
 
     // An invitation to a second company: look at it, then accept it.

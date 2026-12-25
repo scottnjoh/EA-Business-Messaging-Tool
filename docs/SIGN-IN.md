@@ -28,6 +28,26 @@ server check the same rule. Passwords are stored scrambled (bcrypt); nobody, inc
 owner, can read them. Changing a password cancels any emailed links still waiting; other
 devices stay signed in. To sign out every device, use **Sign out everywhere** in Settings.
 
+## Two-step sign-in
+
+Anyone can turn it on for themselves in **Settings → Privacy and security**. After the
+password, an emailed link or an emailed code, EA Meet then asks for the 6-digit code from an
+authenticator app on their phone (Google Authenticator, Microsoft Authenticator and others;
+all free). The console asks for it too.
+
+- When it is turned on, EA Meet shows ten recovery codes once. Each signs the person in one
+  time if they don't have their phone.
+- Codes work once. After ten wrong codes in 15 minutes the account waits before trying again.
+- The keys are stored encrypted with the server's `FILE_SECRET`. If that setting is ever
+  changed, people with two-step sign-in can't sign in until it is turned off for them.
+- **Lost phone and lost recovery codes:** first make sure it really is that person (call them
+  on a number you know), then turn it off on the server. They sign in with their password again:
+
+```bash
+cd /opt/ea-meet/server
+runuser -u eameet -- node --env-file=/etc/ea-meet/env cli.mjs two-step-off their@email
+```
+
 ## If email is down
 
 On the server, print a one-time link and give it to the person yourself:

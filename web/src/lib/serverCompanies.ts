@@ -1,4 +1,5 @@
-import type { ServerApi, ServerSession } from './serverApi';
+import type { ServerApi } from './serverApi';
+import type { SignInAnswer } from './twoStep';
 import type { CompaniesApi, CompanyOverview, Order, PlatformOverview, SiteInfo } from './types';
 
 /** Companies, plans and orders on the EA Meet server (server/src/companies.mjs and migration 0015). */
@@ -10,7 +11,7 @@ export function camel<T>(v: unknown): T {
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), camel(x)])) as T;
 }
 
-export function createServerCompanies(api: ServerApi): CompaniesApi {
+export function createServerCompanies(api: ServerApi, accept: (a: SignInAnswer) => void): CompaniesApi {
   return {
     async site() {
       return camel<SiteInfo>(await api.get('/site'));
@@ -20,7 +21,7 @@ export function createServerCompanies(api: ServerApi): CompaniesApi {
     },
     async verifySignUpCode(email, code) {
       api.setRemember(true);
-      api.setSession(await api.post<ServerSession>('/signup/verify', { email: email.trim(), code: code.trim() }, { anonymous: true }));
+      accept(await api.post<SignInAnswer>('/signup/verify', { email: email.trim(), code: code.trim(), twoStep: true }, { anonymous: true }));
     },
     create: (c) => api.rpc<string>('create_company', { company_name: c.name, country: c.country, size: c.size, plan: c.plan }),
     joinable: () => api.rpc<{ id: string; name: string }[]>('joinable_companies'),

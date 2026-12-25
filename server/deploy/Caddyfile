@@ -1,0 +1,53 @@
+# /etc/caddy/Caddyfile
+# Caddy answers on the web address, gets and renews the HTTPS certificate by itself (free,
+# from Let's Encrypt), serves the web app's files, and passes /api on to the EA Meet server.
+# Replace meet.example.com with your address (the same one as PUBLIC_URL).
+
+meet.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# The server: accounts, chat, live updates, files.
+	handle /api/* {
+		# Shared files are up to 25 MB.
+		request_body {
+			max_size 30MB
+		}
+		reverse_proxy 127.0.0.1:8787 {
+			# Live updates are one long answer: pass each piece on at once.
+			flush_interval -1
+		}
+	}
+
+	# The Windows installer and its update feed (desktop/README.md).
+	handle_path /downloads/* {
+		root * /var/lib/ea-meet-downloads
+		file_server
+	}
+
+	# Everything else: the web app.
+	handle {
+		root * /opt/ea-meet/web/dist
+		# Files with a fingerprint in their name never change; the page itself is always re-checked.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@page path / /index.html
+		header @page Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Optional: the owner's console on its own address (docs/CONSOLE.md).
+#console.meet.example.com {
+#	encode zstd gzip
+#	root * /opt/ea-meet/web/dist-console
+#	try_files {path} /index.html
+#	file_server
+#}

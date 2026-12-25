@@ -1,0 +1,26 @@
+# /etc/turnserver.conf: your own call relay (coturn), instead of a hosted one. Optional.
+# Used only when two people's networks can't reach each other directly. docs/CALLS.md
+listening-port=3478
+tls-listening-port=5349
+fingerprint
+# People get a password that works for 12 hours, made by the EA Meet server from this secret.
+# Put the same value in TURN_SECRET in /etc/ea-meet/env. Make one with: openssl rand -hex 32
+use-auth-secret
+static-auth-secret=PUT-THE-SAME-SECRET-HERE
+realm=meet.example.com
+# The certificate Caddy already keeps for your address (copy it where coturn may read it, see docs/CALLS.md).
+#cert=/etc/coturn/cert.pem
+#pkey=/etc/coturn/key.pem
+# Relayed calls use these ports; open them (UDP) in the firewall.
+min-port=49160
+max-port=49200
+# Never relay into private networks or this machine itself.
+no-multicast-peers
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+no-cli
+# Keep a 5-person team from ever filling the line: at most 2 Mbit/s per relayed stream.
+max-bps=250000

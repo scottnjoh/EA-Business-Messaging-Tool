@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Nightly backup of EA Meet: the whole database and every shared file and picture.
+# Installed as a timer by docs/SERVER-SETUP.md; can also be run by hand:  sudo /opt/ea-meet/server/deploy/backup.sh
+#
+# Backups are kept in /var/backups/ea-meet for 14 days. A backup on the same machine does not
+# help if the machine itself is lost, so also copy them somewhere else: set BACKUP_COPY in
+# /etc/ea-meet/backup.conf to a command that receives the backup folder as its last argument,
+# for example:   BACKUP_COPY="rsync -a --delete -e ssh /var/backups/ea-meet/ backup@other-machine:ea-meet/"
+# How to restore: docs/BACKUPS.md
+set -euo pipefail
+umask 077
+
+DEST=/var/backups/ea-meet
+DATA=/var/lib/ea-meet
+KEEP_DAYS=14
+DB=ea_meet
+BACKUP_COPY=""
+CONF="${EA_MEET_BACKUP_CONF:-/etc/ea-meet/backup.conf}"
+[ -f "$CONF" ] && . "$CONF"
+
+[ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
+STAMP="$(date +%Y-%m-%d_%H%M%S)"
+mkdir -p "$DEST"
+
+# 1. The database, as it is at one moment, in PostgreSQL's own compressed format.
+runuser -u postgres -- pg_dump --format=custom "$DB" > "$DEST/db-$STAMP.dump.part"
+# Make sure the file can be read back before calling it a backup.
+pg_restore --list "$DEST/db-$STAMP.dump.part" > /dev/null
+mv "$DEST/db-$STAMP.dump.part" "$DEST/db-$STAMP.dump"
+
+# 2. Shared files and pictures. Each night gets its own complete folder, but a file that
+#    did not change is stored only once (as a link to the night before), so this takes
+#    little extra room.
+LAST="$(ls -1d "$DEST"/files-2* 2>/dev/null | grep -v '\.part$' | tail -1 || true)"
+rm -rf "$DEST/files-$STAMP.part"
+for d in files public; do
+  [ -d "$DATA/$d" ] || continue
+  mkdir -p "$DEST/files-$STAMP.part/$d"
+  (cd "$DATA/$d" && find . -type d -print0) | while IFS= read -r -d '' dir; do mkdir -p "$DEST/files-$STAMP.part/$d/$dir"; done
+  (cd "$DATA/$d" && find . -type f -print0) | while IFS= read -r -d '' f; do
+    now="$DATA/$d/$f"; before="$LAST/$d/$f"; to="$DEST/files-$STAMP.part/$d/$f"
+    # Same size and same time as last night: the same file. Link to it instead of copying.
+    if [ -n "$LAST" ] && [ -f "$before" ] && [ "$(stat -c '%s %Y' "$now")" = "$(stat -c '%s %Y' "$before")" ]; then
+      ln "$before" "$to"
+    else
+      cp -p "$now" "$to"
+    fi
+  done
+done
+mv "$DEST/files-$STAMP.part" "$DEST/files-$STAMP"
+
+# 3. Remove backups older than KEEP_DAYS (always keeping the newest of each kind).
+find "$DEST" -maxdepth 1 -name 'db-*.dump' -mtime +"$KEEP_DAYS" ! -name "db-$STAMP.dump" -delete
+find "$DEST" -maxdepth 1 -type d -name 'files-*' -mtime +"$KEEP_DAYS" ! -name "files-$STAMP" -exec rm -rf {} +
+
+# 4. A copy somewhere else, if set up.
+if [ -n "$BACKUP_COPY" ]; then
+  eval "$BACKUP_COPY" || { echo "Backup made, but the copy elsewhere FAILED."; exit 2; }
+fi
+echo "Backup done: $DEST/db-$STAMP.dump ($(du -h "$DEST/db-$STAMP.dump" | cut -f1)), $DEST/files-$STAMP ($(du -sh "$DATA" | cut -f1) of files)"

@@ -18,10 +18,7 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .boot { height: 100vh; display: flex; align-items: center; justify-content: center; color: var(--muted); background: var(--cream); }
 
 /* ---------- Auth (d-login) ---------- */
-.login-blob { position: absolute; width: 420px; height: 420px; border-radius: 50%; background: #D9594C; filter: blur(90px); opacity: .35; right: -120px; top: -100px; }
-.login-foot { margin-top: auto; color: #9AA0AB; font-size: 12.5px; }
-.floaty-call { animation-delay: 1s; background: var(--grad); color: #fff; }
-.floaty-ic { width: 34px; height: 34px; border-radius: 10px; background: rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center; }
+.login-foot { margin-top: auto; padding-top: 40px; color: #B9BDC5; font-size: 15px; }
 .rpane { overflow-y: auto; padding: 24px; }
 .inp input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink); }
 .inp:focus-within { border-color: var(--accent-2); box-shadow: 0 0 0 4px rgba(217,89,76,.12); }
@@ -109,13 +106,16 @@ button.ch:hover:not(.on) { background: rgba(255,255,255,.07); }
   .mob-profile { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
   .mob-profile .right { width: 100%; border-left: 0; flex: none; }
   .seg button { justify-content: center; }
-  /* Sign-in: drop the brand pane, keep the form card. */
-  .login .lpane { display: none; }
-  .login .rpane { flex: 1; padding: 16px; }
+  /* Sign-in: of the brand pane only the name stays, above the form. */
+  .login { flex-direction: column; }
+  .login .lpane { flex: none; padding: 18px 20px 0; background: var(--cream-2); }
+  .login .lpane .brand { color: var(--ink); }
+  .login .lpane :is(h1, .lead, .login-foot) { display: none; }
+  .login .rpane { flex: 1; padding: 20px; align-items: flex-start; }
   .login .form { width: 100%; max-width: 420px; padding: 26px 22px; }
 }
 @media (max-width: 1100px) and (min-width: 761px) and (min-height: 501px) {
-  .lpane { padding: 40px; } .lpane h1 { font-size: 36px; margin-top: 40px; } .floaty { display: none; }
+  .lpane { padding: 40px; }
 }
 
 /* ===================== Module 2: chat ===================== */

@@ -26,7 +26,7 @@ domain. People an admin removed can't come back this way.
 
 *Settings → Workspace → Platform*, or `https://your-address/#/platform`:
 
-- **Plans and prices:** a plan without a price shows "Ask for a price" and can't be ordered.
+- **Plans and prices:** a plan without a price shows "On request" and can't be ordered.
 - **How to pay:** the text companies see on their order and in the email, for example your
   bank or mobile money details. Never put a password or PIN there.
 - **Contact email:** shown on the website; it also gets a copy of every order.

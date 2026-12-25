@@ -51,29 +51,32 @@ async function register(email: string, company: string) {
 describe('the public website', () => {
   it('shows the home page first, with ways to sign in, register and see plans', async () => {
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: /whole company/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Your client is in the call/ })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '#/login');
     expect(within(nav).getByRole('link', { name: 'Register your company' })).toHaveAttribute('href', '#/signup');
-    // No price is made up: until the owner sets one, plans say so.
-    expect(await screen.findAllByText('Ask for a price')).toHaveLength(5);
+    // No price is made up: until the owner sets one, there is an address to write to.
+    const sizes = (await screen.findByRole('columnheader', { name: 'Room for files' })).closest('table')!;
+    expect(within(sizes).getAllByRole('rowheader').map((x) => x.textContent)).toEqual(['Up to 10', 'Up to 25', 'Up to 50', 'Up to 100', 'More than 100']);
+    expect(within(sizes).queryByRole('columnheader', { name: 'Price a month' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Write to us' })).toHaveAttribute('href', 'mailto:contact@cm-ea.com');
   });
 
   it('opens the app, not the website, for someone signed in; signing out goes to sign-in', async () => {
     render(<App />);
     await signIn('amara@acme.com');
-    expect(screen.queryByRole('heading', { name: /whole company/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Your client is in the call/ })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Platform' })).toBeNull();
     const { backend } = await import('../lib/backend');
     await backend.signOut();
-    expect(await screen.findByText('Welcome back 👋')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Sign in' })).toBeInTheDocument();
   });
 
   it('skips the website inside an installed app', async () => {
     const real = window.matchMedia;
     window.matchMedia = ((q: string) => ({ ...real?.(q), matches: q.includes('standalone'), addEventListener() {}, removeEventListener() {} })) as typeof window.matchMedia;
     render(<App />);
-    expect(await screen.findByText('Welcome back 👋')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Sign in' })).toBeInTheDocument();
     window.matchMedia = real;
   });
 });

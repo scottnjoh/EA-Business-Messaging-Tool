@@ -56,8 +56,8 @@ export function Login() {
 
   return (
     <AuthLayout>
-      <h2>Welcome back 👋</h2>
-      <p>Sign in to your company’s workspace</p>
+      <h2>Sign in</h2>
+      <p>Use your password, or a link we email you.</p>
       <form onSubmit={submit} noValidate>
         <Field id="email" label="Work email" icon="mail" type="email" autoComplete="username" value={email} onChange={setEmail} error={emailErr} autoFocus />
         <Field

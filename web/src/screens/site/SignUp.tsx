@@ -10,7 +10,7 @@ import { Field } from '../AuthLayout';
 import { DownloadStep } from '../GetApp';
 import { InvitePeople } from '../InvitePeople';
 import { SizePicker, sizeFor } from '../SizePicker';
-import { SiteLayout, useSite, useTitle } from './SiteLayout';
+import { SiteLayout, useContact, useSite, useTitle } from './SiteLayout';
 
 const STEPS = ['Your email', 'Your account', 'Your company', 'Your team'];
 
@@ -19,6 +19,7 @@ export function SignUp() {
   useTitle('Register your company · EA Meet');
   const { session } = useAuth();
   const site = useSite();
+  const contact = useContact();
   const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
 
   const stage = created ? 3 : !session ? 0 : session.needsPassword ? 1 : 2;
@@ -32,7 +33,7 @@ export function SignUp() {
     body = (
       <>
         <h1>New companies can’t register right now</h1>
-        <p>{site.contactEmail ? <>Write to <a className="link" href={`mailto:${site.contactEmail}`}>{site.contactEmail}</a> and we’ll help you.</> : 'Please come back later.'}</p>
+        <p>Write to <a className="link" href={`mailto:${contact}`}>{contact}</a> and we’ll help you.</p>
         <Link to="/login" className="btn btn-ghost">Go to sign in</Link>
       </>
     );

@@ -1,6 +1,9 @@
 /** Workspace display name, shown on sign-in and in the sidebar header. */
 export const WORKSPACE: string = (import.meta.env.VITE_WORKSPACE_NAME as string | undefined) || 'Acme Advisory';
 
+/** Where clients can write until the owner sets another address on the Platform page. */
+export const CONTACT_EMAIL = 'contact@cm-ea.com';
+
 /**
  * The GitHub repository ("owner/name") whose Releases hold the desktop installers
  * (see desktop/README.md). Its releases must be public for people to download them.

@@ -1,70 +1,81 @@
 import { Link } from 'react-router-dom';
 import { money } from '../../lib/format';
-import { planPeople, planServer } from '../../lib/plans';
 import type { Plan, SiteInfo } from '../../lib/types';
-import { Icon } from '../../ui/Icon';
-import { SiteLayout, useSite, useTitle } from './SiteLayout';
-import { said } from '../../lib/i18n';
+import { SiteLayout, useContact, useSite, useTitle } from './SiteLayout';
 
-const INCLUDED = ['Channels, groups and direct messages', 'Audio and video calls, screen sharing', 'Meetings and call notes', 'File sharing with previews'];
-
-export function PlanCards({ site }: { site: SiteInfo | null | 'error' }) {
-  if (site === 'error') return <p className="set-p">The plans can’t be shown right now. Reload the page to try again.</p>;
-  if (!site) return <p className="set-p" role="status">Loading plans…</p>;
-  const price = (p: Plan) => (p.priceMonth === null ? <b>Ask for a price</b> : p.priceMonth === 0 ? <b>Free</b> : <><b>{money(p.priceMonth, site.currency)}</b> a month for the whole company</>);
-  const contact = site.contactEmail ? <a className="btn btn-ghost btn-block" href={`mailto:${site.contactEmail}`}>Contact us</a> : null;
+/** Every size in one table. A price column appears once the owner has set a price. */
+function Sizes({ site, names }: { site: SiteInfo | null | 'error'; names?: boolean }) {
+  const contact = useContact();
+  if (site === 'error') return <p>The plans can’t be shown right now. Reload the page to try again.</p>;
+  if (!site) return <p role="status">Loading plans…</p>;
+  const priced = site.plans.some((p) => p.priceMonth !== null);
+  const largest = Math.max(0, ...site.plans.filter((p) => p.server !== 'own').map((p) => p.maxPeople ?? 0));
+  const people = (p: Plan) => (p.maxPeople !== null ? `Up to ${p.maxPeople}` : largest ? `More than ${largest}` : 'Any number');
+  const price = (p: Plan) => (p.priceMonth === null ? 'On request' : p.priceMonth === 0 ? 'Free' : money(p.priceMonth, site.currency));
   return (
     <>
-      <div className="plans">
-        {site.plans.map((p) => (p.server === 'own' ? (
-          <article key={p.id} className="own" aria-label={`${p.name} plan`}>
-            <div><h3>{p.name}</h3><p className="plan-s">{said(p.summary)}</p></div>
-            {p.priceMonth === null && contact ? contact : <p className="plan-p">{price(p)}</p>}
-          </article>
-        ) : (
-          <article key={p.id} aria-label={`${p.name} plan`}>
-            <h3>{p.name}</h3>
-            <p className="plan-s">{said(p.summary)}</p>
-            <p className="plan-p">{price(p)}</p>
-            <ul className="ticks">
-              <li><Icon name="check" size={16} />{planPeople(p)}</li>
-              <li><Icon name="check" size={16} />{p.storageGb} GB for files</li>
-              <li><Icon name="check" size={16} />{planServer(p)} included</li>
-            </ul>
-            {site.signupOpen ? <Link to={`/signup?plan=${p.id}`} className="btn btn-primary btn-block">{site.trialDays ? `Try ${p.name} free` : `Choose ${p.name}`}</Link> : contact}
-          </article>
-        )))}
-      </div>
-      <div className="plan-all"><b>In every size</b><ul className="ticks">{INCLUDED.map((x) => <li key={x}><Icon name="check" size={16} />{x}</li>)}</ul></div>
+      <table className="sizes-t">
+        <thead><tr>{names ? <th scope="col" className="wide-only">Plan</th> : null}<th scope="col">People</th><th scope="col">Room for files</th>{priced ? <th scope="col">Price a month</th> : null}<th scope="col" className="wide-only">Server</th></tr></thead>
+        <tbody>
+          {site.plans.map((p) => (
+            <tr key={p.id}>
+              {names ? <td className="wide-only">{p.name}</td> : null}
+              <th scope="row">{people(p)}</th>
+              <td>{p.server === 'own' ? 'Agreed with you' : `${p.storageGb} GB`}</td>
+              {priced ? <td>{price(p)}</td> : null}
+              <td className="wide-only">{p.server === 'own' ? 'Your own' : 'Shared, your space is private'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {priced ? <p>You order under Company and billing, and we email you how to pay, by bank or mobile money. If a plan ends, nothing is deleted.</p>
+        : <p><a className="site-a" href={`mailto:${contact}`}>Write to us</a> with the size you need, and we send you the price and how to pay, by bank or mobile money. If a plan ends, nothing is deleted.</p>}
     </>
   );
 }
 
+/** The sizes, next to who makes EA Meet and where to reach them. */
+export function SizesAndMaker({ site, title, names }: { site: SiteInfo | null | 'error'; title: string; names?: boolean }) {
+  const contact = useContact();
+  return (
+    <section className={names ? 'sizes-b named' : 'sizes-b'}>
+      <div>
+        <h2>{title}</h2>
+        <Sizes site={site} names={names} />
+        <Link to="/signup" className="btn btn-primary">Register your company</Link>
+      </div>
+      <div className="maker">
+        <h2>Made and run by Elite Advisors</h2>
+        <p>Finance software and advisory, in Douala. The people who built EA Meet answer your questions, in French or English.</p>
+        <p><a className="site-a" href={`mailto:${contact}`}>{contact}</a></p>
+      </div>
+    </section>
+  );
+}
+
 export function Pricing() {
-  useTitle('Plans and pricing · EA Meet');
+  useTitle('Prices · EA Meet');
   const site = useSite();
   const info = site && site !== 'error' ? site : null;
   return (
     <SiteLayout>
-      <section className="band page-h">
-        <div className="site-in">
-          <h1>Plans and pricing</h1>
-          <p>Choose by the number of people. The server and every feature are in the price.</p>
-          <PlanCards site={site} />
+      <div className="site-in home">
+        <div className="page-h">
+          <h1>Prices</h1>
+          <p className="lead">Choose by the number of people. The server and every feature are in the price.</p>
         </div>
-      </section>
-      <section className="band alt">
-        <div className="site-in faq">
+        <SizesAndMaker site={site} title="One price for the whole company" names />
+        <section className="after">
           <h2>How paying works</h2>
           <dl>
-            {info?.trialDays ? <><dt>What happens during the trial?</dt><dd>You have {info.trialDays} days with every feature, for up to {info.trialPeople} people and {info.trialGb} GB of files. You don’t give any payment details to start.</dd></> : null}
-            <dt>What is a shared server?</dt><dd>Your company gets its own space, with places for your people and room for your files, on a server we run for several companies. Nobody outside your company can see what is in it. For more than 100 people we set up a server of your own.</dd>
-            <dt>How do we pay?</dt><dd>An admin places an order under Company and billing. We email you the order with how to pay, and your plan starts when the payment has arrived.</dd>
-            <dt>What if a plan ends?</dt><dd>Nothing is deleted. Your team can still read and send messages, but nobody can add people or new files until a plan is active.</dd>
-            <dt>Can we change plans?</dt><dd>Yes. Order the next size when your team grows; it takes over when it’s paid.</dd>
+            {info?.trialDays ? <div><dt>What happens during the trial?</dt><dd>You have {info.trialDays} days with every feature, for up to {info.trialPeople} people and {info.trialGb} GB of files. You don’t give any payment details to start.</dd></div> : null}
+            <div><dt>What is a shared server?</dt><dd>Your company gets its own space, with places for your people and room for your files, on a server we run for several companies. Nobody outside your company can see what is in it. For more than 100 people we set up a server of your own.</dd></div>
+            <div><dt>How do we pay?</dt><dd>An admin places an order under Company and billing. We email you the order with how to pay, and your plan starts when the payment has arrived.</dd></div>
+            <div><dt>What if a plan ends?</dt><dd>Nothing is deleted. Your team can still read and send messages, but nobody can add people or new files until a plan is active.</dd></div>
+            <div><dt>Can we change plans?</dt><dd>Yes. Order the next size when your team grows; it takes over when it’s paid.</dd></div>
           </dl>
-        </div>
-      </section>
+        </section>
+      </div>
     </SiteLayout>
   );
 }

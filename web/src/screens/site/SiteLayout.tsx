@@ -1,11 +1,12 @@
 import { BrandMark } from '../BrandMark';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { backend } from '../../lib/backend';
+import { CONTACT_EMAIL } from '../../lib/config';
 import type { SiteInfo } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
-import { LanguageButton } from '../../ui/LanguageButton';
+import { LanguageSwitch } from '../../ui/LanguageButton';
 
 /**
  * NEW (not in the design): the public website around the app. One top bar and one footer,
@@ -32,88 +33,59 @@ export function useTitle(title: string) {
   }, [title]);
 }
 
-const SECTIONS = [['features', 'Features'], ['start', 'How it works']] as const;
+/** Where clients can write: the address set on the Platform page, else the company's own. */
+export function useContact(): string {
+  const site = useSite();
+  return (site && site !== 'error' && site.contactEmail) || CONTACT_EMAIL;
+}
 
 export function SiteLayout({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  const nav = useNavigate();
   const at = useLocation();
   const [menu, setMenu] = useState(false);
-  const go = (id: string) => {
-    setMenu(false);
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    else nav('/home', { state: { section: id } });
-  };
   // A new page starts at its top.
   useEffect(() => {
     setMenu(false);
-    const id = (at.state as { section?: string } | null)?.section;
-    const el = id ? document.getElementById(id) : null;
-    if (el) el.scrollIntoView();
-    else document.querySelector('.site')?.scrollTo?.(0, 0);
+    document.querySelector('.site')?.scrollTo?.(0, 0);
   }, [at]);
   return (
     <div className="site">
       <header className="site-top">
         <div className="site-in">
-          <Link to="/home" className="site-brand" aria-label="EA Meet home"><BrandMark />EA Meet</Link>
-          <Link to="/download" className="btn btn-ghost btn-sm site-get">Get the app</Link>
-          <button type="button" className="site-burger" aria-expanded={menu} aria-controls="site-nav" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}><Icon name={menu ? 'x' : 'list'} size={20} /></button>
+          <Link to="/home" className="site-brand" aria-label="EA Meet home"><BrandMark />EA Meet <small>by Elite Advisors</small></Link>
           <nav id="site-nav" className={menu ? 'open' : ''} aria-label="Main">
-            {SECTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => go(id)}>{label}</button>)}
-            <Link to="/pricing" aria-current={at.pathname === '/pricing' ? 'page' : undefined}>Pricing</Link>
+            <Link to="/pricing" aria-current={at.pathname === '/pricing' ? 'page' : undefined}>Prices</Link>
             <Link to="/download" aria-current={at.pathname === '/download' ? 'page' : undefined}>Get the app</Link>
-            <span className="site-gap" />
-            <LanguageButton />
-            {session ? (
-              <Link to="/" className="btn btn-primary btn-sm">Open EA Meet</Link>
-            ) : (
+            {session ? <Link to="/" className="btn btn-primary">Open EA Meet</Link> : (
               <>
                 <Link to="/login">Sign in</Link>
-                <Link to="/signup" className="btn btn-primary btn-sm">Register your company</Link>
+                <Link to="/signup" className="btn btn-primary">Register your company</Link>
               </>
             )}
           </nav>
+          <Link to="/download" className="site-get">Install</Link>
+          <LanguageSwitch />
+          <button type="button" className="site-burger" aria-expanded={menu} aria-controls="site-nav" aria-label={menu ? 'Close menu' : 'Open menu'} onClick={() => setMenu(!menu)}><Icon name={menu ? 'x' : 'list'} size={22} /></button>
         </div>
       </header>
       <main>{children}</main>
-      <SiteFooter onSection={go} />
+      <SiteFooter />
     </div>
   );
 }
 
-function SiteFooter({ onSection }: { onSection(id: string): void }) {
-  const site = useSite();
-  const contact = site && site !== 'error' ? site.contactEmail : '';
+function SiteFooter() {
+  const contact = useContact();
   return (
     <footer className="site-foot">
       <div className="site-in">
-        <div className="site-cols">
-          <div>
-            <h2>Product</h2>
-            {SECTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => onSection(id)}>{label}</button>)}
-            <Link to="/pricing">Pricing</Link>
-            <Link to="/download">Get the app</Link>
-          </div>
-          <div>
-            <h2>Business</h2>
-            <Link to="/signup">Register your company</Link>
-            <Link to="/company">Company and billing</Link>
-          </div>
-          <div>
-            <h2>Account</h2>
-            <Link to="/login">Sign in</Link>
-            <Link to="/forgot-password">Forgot password</Link>
-          </div>
-          {contact ? (
-            <div>
-              <h2>Contact</h2>
-              <a href={`mailto:${contact}`}>{contact}</a>
-            </div>
-          ) : null}
-        </div>
-        <p>© {new Date().getFullYear()} EA Meet</p>
+        <span>© {new Date().getFullYear()} Elite Advisors, Douala</span>
+        <Link to="/pricing">Prices</Link>
+        <Link to="/download">Get the app</Link>
+        <Link to="/signup">Register your company</Link>
+        <Link to="/login">Sign in</Link>
+        <Link to="/company">Company and billing</Link>
+        <a href={`mailto:${contact}`}>{contact}</a>
       </div>
     </footer>
   );

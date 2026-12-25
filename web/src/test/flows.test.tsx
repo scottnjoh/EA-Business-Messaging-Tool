@@ -46,7 +46,7 @@ describe('sign in', () => {
 
     await user.click(screen.getByRole('button', { name: 'Status and account menu' }));
     await user.click(screen.getByRole('menuitem', { name: /Sign out/ }));
-    expect(await screen.findByText('Welcome back 👋')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Sign in' })).toBeInTheDocument();
   });
 });
 

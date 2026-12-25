@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '../App';
+import { camel } from '../lib/serverCompanies';
+import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
+
+const go = (hash: string) => { window.location.hash = hash; };
+afterEach(cleanup);
+beforeEach(() => {
+  localStorage.clear();
+  sessionStorage.clear();
+  go('');
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+});
+
+async function signIn(email: string) {
+  go('#/login');
+  await userEvent.type(await screen.findByLabelText('Work email'), email);
+  await userEvent.type(screen.getByLabelText('Password'), DEMO_PASSWORD);
+  await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  await screen.findByRole('button', { name: /^Workspace: / });
+}
+
+/** Everything a new customer does, from the home page to an open workspace. */
+async function register(email: string, company: string) {
+  const user = userEvent.setup();
+  go('#/signup');
+  await user.type(await screen.findByLabelText('Work email'), email);
+  await user.click(screen.getByRole('button', { name: 'Email me a code' }));
+  await user.type(await screen.findByLabelText('Code'), DEMO_SIGN_IN_CODE);
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await user.type(await screen.findByLabelText('Full name'), 'Nadia Ngo');
+  await user.type(screen.getByLabelText('Password'), 'Passw0rd');
+  await user.type(screen.getByLabelText('Confirm password'), 'Passw0rd');
+  await user.click(screen.getByRole('button', { name: 'Continue' }));
+  await user.type(await screen.findByLabelText('Company name'), company);
+  await user.click(screen.getByRole('button', { name: 'Create company' }));
+  await screen.findByRole('heading', { name: `${company} is ready` });
+}
+
+describe('the public website', () => {
+  it('shows the home page first, with ways to sign in, register and see plans', async () => {
+    render(<App />);
+    expect(await screen.findByRole('heading', { level: 1, name: /whole company/ })).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '#/login');
+    expect(within(nav).getByRole('link', { name: 'Register your company' })).toHaveAttribute('href', '#/signup');
+    // No price is made up: until the owner sets one, plans say so.
+    expect(await screen.findAllByText('Ask for a price')).toHaveLength(3);
+  });
+
+  it('opens the app, not the website, for someone signed in; signing out goes to sign-in', async () => {
+    render(<App />);
+    await signIn('amara@acme.com');
+    expect(screen.queryByRole('heading', { name: /whole company/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Platform' })).toBeNull();
+    const { backend } = await import('../lib/backend');
+    await backend.signOut();
+    expect(await screen.findByText('Welcome back 👋')).toBeInTheDocument();
+  });
+
+  it('skips the website inside an installed app', async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ ...real?.(q), matches: q.includes('standalone'), addEventListener() {}, removeEventListener() {} })) as typeof window.matchMedia;
+    render(<App />);
+    expect(await screen.findByText('Welcome back 👋')).toBeInTheDocument();
+    window.matchMedia = real;
+  });
+});
+
+describe('companies', () => {
+  it('registers a company, orders a plan and is active once the owner confirms the payment', async () => {
+    const user = userEvent.setup();
+    const view = render(<App />);
+    await register('nadia@northwind.com', 'Northwind');
+    await user.click(screen.getAllByRole('link', { name: 'Open EA Meet' })[0]);
+    expect(await screen.findByText('Free trial: 30 days left')).toBeInTheDocument();
+    go('#/company');
+    expect(await screen.findByText(/isn’t published yet/)).toBeInTheDocument();
+    go('#/platform');
+    expect(await screen.findByText('Only the platform owner can do that')).toBeInTheDocument();
+    view.unmount();
+
+    // The platform owner sets a price.
+    localStorage.removeItem('parley.demo.session');
+    const owner = render(<App />);
+    await signIn('scotty@acme.com');
+    go('#/platform');
+    const starter = await screen.findByRole('form', { name: 'Starter plan' });
+    await user.type(within(starter).getByLabelText(/Price per person/), '3');
+    await user.click(within(starter).getByRole('button', { name: 'Save Starter' }));
+    expect(await screen.findByText('Starter saved.')).toBeInTheDocument();
+    owner.unmount();
+
+    const { backend } = await import('../lib/backend');
+    const asUser = async (email: string) => { await backend.signOut(); await backend.signIn(email, DEMO_PASSWORD, true); };
+    await asUser('nadia@northwind.com');
+    const admin = render(<App />);
+    go('#/company');
+    const people = await screen.findByLabelText('People');
+    await user.clear(people);
+    await user.type(people, '5');
+    expect(screen.getByText('USD 180')).toBeInTheDocument(); // 3 × 5 people × 12 months
+    await user.click(screen.getByRole('button', { name: 'Place order' }));
+    expect(await screen.findByRole('heading', { name: 'How to pay' })).toBeInTheDocument();
+    admin.unmount();
+
+    await asUser('scotty@acme.com');
+    const back = render(<App />);
+    go('#/platform');
+    await user.click(await screen.findByRole('button', { name: 'Payment received' }));
+    expect(await screen.findByText(/Northwind is paid/)).toBeInTheDocument();
+    back.unmount();
+
+    await asUser('nadia@northwind.com');
+    render(<App />);
+    go('#/company');
+    expect(await screen.findByText('1 of 5')).toBeInTheDocument();
+    expect(screen.getByText('Active')).toBeInTheDocument();
+  }, 40_000);
+
+  it('invites many colleagues at once and lets the company’s email domain join', async () => {
+    const user = userEvent.setup();
+    const view = render(<App />);
+    await register('nadia@northwind.com', 'Northwind');
+    await user.type(screen.getByLabelText('Your colleagues’ email addresses'), 'a@x.com, b@x.com');
+    await user.click(screen.getByRole('button', { name: 'Invite 2 people' }));
+    expect(await screen.findByText('2 colleagues invited.')).toBeInTheDocument();
+    const box = await screen.findByRole('checkbox', { name: /@northwind.com address join/ });
+    await user.click(box);
+    await waitFor(() => expect(box).toBeChecked());
+    view.unmount();
+
+    const { backend } = await import('../lib/backend');
+    await backend.signOut();
+    await backend.companies.verifySignUpCode('omar@northwind.com', DEMO_SIGN_IN_CODE);
+    await backend.setPassword('Passw0rd');
+    render(<App />);
+    go('#/signup');
+    await user.click(await screen.findByRole('button', { name: 'Join Northwind' }));
+    expect(await screen.findByRole('button', { name: /^Workspace: Northwind/ })).toBeInTheDocument();
+  }, 30_000);
+
+  it('keeps an invitation while you sign in', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    go('#/join?token=abc');
+    await user.click(await screen.findByRole('link', { name: 'Sign in' }));
+    await user.type(await screen.findByLabelText('Work email'), 'amara@acme.com');
+    await user.type(screen.getByLabelText('Password'), DEMO_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByText('This invitation can’t be used')).toBeInTheDocument(); // the preview has none
+    expect(window.location.hash).toBe('#/join?token=abc');
+  });
+
+  it('reads the server’s names', () => {
+    expect(camel({ trial_ends_at: 'x', orders: [{ unit_price: 1 }], a: null })).toEqual({ trialEndsAt: 'x', orders: [{ unitPrice: 1 }], a: null });
+  });
+});

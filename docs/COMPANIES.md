@@ -1,0 +1,64 @@
+# Client companies, plans and payment
+
+One EA Meet serves many companies. Each company has its own workspaces, people, messages and
+files, and never sees anything of another company. The company that runs EA Meet has no plan,
+limits or bills.
+
+## The website
+
+Someone who isn't signed in sees the home page at your address: what EA Meet does, the plans,
+**Sign in** and **Register your company**. Signed-in people go straight to the app. The desktop
+app and the app on a phone's home screen skip the website.
+
+## How a company joins
+
+1. **Register your company:** they enter a work email and the 6-digit code sent to it.
+2. They choose a name and password.
+3. They name the company and choose a plan. The free trial starts, and they are its first admin.
+4. They paste their colleagues' email addresses. Each colleague gets an invitation.
+
+An admin can also tick **Let anyone with an @company.com address join**. Colleagues then use
+*Register your company* with that address and see their company to join. It works only for the
+admin's own email domain, never for public ones like gmail.com, and only one company can use a
+domain. People an admin removed can't come back this way.
+
+## Your Platform page (only the platform owner)
+
+*Settings → Workspace → Platform*, or `https://your-address/#/platform`:
+
+- **Plans and prices:** a plan without a price shows "Ask for a price" and can't be ordered.
+- **How to pay:** the text companies see on their order and in the email, for example your
+  bank or mobile money details. Never put a password or PIN there.
+- **Contact email:** shown on the website; it also gets a copy of every order.
+- **Free trial:** its length, and the most people and GB it allows.
+- **New companies can register:** untick it to close registration.
+- **Payment received:** press it only when the money has arrived. The plan starts, or is
+  extended from its current end date, and the company gets a receipt by email.
+- **Pause / Resume** a company, or add 14 days to a trial.
+
+You see each company's name, contact, numbers and orders. You can't open its messages or files.
+
+## What a plan's end means
+
+| | Chat and calls | Add people, share new files |
+|---|---|---|
+| Trial or paid | Yes | Yes, up to the plan's limits |
+| Ended | Yes | No |
+| Paused by you | Read only | No |
+
+Nothing is deleted when a plan ends.
+
+## Not included yet
+
+- **Card or mobile money payment inside the app.** Payments arrive outside EA Meet and you
+  confirm them. A payment provider can be connected later.
+- **Terms and a privacy notice.** Publish both before real customers register; have them
+  checked by someone who knows the law where you operate.
+
+## Server size
+
+Every company shares the one server. Files and backups share its disk, so add up the storage
+you sell before you sell it: [SERVER-SETUP.md](SERVER-SETUP.md), "How big a server".
+
+The rules are in `server/db/migrations/0015_companies.sql`, the emails and registration in
+`server/src/companies.mjs`, and the tests in `server/test/companies.test.mjs`.

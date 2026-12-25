@@ -82,7 +82,7 @@ from the app. Setup steps are in [docs/CONSOLE.md](docs/CONSOLE.md).
 | 5 | Audio calls (1:1 and group), call screen with notes | Done (setup: [docs/CALLS.md](docs/CALLS.md)) |
 | 6 | Screen sharing | Done (uses the same LiveKit setup as calls) |
 | 7 | Meetings, Settings, Home, notifications | Done. Run migration 6 and deploy the `invite` function (JWT verification off; secrets ALLOWED_ORIGINS, INVITE_REDIRECT_URL) |
-| 8 | Workspaces: the owner creates and names them; each has its own logo, people, admins, channels and meetings. Invite-only. Password rule: 6+ characters with a capital, a small letter and a number | Done. Run migration 8 (setup: [docs/WORKSPACES.md](docs/WORKSPACES.md)) |
+| 8 | Workspaces: the owner creates and names them; each has its own logo, people, admins, channels and meetings. Client companies register themselves on the public website ([docs/COMPANIES.md](docs/COMPANIES.md)). Password rule: 6+ characters with a capital, a small letter and a number | Done. Run migration 8 (setup: [docs/WORKSPACES.md](docs/WORKSPACES.md)) |
 
 ### Screens added beyond the design (same visual style)
 

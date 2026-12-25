@@ -1,6 +1,6 @@
 # Sign-in emails and "Get the app"
 
-EA Meet is invite-only. Accounts, passwords and sign-in are handled by your own server;
+People join by invitation, or by registering their company ([COMPANIES.md](COMPANIES.md)). Accounts, passwords and sign-in are handled by your own server;
 emails go out through your MailerSend account ([SERVER-SETUP.md](SERVER-SETUP.md), step 6).
 
 ## The three emails

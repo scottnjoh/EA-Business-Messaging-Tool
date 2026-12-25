@@ -11,7 +11,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 
 /** One plain layout for every email: a heading, a few lines, one button, and the link in full. */
 function layout({ heading, lines, button, link, code, footer }) {
-  const text = [heading, '', ...lines, '', link ? `${button}: ${link}` : '', code ? `Or enter this code in EA Meet: ${code}` : '', '', footer].filter((l) => l !== null).join('\n');
+  const text = [heading, '', ...lines, '', link ? `${button}: ${link}` : '', code ? `${link ? 'Or enter' : 'Enter'} this code in EA Meet: ${code}` : '', '', footer].filter((l) => l !== null).join('\n');
   const html = `<!doctype html><html><body style="margin:0;background:#f6f1ec;font-family:Inter,Segoe UI,Arial,sans-serif;color:#2b211c">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:14px;padding:32px">
@@ -20,19 +20,69 @@ function layout({ heading, lines, button, link, code, footer }) {
 <h1 style="margin:0 0 12px;font-size:22px">${esc(heading)}</h1>
 ${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">${esc(l)}</p>`).join('\n')}
 ${link ? `<p style="margin:24px 0"><a href="${esc(link)}" style="background:#e2553a;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;display:inline-block">${esc(button)}</a></p>` : ''}
-${code ? `<p style="margin:0 0 12px;font-size:15px">Or enter this code in EA Meet:</p><p style="margin:0 0 20px;font-size:28px;font-weight:700;letter-spacing:6px">${esc(code)}</p>` : ''}
+${code ? `<p style="margin:0 0 12px;font-size:15px">${link ? 'Or enter' : 'Enter'} this code in EA Meet:</p><p style="margin:0 0 20px;font-size:28px;font-weight:700;letter-spacing:6px">${esc(code)}</p>` : ''}
 ${link ? `<p style="margin:0 0 12px;font-size:12px;color:#7c6a61;word-break:break-all">If the button doesn’t work, copy this address into your browser:<br>${esc(link)}</p>` : ''}
 <p style="margin:20px 0 0;font-size:12px;color:#7c6a61">${esc(footer)}</p>
 </td></tr></table></td></tr></table></body></html>`;
   return { text, html };
 }
 
+/** Names people chose themselves go into emails: keep them from turning into a clickable link. */
+const plain = (s) => String(s ?? '').replace(/[\r\n<>]+/g, ' ').replace(/https?:\/\//gi, '').replace(/\.(?=\S)/g, '. ').trim().slice(0, 80);
+const money = (o) => `${o.currency} ${Number(o.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
 export const templates = {
+  /** Confirms an address before an account exists. */
+  signup: ({ code }) => ({
+    subject: `${code} is your EA Meet code`,
+    ...layout({
+      heading: 'Confirm your email address',
+      lines: ['Enter this code on the EA Meet page to continue.'],
+      code,
+      footer: 'The code works once, for 30 minutes. If you didn’t ask for it, ignore this email: nothing happens without the code.',
+    }),
+  }),
+  /** For someone who already uses EA Meet with another company. */
+  join: ({ link, workspace, inviter }) => ({
+    subject: `${plain(workspace)} invited you on EA Meet`,
+    ...layout({
+      heading: 'You’re invited to another workspace',
+      lines: [`${plain(inviter) || 'An admin'} invited you to join ${plain(workspace)} on EA Meet.`, 'You keep your account and password. If you join, its members can see your name, email address and profile picture.'],
+      button: 'See the invitation',
+      link,
+      footer: 'This link works for 7 days. If you weren’t expecting it, you can ignore this email.',
+    }),
+  }),
+  order: ({ order: o, company, instructions, link }) => ({
+    subject: `EA Meet order ${o.number}: ${money(o)}`,
+    ...layout({
+      heading: `Order ${o.number}`,
+      lines: [
+        `${plain(company)}: ${o.plan} plan, ${o.people} ${o.people === 1 ? 'person' : 'people'}, ${o.months} ${o.months === 1 ? 'month' : 'months'}.`,
+        `To pay: ${money(o)}. Please give the order number ${o.number} with your payment.`,
+        ...(instructions ? String(instructions).split(/\n+/).filter(Boolean) : ['We’ll contact you with how to pay.']),
+      ],
+      button: 'Open Company and billing',
+      link,
+      footer: 'Your plan starts when we have received your payment.',
+    }),
+  }),
+  paid: ({ order: o, company, link }) => ({
+    subject: `Payment received for EA Meet order ${o.number}`,
+    ...layout({
+      heading: 'Payment received',
+      lines: [`Thank you. We received ${money(o)} for ${plain(company)} (order ${o.number}).`, `Your ${o.plan} plan for ${o.people} ${o.people === 1 ? 'person' : 'people'} runs until ${date(o.paid_until)}.`],
+      button: 'Open Company and billing',
+      link,
+      footer: 'Keep this email as your receipt.',
+    }),
+  }),
   invite: ({ link, workspace, inviter }) => ({
-    subject: `You’re invited to ${workspace || 'EA Meet'}`,
+    subject: `You’re invited to ${plain(workspace) || 'EA Meet'}`,
     ...layout({
       heading: 'You’re invited 👋',
-      lines: [`${inviter || 'Your admin'} invited you to join ${workspace || 'the team'} on EA Meet, where the team chats, calls and shares files.`, 'Press the button to set up your account. You’ll choose your password next.'],
+      lines: [`${plain(inviter) || 'Your admin'} invited you to join ${plain(workspace) || 'the team'} on EA Meet, where the team chats, calls and shares files.`, 'Press the button to set up your account. You’ll choose your password next.'],
       button: 'Set up my account',
       link,
       footer: 'This link works once, for 7 days. If you weren’t expecting it, you can ignore this email.',

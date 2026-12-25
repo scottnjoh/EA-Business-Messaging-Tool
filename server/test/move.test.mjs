@@ -177,10 +177,10 @@ after(async () => {
   stopCluster();
 });
 
-/** A fingerprint of a table's rows, leaving out what the move changes on purpose. */
+/** A fingerprint of a table's rows, leaving out what the move changes on purpose and what the old system didn't have. */
 const fingerprint = async (q, table) => {
   const r = await q(`select count(*)::int as n, md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as sum
-    from (select to_jsonb(t) - 'avatar_url' - 'logo_url' - 'stored_size' ${table === 'profiles' ? "|| jsonb_build_object('email', lower(t.email))" : ''} as x from public.${table} t) s`);
+    from (select to_jsonb(t) - 'avatar_url' - 'logo_url' - 'stored_size' - 'company_id' ${table === 'profiles' ? "|| jsonb_build_object('email', lower(t.email))" : ''} as x from public.${table} t) s`);
   return `${r.rows[0].n}:${r.rows[0].sum}`;
 };
 
@@ -260,6 +260,7 @@ test('the real import: every row arrives, identical', async () => {
   for (const t of TABLES) {
     assert.equal(await fingerprint((q) => s.app.db.q(q), t), await fingerprint((q) => src.db.query(q), t), `${t} differs between the old and the new system`);
   }
+  assert.equal((await s.app.db.one('select count(*)::int as n from public.workspaces w join public.companies c on c.id = w.company_id where not c.house')).n, 0, 'moved workspaces belong to the company that runs EA Meet');
   // Doing it twice is refused: nothing can be loaded on top of real data.
   await assert.rejects(importSupabase({ cfg: s.cfg, dir: out, log: () => {} }), /already has 3 account\(s\)/);
 });

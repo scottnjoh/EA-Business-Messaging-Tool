@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
 import { useChat } from '../lib/chat';
@@ -9,7 +10,7 @@ import { checkForUpdate, inDesktopApp, installUpdate, useAutostart, useDesktopUp
 import { setPrefs, usePrefs, type NotifyLevel, type TextSize } from '../lib/prefs';
 import type { Profile } from '../lib/types';
 import { validateAvatar, validateEmail, validateNewPassword } from '../lib/validation';
-import { CreateWorkspaceModal, WorkspaceLogo } from './Workspaces';
+import { canCreateWorkspace, CreateWorkspaceModal, WorkspaceLogo } from './Workspaces';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
@@ -474,8 +475,8 @@ function WorkspaceSettings() {
     try {
       const how = await backend.invite(ws.id, email);
       say(true, how === 'added'
-        ? `${email.trim()} already had an account and is now in ${ws.name}.`
-        : `Invite sent to ${email.trim()}. They choose their own password from the email.`);
+        ? `${email.trim()} is now in ${ws.name}.`
+        : `Invite sent to ${email.trim()}. They join from the email.`);
       setEmail('');
       await refreshPeople();
     } catch (err) {
@@ -514,7 +515,7 @@ function WorkspaceSettings() {
           <div className="wstats">
             <div><b>{people.length}</b><span>Members</span></div>
             <div><b>{people.filter((p) => p.role === 'admin').length}</b><span>Admins</span></div>
-            <div><b>{used === null ? '—' : formatBytes(used)}</b><span>of {formatBytes(STORAGE_QUOTA_BYTES)} files</span></div>
+            <div><b>{used === null ? '—' : formatBytes(used)}</b><span>of {formatBytes(ws.company?.storageGb ? ws.company.storageGb * 1024 ** 3 : STORAGE_QUOTA_BYTES)} files</span></div>
           </div>
         </div>
         {isAdmin ? (
@@ -538,11 +539,15 @@ function WorkspaceSettings() {
             <span><b>{w.name}{w.id === ws.id ? ' (open)' : ''}</b><small>{w.myRole === 'admin' ? 'Admin' : 'Member'}</small></span>
           </div>
         ))}
-        {me?.owner ? <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={() => setCreating(true)}><Icon name="plus" size={15} />New workspace</button> : null}
+        <div className="set-btns">
+          {canCreateWorkspace(me, ws) ? <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}><Icon name="plus" size={15} />New workspace</button> : null}
+          {isAdmin ? <Link to="/company" className="btn btn-ghost btn-sm"><Icon name="grid" size={15} />Company and billing</Link> : null}
+          {me?.owner ? <Link to="/platform" className="btn btn-ghost btn-sm"><Icon name="globe" size={15} />Platform</Link> : null}
+        </div>
         {creating ? <CreateWorkspaceModal onClose={() => setCreating(false)} /> : null}
       </Card>
       {isAdmin ? (
-        <Card title="Add people" note="Only people you add can sign in. New people get an email to set their own password; people with an account are added straight away.">
+        <Card title="Add people" note="New people get an email to set their own password. Someone who uses EA Meet with another company is asked first.">
           <form className="set-inline" onSubmit={invite} noValidate>
             <div className="inp"><Icon name="mail" size={16} /><input type="email" aria-label="Email to invite" placeholder="name@company.com" value={email} onChange={(e) => { setEmail(e.target.value); setMsg(null); }} /></div>
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy}><Icon name="userplus" size={15} />{busy ? 'Adding…' : 'Add'}</button>

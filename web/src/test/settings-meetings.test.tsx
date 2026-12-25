@@ -14,7 +14,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   resetPrefs();
-  window.location.hash = '';
+  window.location.hash = '#/login';
 });
 afterEach(cleanup);
 
@@ -179,7 +179,7 @@ describe('screens', () => {
     await user.click(within(await screen.findByRole('dialog', { name: 'Workspaces' })).getByRole('button', { name: /Workspace settings/ }));
     await user.type(await screen.findByLabelText('Email to invite'), 'amara@acme.com');
     await user.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByText(/amara@acme.com already had an account/)).toBeInTheDocument();
+    expect(await screen.findByText(/amara@acme.com is now in/)).toBeInTheDocument();
     expect(await screen.findByLabelText('Role for Amara Okafor')).toBeInTheDocument();
     // Rename it.
     await user.clear(screen.getByLabelText('Workspace name'));

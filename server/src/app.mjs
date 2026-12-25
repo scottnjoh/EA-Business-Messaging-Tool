@@ -6,6 +6,7 @@
 //   /api/realtime/...   typing, online/away, call signalling
 //   /api/files/...      shared files      /api/avatars, /api/media/...   pictures
 //   /api/invite         admins invite someone by email
+//   /api/site, /api/signup/..., /api/billing/...   companies registering and paying (companies.mjs)
 //   /api/ice            relay servers for calls      /api/console   the owner's console
 import http from 'node:http';
 import fs from 'node:fs';
@@ -17,6 +18,7 @@ import { createHub } from './realtime.mjs';
 import { createFiles } from './files.mjs';
 import { createCalls } from './calls.mjs';
 import { createConsole } from './console.mjs';
+import { createCompanies } from './companies.mjs';
 import { loadFunctions, callFunction } from './rpc.mjs';
 import { HttpError, fromDatabase, isUuid, limiter, readJson } from './http.mjs';
 
@@ -73,7 +75,10 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     await mail.send({ to: email, ...templates.invite({ link: link('/accept-invite', token), workspace: names?.workspace, inviter: names?.inviter }) });
   }
 
+  const companies = createCompanies({ db, cfg, auth, mail, needUser, ipOf, log });
+
   const routes = {
+    ...companies.routes,
     // ---------------------------------------------------------------- Sign-in
     'POST /api/auth/sign-in': async (req) => {
       const b = await readJson(req);
@@ -179,11 +184,26 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
       if (!rows[0]?.ok) throw new HttpError(403, 'Only workspace admins can invite people');
       if (!validEmail(email)) throw new HttpError(400, 'Enter a valid email address');
       if (!mail.ready) throw new HttpError(503, 'Email is not set up on the server yet, so invites can’t be sent.');
+      const companyId = await companies.checkInvite(u, b.workspaceId, email);
       const existing = await db.one('select id, password_set, last_sign_in_at from app.users where email = $1', [email]);
-      if (existing && (existing.password_set || existing.last_sign_in_at)) throw new HttpError(409, 'That person already has an account. Add them again in a minute.');
+      await db.q('select app.check_room($1, $2)', [companyId, existing?.id ?? null]); // before any email goes out
+      if (existing && (existing.password_set || existing.last_sign_in_at)) {
+        // They have an account, with another company: they decide.
+        try {
+          await companies.askToJoin(u, b.workspaceId, existing, email);
+        } catch (e) {
+          if (e instanceof HttpError) throw e;
+          log('mail: invite failed:', e.message);
+          throw new HttpError(502, 'Could not send the invite email. Check the server’s email settings, then invite them again.');
+        }
+        return { ok: true };
+      }
       // Their profile is made by the database when the account is added; then put them in the workspace.
-      const id = existing?.id ?? (await db.one('insert into app.users (email, invited_at) values ($1, now()) returning id', [email])).id;
-      await db.q('insert into public.workspace_members (workspace_id, user_id) values ($1, $2) on conflict do nothing', [b.workspaceId, id]);
+      const id = await db.tx(async (c) => {
+        const uid = existing?.id ?? (await c.query('insert into app.users (email, invited_at) values ($1, now()) returning id', [email])).rows[0].id;
+        await c.query('insert into public.workspace_members (workspace_id, user_id) values ($1, $2) on conflict do nothing', [b.workspaceId, uid]);
+        return uid;
+      });
       try {
         await sendInvite(id, email, b.workspaceId, u.id);
       } catch (e) {

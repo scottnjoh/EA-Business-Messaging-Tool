@@ -2,7 +2,8 @@ import { createServerApi, ApiError, type ServerSession } from './serverApi';
 import { createServerChat } from './serverChat';
 import { createServerCalls } from './serverCalls';
 import { createServerMeetings } from './serverMeetings';
-import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace } from './types';
+import { createServerCompanies } from './serverCompanies';
+import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace, CompanyState } from './types';
 
 /**
  * EA Meet's own server (the server/ folder of this project) as the backend: accounts,
@@ -38,8 +39,11 @@ const toProfile = (r: ProfileRow): Profile => ({
   owner: r.role === 'admin',
 });
 
-interface WorkspaceRow { role: 'member' | 'admin'; workspaces: { id: string; name: string; logo_url: string | null } }
-const toWorkspace = (r: WorkspaceRow): Workspace => ({ id: r.workspaces.id, name: r.workspaces.name, logoUrl: r.workspaces.logo_url, myRole: r.role });
+interface WorkspaceRow { role: 'member' | 'admin'; workspaces: { id: string; name: string; logo_url: string | null }; company?: { house: boolean; state: CompanyState; trial_ends_at: string | null; storage_gb: number | null } }
+const toWorkspace = (r: WorkspaceRow): Workspace => ({
+  id: r.workspaces.id, name: r.workspaces.name, logoUrl: r.workspaces.logo_url, myRole: r.role,
+  company: r.company ? { house: r.company.house, state: r.company.state, trialEndsAt: r.company.trial_ends_at, storageGb: r.company.storage_gb } : undefined,
+});
 
 const toRow = (u: ProfileUpdate): Partial<ProfileRow> => {
   const r: Partial<ProfileRow> = {};
@@ -87,6 +91,7 @@ export function createServerBackend(apiUrl: string): Backend {
 
   return {
     mode: 'server',
+    companies: createServerCompanies(api),
     async getSession() {
       await checked;
       return toSession(api.session());
@@ -104,7 +109,7 @@ export function createServerBackend(apiUrl: string): Backend {
     },
     async sendSignInLink(email, remember) {
       api.setRemember(remember);
-      // EA Meet is invite-only: unknown emails get nothing, and the answer is the same either way.
+      // Signing in never makes accounts: unknown emails get nothing, and the answer is the same either way.
       try {
         await api.post('/auth/email-link', { email: email.trim() }, { anonymous: true });
       } catch (e) {
@@ -144,8 +149,8 @@ export function createServerBackend(apiUrl: string): Backend {
       if (!api.session()) return [];
       return (await api.rpc<WorkspaceRow[]>('list_workspaces')).map(toWorkspace).sort((a, b) => a.name.localeCompare(b.name));
     },
-    async createWorkspace(name) {
-      const id = await api.rpc<string>('create_workspace', { ws_name: name.trim() });
+    async createWorkspace(name, beside) {
+      const id = await api.rpc<string>('create_workspace', { ws_name: name.trim(), beside: beside ?? null });
       return { id, name: name.trim(), logoUrl: null, myRole: 'admin' };
     },
     async updateWorkspace(workspaceId, patch) {
@@ -214,7 +219,7 @@ export function createServerBackend(apiUrl: string): Backend {
       await api.rpc('set_workspace_role', { ws: workspaceId, member: userId, new_role: role });
     },
     async invite(workspaceId, email) {
-      // People who already have an account are simply added.
+      // Colleagues already in the company are simply added.
       const added = await api.rpc<boolean>('add_workspace_member', { ws: workspaceId, member_email: email.trim() });
       if (added) return 'added';
       // Everyone else gets an invite by email.

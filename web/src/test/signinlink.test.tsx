@@ -8,7 +8,7 @@ import { detectPlatform, runningAsApp } from '../lib/install';
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  window.location.hash = '';
+  window.location.hash = '#/login';
 });
 afterEach(cleanup);
 

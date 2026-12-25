@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { inDesktopApp } from '../lib/desktop';
 import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
-import { WORKSPACE } from '../lib/config';
 import { validateEmail } from '../lib/validation';
 import { Icon } from '../ui/Icon';
 import { AuthLayout, Field, SecureNote } from './AuthLayout';
@@ -58,7 +57,7 @@ export function Login() {
   return (
     <AuthLayout>
       <h2>Welcome back 👋</h2>
-      <p>Sign in to your {WORKSPACE.split(' ')[0]} workspace</p>
+      <p>Sign in to your company’s workspace</p>
       <form onSubmit={submit} noValidate>
         <Field id="email" label="Work email" icon="mail" type="email" autoComplete="username" value={email} onChange={setEmail} error={emailErr} autoFocus />
         <Field
@@ -92,6 +91,7 @@ export function Login() {
       <button type="button" className="btn btn-ghost btn-block" onClick={() => void sendLink()} disabled={busy}>
         <Icon name="mail" size={17} />Email me a sign-in link
       </button>
+      <p className="hint" style={{ textAlign: 'center', margin: '14px 0 0' }}>New to EA Meet? <Link className="link" to="/signup">Register your company</Link></p>
       <SecureNote />
       {backend.mode === 'demo' ? (
         <p className="demo-hint">

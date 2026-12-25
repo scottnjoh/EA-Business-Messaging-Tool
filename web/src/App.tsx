@@ -1,15 +1,22 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { ChatProvider } from './lib/chat';
 import { CallsProvider } from './lib/calls';
 import { MeetingsProvider } from './lib/meetings';
 import { takePendingRoute } from './lib/authRedirect';
+import { runningAsApp } from './lib/install';
 import { DesktopSiteNotice } from './screens/DesktopSiteNotice';
 import { AppShell } from './screens/AppShell';
 import { Login } from './screens/Login';
 import { ForgotPassword, SetPassword } from './screens/PasswordScreens';
 import { NoWorkspace } from './screens/Workspaces';
+import { CompanyPage } from './screens/Company';
+import { Join, pendingInvite } from './screens/Join';
+import { PlatformPage } from './screens/Platform';
+import { Home } from './screens/site/Home';
+import { Pricing } from './screens/site/Pricing';
+import { SignUp } from './screens/site/SignUp';
 
 /**
  * Routes. A hash router is used so the app works on any static host with no
@@ -26,7 +33,13 @@ export function App() {
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<Ready><SetPassword mode="reset" /></Ready>} />
           <Route path="/accept-invite" element={<Ready><SetPassword mode="invite" /></Ready>} />
-          <Route path="/" element={<SignedIn><InWorkspace /></SignedIn>} />
+          <Route path="/home" element={<Home />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/signup" element={<SignUp />} />
+          <Route path="/join" element={<Ready><Join /></Ready>} />
+          <Route path="/company" element={<SignedIn><CompanyPage /></SignedIn>} />
+          <Route path="/platform" element={<SignedIn><PlatformPage /></SignedIn>} />
+          <Route path="/" element={<Front />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </HashRouter>
@@ -50,6 +63,18 @@ function Loading() {
 
 function Ready({ children }: { children: ReactNode }) {
   return useAuth().session === undefined ? <Loading /> : <>{children}</>;
+}
+
+/**
+ * The address on its own: the app when you're signed in, the public home page when you're
+ * not. The desktop and phone apps skip the website, and signing out goes to the sign-in screen.
+ */
+function Front() {
+  const { session } = useAuth();
+  const [wasIn, setWasIn] = useState(false);
+  useEffect(() => { if (session) setWasIn(true); }, [session]);
+  if (session === null && !wasIn && !runningAsApp()) return <Home />;
+  return <SignedIn><InWorkspace /></SignedIn>;
 }
 
 function SignedIn({ children }: { children: ReactNode }) {
@@ -79,5 +104,8 @@ function InWorkspace() {
 function SignedOut({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   if (session === undefined) return <Loading />;
-  return session ? <Navigate to="/" replace /> : <>{children}</>;
+  if (!session) return <>{children}</>;
+  // Signed in to answer an invitation? Back to it.
+  const invite = pendingInvite();
+  return <Navigate to={invite ? `/join?token=${encodeURIComponent(invite)}` : '/'} replace />;
 }

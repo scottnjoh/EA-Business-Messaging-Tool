@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
 import type { Workspace } from '../lib/types';
@@ -20,6 +21,10 @@ export function WorkspaceLogo({ ws, size = 42, className = 'logo' }: { ws: Pick<
   if (ws?.logoUrl) return <img className={`${className} ws-img`} src={ws.logoUrl} alt="" style={style} />;
   return <span className={className} style={style} aria-hidden="true">{(ws?.name.trim()[0] ?? 'P').toUpperCase()}</span>;
 }
+
+/** Who may add workspaces: the platform owner, and a client company's admins (to their own company). */
+export const canCreateWorkspace = (me: { owner?: boolean } | null, ws: Workspace | null) =>
+  !!me?.owner || (!!ws && ws.myRole === 'admin' && !!ws.company && !ws.company.house);
 
 /** The logo at the top of the rail: opens the workspace switcher. */
 export function WorkspaceButton({ onSettings }: { onSettings(): void }) {
@@ -69,13 +74,15 @@ export function WorkspaceSwitcher({ onClose, onSettings, className = 'notif-pop 
       </div>
       <div className="ws-actions">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onSettings}><Icon name="settings" size={15} />Workspace settings</button>
-        {me?.owner ? <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}><Icon name="plus" size={15} />New workspace</button> : null}
+        {workspace?.myRole === 'admin' ? <Link to="/company" className="btn btn-ghost btn-sm"><Icon name="grid" size={15} />Company and billing</Link> : null}
+        {me?.owner ? <Link to="/platform" className="btn btn-ghost btn-sm"><Icon name="globe" size={15} />Platform</Link> : null}
+        {canCreateWorkspace(me, workspace) ? <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}><Icon name="plus" size={15} />New workspace</button> : null}
       </div>
     </div>
   );
 }
 
-/** Owner only: name a new workspace. You become its admin and switch to it. */
+/** Name a new workspace. You become its admin and switch to it. */
 export function CreateWorkspaceModal({ onClose }: { onClose(): void }) {
   const { refreshWorkspaces, switchWorkspace } = useAuth();
   return (
@@ -89,13 +96,16 @@ function CreateWorkspaceForm({ onDone, onCancel }: { onDone(w: Workspace): void 
   const [name, setName] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { workspace } = useAuth();
+  // In a client company, the new workspace belongs to that company.
+  const beside = workspace?.company && !workspace.company.house && workspace.myRole === 'admin' ? workspace.id : undefined;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const n = name.trim();
     if (!n) return setErr('Give the workspace a name.');
     setBusy(true);
     try {
-      await onDone(await backend.createWorkspace(n));
+      await onDone(await backend.createWorkspace(n, beside));
     } catch (x) {
       setErr(x instanceof Error ? x.message : 'Could not create the workspace.');
       setBusy(false);
@@ -138,9 +148,10 @@ export function NoWorkspace() {
         ) : (
           <div className="mb" style={{ padding: 24 }}>
             <h3>You’re not in a workspace yet</h3>
-            <p className="set-p">Ask your admin to add you. You’ll see the workspace here as soon as they do.</p>
-            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => void refreshWorkspaces()}>Check again</button>
+            <p className="set-p">Ask your admin to add you, and you’ll see the workspace here. Or register your own company; if yours is already on EA Meet, you may be able to join it there.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 14 }}>
+              <Link to="/signup" className="btn btn-primary btn-sm">Find or register a company</Link>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void refreshWorkspaces()}>Check again</button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => void backend.signOut()}>Sign out</button>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import { DEMO_WORKSPACE_ID, createDemoChat } from './demoChat';
 import { createDemoCalls } from './demoCalls';
 import { createDemoMeetings } from './demoMeetings';
+import { createDemoCompanies, HOUSE_ID } from './demoCompanies';
 import type { Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace } from './types';
 import { WORKSPACE } from './config';
 
@@ -42,6 +43,8 @@ interface DemoWorkspace {
   name: string;
   logoUrl: string | null;
   members: Record<string, Profile['role']>;
+  /** Missing: the company that runs EA Meet. */
+  companyId?: string;
 }
 const SEED_WORKSPACES: DemoWorkspace[] = [
   { id: DEMO_WORKSPACE_ID, name: WORKSPACE, logoUrl: null, members: Object.fromEntries(SEED.map((x) => [x.id, x.role])) },
@@ -91,8 +94,54 @@ export function createDemoBackend(): Backend {
   const readSession = (): Session | null => load(localStorage, K_SESSION, null) ?? load(sessionStorage, K_SESSION, null);
   const emit = () => listeners.forEach((l) => l(readSession()));
 
+  /** Adds a workspace with you as its admin and a #general channel. */
+  const addWorkspace = async (name: string, companyId: string): Promise<Workspace> => {
+    const w: DemoWorkspace = { id: `w-${Math.random().toString(36).slice(2, 10)}`, name, logoUrl: null, members: { [me()]: 'admin' }, companyId };
+    saveWorkspaces([...workspaces(), w]);
+    await chatFor(me(), w.id).createChannel('general', false, 'Announcements and chat for everyone here.');
+    return { id: w.id, name, logoUrl: null, myRole: 'admin' };
+  };
+  const companyOf = (workspaceId: string) => workspaces().find((w) => w.id === workspaceId)?.companyId ?? HOUSE_ID;
+
+  const companies = createDemoCompanies({
+    houseName: WORKSPACE,
+    me: () => {
+      const x = profiles().find((y) => y.id === me());
+      return x ? { id: x.id, email: x.email, owner: x.role === 'admin' } : null;
+    },
+    async signUp(email, code) {
+      await wait();
+      if (code.trim() !== DEMO_SIGN_IN_CODE) throw new Error('That code is wrong or has expired. Ask for a new one.');
+      const list = profiles();
+      const e = email.trim().toLowerCase();
+      let user = list.find((x) => x.email === e);
+      const isNew = !user;
+      if (!user) {
+        user = p(`u-${Math.random().toString(36).slice(2, 8)}`, e, e.split('@')[0], '', '', list.length % 6);
+        saveProfiles([...list, user]);
+      }
+      localStorage.setItem(K_SESSION, JSON.stringify({ userId: user.id, email: e, ...(isNew ? { needsPassword: true } : {}) }));
+      emit();
+    },
+    workspacesOf: (companyId) => workspaces().filter((w) => (w.companyId ?? HOUSE_ID) === companyId),
+    companyOf,
+    addWorkspace: async (name, companyId) => (await addWorkspace(name, companyId)).id,
+    async addMe(workspaceId) {
+      const list = workspaces();
+      const w = list.find((x) => x.id === workspaceId)!;
+      const admin = Object.keys(w.members).find((id) => w.members[id] === 'admin')!;
+      w.members[me()] = 'member';
+      saveWorkspaces(list);
+      const chat = chatFor(admin, workspaceId);
+      for (const c of await chat.listConversations()) if (c.kind === 'channel' && !c.isPrivate) await chat.addMembers(c.id, [me()]).catch(() => {});
+    },
+    emailOf: (id) => profiles().find((x) => x.id === id)?.email ?? null,
+    wait,
+  });
+
   return {
     mode: 'demo',
+    companies: companies.api,
     async getSession() {
       return readSession();
     },
@@ -134,6 +183,10 @@ export function createDemoBackend(): Backend {
     },
     async setPassword() {
       await wait();
+      const s = readSession();
+      if (!s?.needsPassword) return;
+      localStorage.setItem(K_SESSION, JSON.stringify({ userId: s.userId, email: s.email }));
+      emit();
     },
     async listProfiles(workspaceId) {
       const w = workspaces().find((x) => x.id === workspaceId);
@@ -149,17 +202,16 @@ export function createDemoBackend(): Backend {
     async listWorkspaces() {
       return workspaces()
         .filter((w) => w.members[me()])
-        .map<Workspace>((w) => ({ id: w.id, name: w.name, logoUrl: w.logoUrl, myRole: w.members[me()] }));
+        .map<Workspace>((w) => ({ id: w.id, name: w.name, logoUrl: w.logoUrl, myRole: w.members[me()], company: companies.summary(w.companyId ?? HOUSE_ID) }));
     },
-    async createWorkspace(name) {
+    async createWorkspace(name, beside) {
       await wait();
-      if (profiles().find((x) => x.id === me())?.role !== 'admin') throw new Error('Only the owner can create workspaces');
+      const companyId = beside ? companyOf(beside) : HOUSE_ID;
+      if (companyId === HOUSE_ID && profiles().find((x) => x.id === me())?.role !== 'admin') throw new Error('Only the owner can create workspaces');
+      if (beside) adminOf(beside);
       const n = name.trim();
       if (!n || n.length > 60) throw new Error('Workspace names are 1 to 60 characters.');
-      const w: DemoWorkspace = { id: `w-${Math.random().toString(36).slice(2, 10)}`, name: n, logoUrl: null, members: { [me()]: 'admin' } };
-      saveWorkspaces([...workspaces(), w]);
-      await chatFor(me(), w.id).createChannel('general', false, 'Announcements and chat for everyone here.');
-      return { id: w.id, name: n, logoUrl: null, myRole: 'admin' };
+      return addWorkspace(n, companyId);
     },
     async updateWorkspace(workspaceId, patch) {
       await wait();
@@ -276,8 +328,10 @@ export function createDemoBackend(): Backend {
       await wait();
       const { list, w } = adminOf(workspaceId);
       const person = profiles().find((x) => x.email.toLowerCase() === email.trim().toLowerCase());
-      if (!person) return 'invited'; // the preview sends no email
-      if (w.members[person.id]) throw new Error('That person is already in this workspace');
+      if (person && w.members[person.id]) throw new Error('That person is already in this workspace');
+      companies.checkRoom(workspaceId);
+      // The preview sends no email. People with another company would be asked first.
+      if (!person || (companyOf(workspaceId) !== HOUSE_ID && !workspaces().some((x) => x.companyId === w.companyId && x.members[person.id]))) return 'invited';
       w.members[person.id] = 'member';
       saveWorkspaces(list);
       // Like the database: new members join the workspace's public channels.

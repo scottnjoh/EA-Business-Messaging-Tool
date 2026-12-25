@@ -523,12 +523,14 @@ function Access({ f }: { f: FileMeta }) {
 
 function Storage({ used, byGroup, className, style, label }: { used: number; byGroup(g: FileGroup): FileMeta[]; className: string; style?: CSSProperties; label: string }) {
   const sum = (g: FileGroup) => byGroup(g).reduce((n, f) => n + f.size, 0);
-  const pct = (n: number) => `${Math.min(100, (n / STORAGE_QUOTA_BYTES) * 100).toFixed(2)}%`;
+  const { workspace } = useAuth();
+  const quota = workspace?.company?.storageGb ? workspace.company.storageGb * 1024 ** 3 : STORAGE_QUOTA_BYTES;
+  const pct = (n: number) => `${Math.min(100, (n / quota) * 100).toFixed(2)}%`;
   return (
     <div className={className} style={style}>
       <small>{label}</small>
-      <div><b>{formatBytes(used)}</b> <small>of {formatBytes(STORAGE_QUOTA_BYTES)}</small></div>
-      <div className="sbar" role="img" aria-label={`${formatBytes(used)} of ${formatBytes(STORAGE_QUOTA_BYTES)} used`}>
+      <div><b>{formatBytes(used)}</b> <small>of {formatBytes(quota)}</small></div>
+      <div className="sbar" role="img" aria-label={`${formatBytes(used)} of ${formatBytes(quota)} used`}>
         {(['docs', 'images', 'audio', 'other'] as FileGroup[]).map((g) => {
           const n = sum(g);
           return n ? <i key={g} style={{ width: `max(${pct(n)}, 4px)`, background: GROUP_COLORS[g] }} /> : null;

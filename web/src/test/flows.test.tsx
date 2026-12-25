@@ -18,7 +18,7 @@ async function signIn(email = 'scotty@acme.com', password = DEMO_PASSWORD) {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  window.location.hash = '';
+  window.location.hash = '#/login';
 });
 afterEach(cleanup);
 

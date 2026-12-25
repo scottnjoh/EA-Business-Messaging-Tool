@@ -17,6 +17,7 @@ import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
 import { ProfilePanel } from './ProfilePanel';
 import { GetAppCard } from './GetApp';
+import { PlanNotice } from './Company';
 import { HomePage, NotificationsPopover } from './Home';
 import { MeetingsPage, MobileMeetings, ScheduleModal } from './Meetings';
 import { SettingsPage, type SettingsSection } from './Settings';
@@ -226,7 +227,7 @@ export function AppShell() {
               })}
             </nav>
           </div>
-          {calls.current ? null : <GetAppCard />}
+          {calls.current ? null : <><PlanNotice /><GetAppCard /></>}
           <MeCard me={me} status={myStatus} onProfile={() => setProfileId(me.id)} onSettings={() => { setProfileId(null); setTab('settings'); }} />
         </aside>
         {tab === 'calls' && calls.current ? (

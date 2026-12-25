@@ -10,7 +10,7 @@ import { shareCancelled, surfaceTitle } from '../lib/screenShare';
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  window.location.hash = '';
+  window.location.hash = '#/login';
 });
 afterEach(() => {
   cleanup();

@@ -26,6 +26,134 @@ export interface Workspace {
   logoUrl: string | null;
   /** Your role in it. */
   myRole: 'member' | 'admin';
+  /** The company it belongs to: how its plan is doing. */
+  company?: { house: boolean; state: CompanyState; trialEndsAt: string | null; storageGb: number | null };
+}
+
+/** trial and active: everything works. ended: no new people or files. suspended: read only. */
+export type CompanyState = 'active' | 'trial' | 'ended' | 'suspended';
+
+/** A plan companies can choose. Price per person per month; null = not decided yet ("ask us"). */
+export interface Plan {
+  id: string;
+  name: string;
+  summary: string;
+  priceMonth: number | null;
+  maxPeople: number | null;
+  storageGb: number;
+  listed?: boolean;
+}
+
+/** What the public website shows. */
+export interface SiteInfo {
+  signupOpen: boolean;
+  trialDays: number;
+  /** A free trial is smaller than the plan: at most this many people and GB. */
+  trialPeople: number;
+  trialGb: number;
+  currency: string;
+  contactEmail: string;
+  plans: Plan[];
+}
+
+export interface Order {
+  id: string;
+  number: string;
+  plan: string;
+  people: number;
+  months: number;
+  unitPrice: number;
+  currency: string;
+  amount: number;
+  status: 'open' | 'paid' | 'cancelled';
+  reference: string | null;
+  createdAt: string;
+  paidAt: string | null;
+  paidUntil: string | null;
+}
+
+/** "Company and billing", for a company's admins. */
+export interface CompanyOverview {
+  id: string;
+  name: string;
+  /** The company that runs EA Meet itself: no plan, limits or bills. */
+  house: boolean;
+  state: CompanyState;
+  planId: string | null;
+  trialEndsAt: string | null;
+  paidUntil: string | null;
+  people: number;
+  peopleLimit: number | null;
+  storageUsed: number;
+  storageGb: number | null;
+  /** Colleagues with this email domain may join by themselves; null = off. */
+  domain: string | null;
+  /** Your own email domain, if it can be used for that (never gmail.com and the like). */
+  myDomain: string | null;
+  paymentInstructions: string;
+  contactEmail: string;
+  orders: Order[];
+}
+
+export interface PlatformSettings {
+  signupOpen: boolean;
+  trialDays: number;
+  /** A free trial is smaller than the plan: at most this many people and GB. */
+  trialPeople: number;
+  trialGb: number;
+  currency: string;
+  paymentInstructions: string;
+  contactEmail: string;
+}
+
+/** What the platform owner sees of each company: numbers and orders, never messages. */
+export interface PlatformCompany {
+  id: string;
+  name: string;
+  country: string | null;
+  size: string | null;
+  house: boolean;
+  state: CompanyState;
+  plan: string | null;
+  people: number;
+  peopleLimit: number | null;
+  storageUsed: number;
+  trialEndsAt: string | null;
+  paidUntil: string | null;
+  createdAt: string;
+  contact: string | null;
+  orders: Order[];
+}
+
+export interface PlatformOverview {
+  settings: PlatformSettings;
+  plans: Plan[];
+  companies: PlatformCompany[];
+}
+
+/** Companies: registering, joining, paying, and the platform owner's page. */
+export interface CompaniesApi {
+  site(): Promise<SiteInfo>;
+  /** Registering starts with proving the email address is yours. */
+  sendSignUpCode(email: string): Promise<void>;
+  /** Signs you in, making the account if it's new (then you choose a password). */
+  verifySignUpCode(email: string, code: string): Promise<void>;
+  /** Returns the new company's first workspace. */
+  create(c: { name: string; country: string; size: string; plan: string }): Promise<string>;
+  /** Companies that let people with your email domain join by themselves. */
+  joinable(): Promise<{ id: string; name: string }[]>;
+  join(companyId: string): Promise<string>;
+  lookInvite(token: string): Promise<{ workspace: string; inviter: string | null }>;
+  acceptInvite(token: string): Promise<string>;
+  overview(workspaceId: string): Promise<CompanyOverview>;
+  setDomainJoin(workspaceId: string, allow: boolean): Promise<void>;
+  order(workspaceId: string, o: { plan: string; people: number; months: number }): Promise<Order>;
+  cancelOrder(workspaceId: string, orderId: string): Promise<void>;
+  platform(): Promise<PlatformOverview>;
+  savePlan(plan: Plan): Promise<void>;
+  saveSettings(s: PlatformSettings): Promise<void>;
+  companyAction(companyId: string, action: 'pause' | 'resume' | 'extend_trial'): Promise<void>;
+  markPaid(orderId: string, reference: string): Promise<void>;
 }
 
 /** The fields a person may change on their own profile. */
@@ -49,6 +177,7 @@ export type PresenceMap = Record<string, PresenceStatus>;
  */
 export interface Backend {
   readonly mode: 'server' | 'demo';
+  readonly companies: CompaniesApi;
   getSession(): Promise<Session | null>;
   onAuthChange(cb: (s: Session | null) => void): () => void;
   signIn(email: string, password: string, remember: boolean): Promise<void>;
@@ -76,7 +205,7 @@ export interface Backend {
   // ---- Workspaces (module 8) ----
   listWorkspaces(): Promise<Workspace[]>;
   /** Owner only. Returns the new workspace (you are its admin; it starts with #general). */
-  createWorkspace(name: string): Promise<Workspace>;
+  createWorkspace(name: string, besideWorkspaceId?: string): Promise<Workspace>;
   /** Workspace admins: rename, or set the logo ('' removes it). */
   updateWorkspace(workspaceId: string, patch: { name?: string; logoUrl?: string }): Promise<void>;
   /** Workspace admins: upload a logo image; returns its public URL. */
@@ -104,8 +233,9 @@ export interface Backend {
   /** Workspace admins: make someone an admin or a member. The last admin can't step down. */
   setWorkspaceRole(workspaceId: string, userId: string, role: Profile['role']): Promise<void>;
   /**
-   * Workspace admins: add someone by email. People with an account are added straight away
-   * ('added'); anyone else is emailed an invite to set a password ('invited').
+   * Workspace admins: add someone by email. Colleagues already in the company are added
+   * straight away ('added'). Anyone else is emailed an invitation ('invited'): to set a
+   * password, or, if they use EA Meet with another company, to say whether they want to join.
    */
   invite(workspaceId: string, email: string): Promise<'added' | 'invited'>;
 }

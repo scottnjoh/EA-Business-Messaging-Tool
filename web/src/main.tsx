@@ -4,6 +4,7 @@ import '@fontsource-variable/inter';
 import './styles/tailwind.css';
 import './styles/ea-meet.css';
 import './styles/app.css';
+import './styles/site.css';
 import { App } from './App';
 import { consumeAuthRedirect } from './lib/authRedirect';
 import './lib/install'; // starts listening for the browser's install prompt early

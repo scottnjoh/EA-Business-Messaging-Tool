@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
 import { Avatar } from '../ui/Avatar';
-import { WORKSPACE } from '../lib/config';
+import { runningAsApp } from '../lib/install';
 
 const YEAR = new Date().getFullYear();
 
@@ -14,9 +15,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
     <div className="login">
       <div className="lpane" aria-hidden="false">
         <span className="blob login-blob" aria-hidden="true" />
-        <div className="brand">
-          <span className="logo" style={{ margin: 0 }} aria-hidden="true">E</span>EA Meet
-        </div>
+        {runningAsApp() ? <div className="brand"><span className="logo" style={{ margin: 0 }} aria-hidden="true">E</span>EA Meet</div>
+          : <Link to="/home" className="brand" aria-label="EA Meet home"><span className="logo" style={{ margin: 0 }} aria-hidden="true">E</span>EA Meet</Link>}
         <h1>
           Conversations that <span>move work forward.</span>
         </h1>
@@ -42,7 +42,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             </small>
           </div>
         </div>
-        <div className="login-foot">© {YEAR} {WORKSPACE} · Internal use only</div>
+        <div className="login-foot">© {YEAR} EA Meet</div>
       </div>
       <main className="rpane">
         <div className="form">{children}</div>

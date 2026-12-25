@@ -23,7 +23,8 @@ check_address() {
   local a="$1" here there
   echo "$a" | grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$' \
     || { echo "Give the web address in small letters, without https://  Example: $2"; exit 1; }
-  if grep -qF "$a {" "$CADDY/Caddyfile" 2>/dev/null; then echo "$a is already the address of EA Meet itself. Use another one, for example $2"; exit 1; fi
+  # Only a real site line counts: older files hold a commented-out example of the console's.
+  if grep -qE "^[[:space:]]*${a//./\\.}[[:space:]]*\{" "$CADDY/Caddyfile" 2>/dev/null; then echo "$a is already the address of EA Meet itself. Use another one, for example $2"; exit 1; fi
   here="$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)"
   there="$(getent ahostsv4 "$a" | awk 'NR==1{print $1}' || true)"
   if [ -n "$here" ] && [ "$here" != "$there" ]; then

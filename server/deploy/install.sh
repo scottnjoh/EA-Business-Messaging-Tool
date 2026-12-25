@@ -122,10 +122,27 @@ else
   echo "EA Meet is installed, but $ADDRESS does not point at this server yet (it shows \"${THERE:-nothing}\", this server is ${HERE:-unknown})."
   echo "Add an A record for it with this server's IP address. HTTPS starts by itself a few minutes after that."
 fi
-cat <<NEXT
+ACCOUNTS="$(runuser -u postgres -- psql -At -d ea_meet -c 'select count(*) from app.users' 2>/dev/null || echo 0)"
+if [ "$ACCOUNTS" = 0 ] && [ -r /dev/tty ]; then
+  echo
+  echo "Your own account. Type your email address and press Enter to start fresh today."
+  echo "(Bringing the existing data over first instead? Press Enter alone and follow docs/MOVING-FROM-SUPABASE.md)"
+  OWNER=""; OWNER_NAME=""
+  read -r OWNER < /dev/tty || true
+  if [ -n "$OWNER" ]; then
+    echo "Your name, as people will see it:"
+    read -r OWNER_NAME < /dev/tty || true
+    runuser -u eameet -- node --env-file="$ENV" cli.mjs create-owner "$OWNER" "${OWNER_NAME:-Owner}" \
+      || echo "That did not work. Try again with:  cd $APP/server && runuser -u eameet -- node --env-file=$ENV cli.mjs create-owner you@example.com \"Your Name\""
+    echo
+    echo "Open the link above in your browser to choose your password."
+  fi
+elif [ "$ACCOUNTS" = 0 ]; then
+  cat <<NEXT
 
 Next, ONE of these:
   A fresh start - make your own account (it prints a link to choose your password):
      cd $APP/server && runuser -u eameet -- node --env-file=$ENV cli.mjs create-owner you@example.com "Your Name"
   Bringing the existing data over - do NOT create an account; follow docs/MOVING-FROM-SUPABASE.md
 NEXT
+fi

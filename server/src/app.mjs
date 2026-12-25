@@ -10,6 +10,8 @@
 //   /api/ice            relay servers for calls      /api/console   the owner's console
 import http from 'node:http';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createDb, migrate } from './db.mjs';
 import { listen } from './pg.mjs';
 import { createAuth, cleanEmail, validEmail } from './auth.mjs';
@@ -19,8 +21,11 @@ import { createFiles } from './files.mjs';
 import { createCalls } from './calls.mjs';
 import { createConsole } from './console.mjs';
 import { createCompanies } from './companies.mjs';
+import { createClients, readVersion } from './clients.mjs';
 import { loadFunctions, callFunction } from './rpc.mjs';
 import { HttpError, fromDatabase, isUuid, limiter, readJson } from './http.mjs';
+
+const CODE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mailer } = {}) {
   const db = createDb(cfg.databaseUrl, cfg.poolSize);
@@ -29,7 +34,6 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const hub = createHub(db, (...a) => log('live:', ...a));
   const files = createFiles(db, cfg);
   const calls = createCalls(db, cfg, fetchImpl);
-  const consoleApi = createConsole(db, cfg, fetchImpl);
   let functions = await loadFunctions(db);
   const listener = listen(db.opts, 'ea_meet', (p) => void hub.onDatabaseEvent(p), () => hub.resync());
   await listener.ready;
@@ -76,6 +80,13 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   }
 
   const companies = createCompanies({ db, cfg, auth, mail, needUser, ipOf, log });
+  const clients = createClients({ db, cfg, auth, mail, sendInvite, askToJoin: companies.askToJoin, stats: () => hub.stats(), log, fetchImpl });
+  const consoleApi = createConsole(db, cfg, fetchImpl, clients);
+  const checkPayments = () => clients.checkPayments().catch((e) => void log('clients: could not check payments:', e.message));
+  const hourly = setInterval(() => void checkPayments(), 3_600_000);
+  hourly.unref();
+  setTimeout(() => void checkPayments(), 90_000).unref();
+  const running = { ...readVersion(CODE_DIR), started_at: new Date().toISOString() };
 
   const routes = {
     ...companies.routes,
@@ -219,7 +230,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     'POST /api/console': async (req) => consoleApi(await needUser(req), await readJson(req)),
     'GET /api/health': async () => {
       await db.q('select 1');
-      return { ok: true, ...hub.stats() };
+      return { ok: true, ...hub.stats(), ...running };
     },
   };
 
@@ -279,6 +290,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     mail,
     files,
     sendInvite,
+    clients,
     /** After new database files were run: pick up new functions. */
     async reloadFunctions() {
       functions = await loadFunctions(db);
@@ -289,6 +301,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     }),
     async stop() {
       clearInterval(tidy);
+      clearInterval(hourly);
       listener.stop();
       hub.stop();
       const closed = new Promise((r) => server.close(r));

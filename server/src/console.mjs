@@ -7,6 +7,8 @@
 //   { action: 'promote', from: 'dev' | 'staging' } -> merges dev into staging, or staging into main
 //   { action: 'rollback', releaseId }              -> puts that lane back exactly as it was before the release
 //
+// Everything about clients (watching, bringing on board, activating, payments) is in clients.mjs.
+//
 // Only the platform owner (profiles.role = 'admin') may use it. Every promote and rollback
 // is written to public.releases, which is the console's history. Settings: GITHUB_TOKEN
 // (fine-grained, "Contents: Read and write" on this repository), GITHUB_REPO, STAGING_URL,
@@ -24,7 +26,7 @@ class GhError extends Error {
   }
 }
 
-export function createConsole(db, cfg, fetchImpl = fetch) {
+export function createConsole(db, cfg, fetchImpl = fetch, clients = null) {
   const { repo, githubToken: token } = cfg.console;
 
   async function gh(path, init = {}) {
@@ -87,6 +89,8 @@ export function createConsole(db, cfg, fetchImpl = fetch) {
   return async function handle(user, body) {
     const prof = await db.one('select role, full_name from public.profiles where id = $1', [user.id]);
     if (prof?.role !== 'admin') throw new HttpError(403, 'Only the platform owner can open the console.');
+    const act = clients && Object.hasOwn(clients.actions, String(body.action)) ? clients.actions[body.action] : null;
+    if (act) return act(user, body);
     const byName = prof.full_name || user.email || 'Owner';
     try {
       if (body.action === 'status') {
@@ -99,7 +103,7 @@ export function createConsole(db, cfg, fetchImpl = fetch) {
             lane,
             name: NAMES[lane],
             head: heads[i],
-            url: lane === 'main' ? cfg.console.productionUrl || null : lane === 'staging' ? cfg.console.stagingUrl || null : null,
+            url: lane === 'main' ? cfg.console.productionUrl || null : lane === 'staging' ? cfg.console.stagingUrl || null : cfg.console.developmentUrl || null,
             promoteTo: next ?? null,
             waiting: target && heads[i] ? await waiting(target, lane) : null,
           };

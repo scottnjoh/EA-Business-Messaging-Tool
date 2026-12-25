@@ -57,9 +57,12 @@ export function loadConfig(env = process.env) {
     console: {
       githubToken: env.GITHUB_TOKEN || '',
       repo: env.GITHUB_REPO || 'scottnjoh/EA-Business-Messaging-Tool',
+      developmentUrl: trimUrl(env.DEVELOPMENT_URL),
       stagingUrl: trimUrl(env.STAGING_URL),
       productionUrl: trimUrl(env.PRODUCTION_URL) || appUrl,
     },
+    /** Written by deploy/backup.sh after each backup, so the console can show when the last one was. */
+    backupStamp: env.BACKUP_STAMP || '/etc/ea-meet/last-backup',
     livekit: { url: env.LIVEKIT_URL || '', key: env.LIVEKIT_API_KEY || '', secret: env.LIVEKIT_API_SECRET || '' },
   };
   if (cfg.mail.mode !== 'none' && cfg.mail.mode !== 'file' && !cfg.mail.from) problems.push('MAIL_FROM is not set (the address emails are sent from)');

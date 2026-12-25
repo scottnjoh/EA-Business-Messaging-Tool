@@ -78,6 +78,43 @@ export const templates = {
       footer: 'Keep this email as your receipt.',
     }),
   }),
+  /** For someone who already has an account: their new company was set up for them. */
+  companyReady: ({ company, link }) => ({
+    subject: `${plain(company)} is ready on EA Meet`,
+    ...layout({
+      heading: `${plain(company)} is ready`,
+      lines: ['Your company was set up on EA Meet, and you are its admin.', 'Sign in as usual. You will find it in the list of workspaces at the top left, where you can also invite your colleagues.'],
+      button: 'Open EA Meet',
+      link,
+      footer: 'You got this email because EA Meet set up this company with your address. If that’s a mistake, reply to the person who set it up.',
+    }),
+  }),
+  ending: ({ company, endsAt, trial, link }) => ({
+    subject: `Your EA Meet ${trial ? 'free trial' : 'plan'} ends on ${date(endsAt)}`,
+    ...layout({
+      heading: `${trial ? 'Your free trial' : 'Your plan'} ends on ${date(endsAt)}`,
+      lines: [`${plain(company)} can keep using EA Meet by ${trial ? 'choosing a plan' : 'renewing its plan'} before then.`, 'Without a paid plan the account is paused some days later: everyone can still read, but not send messages, call or share files. Nothing is deleted.'],
+      button: 'Open Company and billing',
+      link,
+      footer: 'If you have already paid, you can ignore this email.',
+    }),
+  }),
+  paused: ({ company, unpaid, link }) => ({
+    subject: `${plain(company)} is paused on EA Meet`,
+    ...layout({
+      heading: 'Your account is paused',
+      lines: [unpaid ? `The plan for ${plain(company)} has ended and wasn’t renewed.` : `EA Meet has paused the account of ${plain(company)}.`,
+        'Everyone can still read, but not send messages, call or share files. Nothing is deleted.',
+        unpaid ? 'It starts again as soon as we have received your payment.' : 'Please contact EA Meet to start it again.'],
+      button: 'Open Company and billing',
+      link,
+      footer: 'You got this email because you are an admin of this company.',
+    }),
+  }),
+  active: ({ company, link }) => ({
+    subject: `${plain(company)} is active again on EA Meet`,
+    ...layout({ heading: 'Your account is active again', lines: [`Everyone at ${plain(company)} can use EA Meet as before.`], button: 'Open EA Meet', link, footer: 'You got this email because you are an admin of this company.' }),
+  }),
   invite: ({ link, workspace, inviter }) => ({
     subject: `You’re invited to ${plain(workspace) || 'EA Meet'}`,
     ...layout({

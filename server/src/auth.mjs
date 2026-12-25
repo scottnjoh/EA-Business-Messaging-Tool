@@ -41,6 +41,7 @@ export function createAuth(db) {
     return { token, user: toUser(u) };
   }
 
+  let seen = { day: '', users: new Set() };
   return {
     /** Who a token belongs to, or null. */
     async userFor(token) {
@@ -56,6 +57,13 @@ export function createAuth(db) {
         return null;
       }
       // Using the app keeps you signed in.
+      const today = new Date().toISOString().slice(0, 10);
+      if (seen.day !== today) seen = { day: today, users: new Set() };
+      if (!seen.users.has(r.id)) {
+        // Counted once a day, for the console's "active people".
+        await db.q('insert into app.active_days (day, user_id) values ($1::date, $2) on conflict do nothing', [today, r.id]);
+        seen.users.add(r.id);
+      }
       if (r.stale) await db.q(`update app.sessions set last_used_at = now(), expires_at = now() + $2::interval where token_hash = $1`, [h, `${SESSION_DAYS} days`]);
       const user = { ...toUser(r), tokenHash: h };
       cache.set(h, { user, until: Date.now() + 30_000 });

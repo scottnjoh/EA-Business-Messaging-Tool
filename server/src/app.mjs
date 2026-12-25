@@ -1,0 +1,280 @@
+// The EA Meet server: every web address it answers, in one place.
+//
+//   /api/auth/...       sign in, sign out, email links, passwords
+//   /api/rpc/<name>     everything the app reads and changes (database functions, run as you)
+//   /api/events         live updates (one connection per open app)
+//   /api/realtime/...   typing, online/away, call signalling
+//   /api/files/...      shared files      /api/avatars, /api/media/...   pictures
+//   /api/invite         admins invite someone by email
+//   /api/ice            relay servers for calls      /api/console   the owner's console
+import http from 'node:http';
+import fs from 'node:fs';
+import { createDb, migrate } from './db.mjs';
+import { listen } from './pg.mjs';
+import { createAuth, cleanEmail, validEmail } from './auth.mjs';
+import { createMailer, templates } from './mail.mjs';
+import { createHub } from './realtime.mjs';
+import { createFiles } from './files.mjs';
+import { createCalls } from './calls.mjs';
+import { createConsole } from './console.mjs';
+import { loadFunctions, callFunction } from './rpc.mjs';
+import { HttpError, fromDatabase, isUuid, limiter, readJson } from './http.mjs';
+
+export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mailer } = {}) {
+  const db = createDb(cfg.databaseUrl, cfg.poolSize);
+  const auth = createAuth(db);
+  const mail = mailer ?? createMailer(cfg.mail, cfg.dataDir);
+  const hub = createHub(db, (...a) => log('live:', ...a));
+  const files = createFiles(db, cfg);
+  const calls = createCalls(db, cfg, fetchImpl);
+  const consoleApi = createConsole(db, cfg, fetchImpl);
+  let functions = await loadFunctions(db);
+  const listener = listen(db.opts, 'ea_meet', (p) => void hub.onDatabaseEvent(p), () => hub.resync());
+  await listener.ready;
+  const anyTries = limiter(600, 60_000); // per address, across everything (a runaway script, not a person)
+  const tidy = setInterval(() => void auth.cleanUp().catch(() => {}), 6 * 3_600_000);
+  tidy.unref();
+
+  const ipOf = (req) => {
+    const fwd = cfg.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() : '';
+    return fwd || req.socket.remoteAddress || '';
+  };
+  const cors = (req) => {
+    const origin = req.headers.origin;
+    return origin && cfg.allowedOrigins.includes(origin)
+      ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS', 'Access-Control-Max-Age': '600' }
+      : { Vary: 'Origin' };
+  };
+  const send = (req, res, status, body) => {
+    const text = JSON.stringify(body ?? null);
+    res.writeHead(status, { ...cors(req), 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Length': Buffer.byteLength(text) });
+    res.end(text);
+  };
+  const needUser = async (req) => {
+    const user = await auth.fromRequest(req);
+    if (!user) throw new HttpError(401, 'Please sign in again.');
+    return user;
+  };
+  const link = (route, token) => `${cfg.appUrl}/#${route}?token_hash=${encodeURIComponent(token)}`;
+
+  /** Emails an invite link to an account that has not chosen a password yet. */
+  async function sendInvite(userId, email, workspaceId, inviterId) {
+    const { token } = await auth.emailToken(userId, 'invite');
+    const names = await db.one(
+      'select (select name from public.workspaces where id = $1) as workspace, (select full_name from public.profiles where id = $2) as inviter',
+      [workspaceId, inviterId]);
+    await mail.send({ to: email, ...templates.invite({ link: link('/accept-invite', token), workspace: names?.workspace, inviter: names?.inviter }) });
+  }
+
+  const routes = {
+    // ---------------------------------------------------------------- Sign-in
+    'POST /api/auth/sign-in': async (req) => {
+      const b = await readJson(req);
+      return auth.signIn(b.email, b.password, ipOf(req), req.headers['user-agent']);
+    },
+    'GET /api/auth/session': async (req) => {
+      const u = await needUser(req);
+      return { user: { id: u.id, email: u.email, needsPassword: u.needsPassword } };
+    },
+    'POST /api/auth/sign-out': async (req) => {
+      const u = await needUser(req);
+      await auth.signOut(u.tokenHash);
+      hub.drop(u.id, u.tokenHash);
+      return { ok: true };
+    },
+    'POST /api/auth/sign-out-everywhere': async (req) => {
+      const u = await needUser(req);
+      await auth.signOutEverywhere(u.id);
+      hub.drop(u.id);
+      return { ok: true };
+    },
+    // Emails a one-time sign-in link and code. Says the same whether or not the email has an account.
+    'POST /api/auth/email-link': async (req) => {
+      const email = cleanEmail((await readJson(req)).email);
+      if (!validEmail(email)) return { ok: true };
+      if (!auth.maySend(email)) throw new HttpError(429, 'Too many sign-in emails. Wait a minute and try again.');
+      const u = await db.one('select id from app.users where email = $1', [email]);
+      if (u) {
+        const { token, code } = await auth.emailToken(u.id, 'signin');
+        await mail.send({ to: email, ...templates.signin({ link: `${cfg.appUrl}/#access_token=${encodeURIComponent(token)}&type=magiclink`, code }) })
+          .catch((e) => log('mail: sign-in link failed:', e.message));
+      }
+      return { ok: true };
+    },
+    'POST /api/auth/verify-code': async (req) => {
+      const b = await readJson(req);
+      return auth.verifyCode(b.email, b.code, req.headers['user-agent']);
+    },
+    // Emails a password-reset link. Always answers the same.
+    'POST /api/auth/recover': async (req) => {
+      const email = cleanEmail((await readJson(req)).email);
+      if (!validEmail(email) || !auth.maySend(email)) return { ok: true };
+      const u = await db.one('select id from app.users where email = $1', [email]);
+      if (u) {
+        const { token } = await auth.emailToken(u.id, 'recovery');
+        await mail.send({ to: email, ...templates.recovery({ link: link('/reset-password', token) }) }).catch((e) => log('mail: reset link failed:', e.message));
+      }
+      return { ok: true };
+    },
+    // The person pressed the button on an invite or reset page (or arrived from a sign-in link).
+    'POST /api/auth/open-link': async (req) => {
+      const b = await readJson(req);
+      const kinds = b.type === 'invite' ? ['invite'] : b.type === 'recovery' ? ['recovery'] : b.type === 'signin' ? ['signin'] : [];
+      const s = await auth.openLink(b.token, kinds, req.headers['user-agent']);
+      return { token: s.token, user: s.user };
+    },
+    'POST /api/auth/password': async (req) => {
+      const u = await needUser(req);
+      await auth.setPassword(u.id, (await readJson(req)).password);
+      return { ok: true };
+    },
+
+    // ---------------------------------------------------------------- Live updates
+    'POST /api/realtime/typing': async (req) => {
+      const u = await needUser(req);
+      await hub.typing(u, (await readJson(req)).conversationId);
+      return { ok: true };
+    },
+    'POST /api/realtime/presence': async (req) => {
+      const u = await needUser(req);
+      const b = await readJson(req);
+      hub.setStatus(u, b.cid, b.status);
+      return { ok: true };
+    },
+    'POST /api/realtime/call-join': async (req) => {
+      const u = await needUser(req);
+      const b = await readJson(req);
+      await hub.joinCall(u, b.cid, b.callId);
+      return { ok: true };
+    },
+    'POST /api/realtime/call-leave': async (req) => {
+      const u = await needUser(req);
+      const b = await readJson(req);
+      hub.leaveCall(u, b.cid, b.callId);
+      return { ok: true };
+    },
+    'POST /api/realtime/call-signal': async (req) => {
+      const u = await needUser(req);
+      const b = await readJson(req);
+      hub.signal(u, b.cid, b.callId, b.m);
+      return { ok: true };
+    },
+
+    // ---------------------------------------------------------------- People
+    'POST /api/avatars': async (req) => ({ url: await files.avatar(req, await needUser(req)) }),
+    // Workspace admins add someone by email who has no account yet.
+    'POST /api/invite': async (req) => {
+      const u = await needUser(req);
+      const b = await readJson(req);
+      const email = cleanEmail(b.email);
+      if (!isUuid(b.workspaceId)) throw new HttpError(400, 'Bad workspace');
+      const { rows } = await db.asUser(u.id, (c) => c.query('select public.is_ws_admin($1) as ok', [b.workspaceId]));
+      if (!rows[0]?.ok) throw new HttpError(403, 'Only workspace admins can invite people');
+      if (!validEmail(email)) throw new HttpError(400, 'Enter a valid email address');
+      if (!mail.ready) throw new HttpError(503, 'Email is not set up on the server yet, so invites can’t be sent.');
+      const existing = await db.one('select id, password_set, last_sign_in_at from app.users where email = $1', [email]);
+      if (existing && (existing.password_set || existing.last_sign_in_at)) throw new HttpError(409, 'That person already has an account. Add them again in a minute.');
+      // Their profile is made by the database when the account is added; then put them in the workspace.
+      const id = existing?.id ?? (await db.one('insert into app.users (email, invited_at) values ($1, now()) returning id', [email])).id;
+      await db.q('insert into public.workspace_members (workspace_id, user_id) values ($1, $2) on conflict do nothing', [b.workspaceId, id]);
+      try {
+        await sendInvite(id, email, b.workspaceId, u.id);
+      } catch (e) {
+        log('mail: invite failed:', e.message);
+        throw new HttpError(502, 'Could not send the invite email. Check the server’s email settings, then invite them again.');
+      }
+      return { ok: true };
+    },
+
+    // ---------------------------------------------------------------- Calls, console
+    'GET /api/ice': async (req) => calls.iceServers(await needUser(req)),
+    'POST /api/call-token': async (req) => calls.livekitToken(await needUser(req), (await readJson(req)).callId),
+    'POST /api/console': async (req) => consoleApi(await needUser(req), await readJson(req)),
+    'GET /api/health': async () => {
+      await db.q('select 1');
+      return { ok: true, ...hub.stats() };
+    },
+  };
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://x');
+    const p = url.pathname;
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204, cors(req));
+      return void res.end();
+    }
+    if (!anyTries.hit(ipOf(req))) throw new HttpError(429, 'Too many requests. Wait a moment.');
+    let m;
+    // Public pictures and signed file links need no sign-in.
+    if ((req.method === 'GET' || req.method === 'HEAD') && (m = /^\/api\/media\/avatars\/(.+)$/.exec(p))) return files.media(req, res, m[1]);
+    if ((req.method === 'GET' || req.method === 'HEAD') && (m = /^\/api\/files\/([^/]+)\/content$/.exec(p))) return files.serve(req, res, m[1], url.searchParams);
+
+    const route = routes[`${req.method} ${p}`];
+    if (route) return send(req, res, 200, await route(req));
+
+    if (req.method === 'GET' && p === '/api/events') return hub.open(req, res, await needUser(req), cors(req));
+    if (req.method === 'POST' && (m = /^\/api\/rpc\/([a-z_][a-z0-9_]*)$/.exec(p))) {
+      const user = await needUser(req);
+      return send(req, res, 200, await callFunction(db, functions, user.id, m[1], await readJson(req)));
+    }
+    if (req.method === 'PUT' && (m = /^\/api\/files\/([^/]+)\/content$/.exec(p))) {
+      await files.upload(req, await needUser(req), m[1]);
+      return send(req, res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/files\/([^/]+)\/url$/.exec(p))) {
+      const user = await needUser(req);
+      return send(req, res, 200, { url: await files.link(user, m[1], (await readJson(req)).inline) });
+    }
+    if (req.method === 'POST' && (m = /^\/api\/workspaces\/([^/]+)\/logo$/.exec(p))) {
+      return send(req, res, 200, { url: await files.logo(req, await needUser(req), m[1]) });
+    }
+    throw new HttpError(404, 'Not found');
+  }
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((e) => {
+      const known = e instanceof HttpError ? e : fromDatabase(e);
+      if (!known) log('error:', req.method, req.url.split('?')[0], e.stack || e.message);
+      else if (e !== known && known.message === 'Bad request') log('refused:', req.url.split('?')[0], e.message); // malformed input, or a bug
+      if (res.headersSent) return void res.destroy();
+      send(req, res, known?.status ?? 500, { error: known?.message ?? 'Something went wrong on the server. Try again.', ...(known?.extra ?? {}) });
+    });
+  });
+  server.requestTimeout = 120_000; // uploads on slow lines
+  server.headersTimeout = 30_000;
+  server.keepAliveTimeout = 65_000;
+
+  return {
+    server,
+    db,
+    auth,
+    hub,
+    mail,
+    sendInvite,
+    /** After new database files were run: pick up new functions. */
+    async reloadFunctions() {
+      functions = await loadFunctions(db);
+    },
+    start: () => new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(cfg.port, cfg.host, () => resolve(server.address()));
+    }),
+    async stop() {
+      clearInterval(tidy);
+      listener.stop();
+      hub.stop();
+      const closed = new Promise((r) => server.close(r));
+      server.closeAllConnections?.();
+      await closed;
+      await db.end();
+    },
+  };
+}
+
+/** Makes sure the data folder exists and can be written, before anything else relies on it. */
+export function checkDataDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.accessSync(dir, fs.constants.W_OK);
+}
+
+export { migrate };

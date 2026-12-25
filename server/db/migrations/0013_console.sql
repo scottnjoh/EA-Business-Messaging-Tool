@@ -1,8 +1,8 @@
--- Module 14: the platform console's release history.
+-- The platform console's release history.
 --
 -- Every time the owner moves code from Development to Staging, or Staging to Production, or rolls a
--- lane back, the "console" Edge Function writes a row here. Only the owner can read it, and only the
--- function (with the server key) can write it.
+-- lane back, the EA Meet server writes a row here. Only the owner can read it, and only the
+-- server can write it.
 
 create table if not exists public.releases (
   id               uuid primary key default gen_random_uuid(),
@@ -27,7 +27,7 @@ create index if not exists releases_created on public.releases (created_at desc)
 alter table public.releases enable row level security;
 
 drop policy if exists releases_owner_read on public.releases;
-create policy releases_owner_read on public.releases for select to authenticated using (public.is_owner());
+create policy releases_owner_read on public.releases for select to ea_user using (public.is_owner());
 
-revoke insert, update, delete on public.releases from anon, authenticated;
-grant select on public.releases to authenticated;
+revoke insert, update, delete on public.releases from ea_user;
+grant select on public.releases to ea_user;

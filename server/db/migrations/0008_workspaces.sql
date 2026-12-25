@@ -14,8 +14,8 @@
 create table public.workspaces (
   id         uuid primary key default gen_random_uuid(),
   name       text not null check (char_length(btrim(name)) between 1 and 60),
-  logo_url   text check (logo_url ~ '^https://' and char_length(logo_url) <= 500),
-  created_by uuid references public.profiles (id) on delete set null default auth.uid(),
+  logo_url   text check (logo_url ~ '^https?://' and char_length(logo_url) <= 500),
+  created_by uuid references public.profiles (id) on delete set null default app.uid(),
   created_at timestamptz not null default now()
 );
 
@@ -35,17 +35,17 @@ comment on column public.profiles.role is 'admin = owner: may create workspaces.
 -- The owner: may create workspaces.
 create function public.is_owner() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.profiles where id = (select auth.uid()) and role = 'admin');
+  select exists (select 1 from public.profiles where id = (select app.uid()) and role = 'admin');
 $$;
 
 create function public.is_ws_member(ws uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.workspace_members where workspace_id = ws and user_id = (select auth.uid()));
+  select exists (select 1 from public.workspace_members where workspace_id = ws and user_id = (select app.uid()));
 $$;
 
 create function public.is_ws_admin(ws uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.workspace_members where workspace_id = ws and user_id = (select auth.uid()) and role = 'admin');
+  select exists (select 1 from public.workspace_members where workspace_id = ws and user_id = (select app.uid()) and role = 'admin');
 $$;
 
 -- Do I share at least one workspace with this person?
@@ -53,14 +53,14 @@ create function public.shares_workspace(other uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from public.workspace_members a join public.workspace_members b using (workspace_id)
-    where a.user_id = (select auth.uid()) and b.user_id = other
+    where a.user_id = (select app.uid()) and b.user_id = other
   );
 $$;
 
 -- Kept for older callers: am I an admin of any workspace?
 create or replace function public.is_workspace_admin() returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.workspace_members where user_id = (select auth.uid()) and role = 'admin');
+  select exists (select 1 from public.workspace_members where user_id = (select app.uid()) and role = 'admin');
 $$;
 
 -- ---------- Conversations belong to a workspace ----------
@@ -132,7 +132,7 @@ create trigger profiles_first_owner after insert on public.profiles
 create function public.create_workspace(ws_name text) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
-  me uuid := auth.uid();
+  me uuid := app.uid();
   ws uuid;
 begin
   if not public.is_owner() then raise exception 'Only the owner can create workspaces'; end if;
@@ -178,7 +178,7 @@ create function public.remove_workspace_member(ws uuid, member uuid) returns voi
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.is_ws_admin(ws) then raise exception 'Only workspace admins can remove people'; end if;
-  if member = auth.uid() then raise exception 'You can’t remove yourself'; end if;
+  if member = app.uid() then raise exception 'You can’t remove yourself'; end if;
   if exists (select 1 from public.workspace_members where workspace_id = ws and user_id = member and role = 'admin')
      and (select count(*) from public.workspace_members where workspace_id = ws and role = 'admin') <= 1 then
     raise exception 'The workspace needs at least one admin';
@@ -213,7 +213,7 @@ language sql stable security definer set search_path = '' as $$
     select 1 from public.conversations c
     where c.id = conv and c.kind <> 'dm' and (
       exists (select 1 from public.conversation_members m
-              where m.conversation_id = c.id and m.user_id = (select auth.uid()) and m.role = 'admin')
+              where m.conversation_id = c.id and m.user_id = (select app.uid()) and m.role = 'admin')
       or public.is_ws_admin(c.workspace_id)
     )
   );
@@ -223,7 +223,7 @@ drop function public.open_dm(uuid);
 create function public.open_dm(ws uuid, other uuid) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
-  me  uuid := auth.uid();
+  me  uuid := app.uid();
   key text;
   cid uuid;
 begin
@@ -256,7 +256,7 @@ create function public.create_group(
 ) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
-  me  uuid := auth.uid();
+  me  uuid := app.uid();
   cid uuid;
 begin
   if me is null then raise exception 'Not signed in'; end if;
@@ -279,9 +279,9 @@ declare cid uuid;
 begin
   if not public.is_ws_admin(ws) then raise exception 'Only workspace admins can create channels'; end if;
   insert into public.conversations (workspace_id, kind, name, topic, is_private, created_by)
-  values (ws, 'channel', lower(btrim(channel_name)), nullif(btrim(description), ''), is_private, auth.uid())
+  values (ws, 'channel', lower(btrim(channel_name)), nullif(btrim(description), ''), is_private, app.uid())
   returning id into cid;
-  insert into public.conversation_members (conversation_id, user_id, role) values (cid, auth.uid(), 'admin');
+  insert into public.conversation_members (conversation_id, user_id, role) values (cid, app.uid(), 'admin');
   -- Public channels: everyone in the workspace joins.
   if not is_private then
     insert into public.conversation_members (conversation_id, user_id)
@@ -297,7 +297,7 @@ begin
                  where id = conv and kind <> 'dm' and not is_private and public.is_ws_member(workspace_id)) then
     raise exception 'You can only join public channels and groups in your workspace';
   end if;
-  insert into public.conversation_members (conversation_id, user_id) values (conv, auth.uid())
+  insert into public.conversation_members (conversation_id, user_id) values (conv, app.uid())
   on conflict do nothing;
 end $$;
 
@@ -328,65 +328,54 @@ alter table public.workspaces enable row level security;
 alter table public.workspace_members enable row level security;
 
 create policy "members see their workspaces" on public.workspaces
-  for select to authenticated using (public.is_ws_member(id));
+  for select to ea_user using (public.is_ws_member(id));
 create policy "members see workspace members" on public.workspace_members
-  for select to authenticated using (public.is_ws_member(workspace_id));
+  for select to ea_user using (public.is_ws_member(workspace_id));
 
 -- You see your own profile and the people you share a workspace with.
 drop policy "members read profiles" on public.profiles;
 create policy "read profiles in my workspaces" on public.profiles
-  for select to authenticated using (id = (select auth.uid()) or public.shares_workspace(id));
+  for select to ea_user using (id = (select app.uid()) or public.shares_workspace(id));
 
 -- Public channels and groups are visible only inside their workspace.
 drop policy "see own or public conversations" on public.conversations;
 create policy "see own or public conversations" on public.conversations
-  for select to authenticated
+  for select to ea_user
   using (public.is_member(id) or (kind <> 'dm' and not is_private and public.is_ws_member(workspace_id)));
 
 drop policy "see members of my or public conversations" on public.conversation_members;
 create policy "see members of my or public conversations" on public.conversation_members
-  for select to authenticated
+  for select to ea_user
   using (
     public.is_member(conversation_id)
     or exists (select 1 from public.conversations c
                where c.id = conversation_id and c.kind <> 'dm' and not c.is_private and public.is_ws_member(c.workspace_id))
   );
 
--- Workspace logos live in the public avatars bucket at workspaces/<workspace id>/...
-create function public.can_edit_workspace_logo(object_name text) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select (storage.foldername(object_name))[1] = 'workspaces' and exists (
-    select 1 from public.workspace_members
-    where workspace_id::text = (storage.foldername(object_name))[2] and user_id = (select auth.uid()) and role = 'admin'
-  );
-$$;
-create policy "workspace admins upload logos" on storage.objects
-  for insert to authenticated
-  with check (bucket_id = 'avatars' and public.can_edit_workspace_logo(name));
+-- Workspace logos are image files kept by the EA Meet server, next to the avatars. The
+-- server only accepts one from an admin of that workspace (it asks is_ws_admin()).
 
 -- ---------- Access ----------
 
-revoke all on public.workspaces, public.workspace_members from anon, authenticated;
-grant select on public.workspaces, public.workspace_members to authenticated;
-grant all on public.workspaces, public.workspace_members to service_role;
+revoke all on public.workspaces, public.workspace_members from ea_user;
+grant select on public.workspaces, public.workspace_members to ea_user;
 
-revoke execute on function public.on_workspace_member_added(), public.on_first_profile() from public, anon, authenticated;
+revoke execute on function public.on_workspace_member_added(), public.on_first_profile() from public, ea_user;
 revoke execute on function
   public.is_owner(), public.is_ws_member(uuid), public.is_ws_admin(uuid), public.shares_workspace(uuid),
   public.create_workspace(text), public.update_workspace(uuid, text, text),
   public.add_workspace_member(uuid, text), public.remove_workspace_member(uuid, uuid),
   public.set_workspace_role(uuid, uuid, text), public.open_dm(uuid, uuid),
   public.create_group(uuid, text, boolean, uuid[], text, boolean, boolean, boolean),
-  public.create_channel(uuid, text, boolean, text), public.storage_used(uuid), public.can_edit_workspace_logo(text)
-from public, anon;
+  public.create_channel(uuid, text, boolean, text), public.storage_used(uuid)
+from public;
 grant execute on function
   public.is_owner(), public.is_ws_member(uuid), public.is_ws_admin(uuid), public.shares_workspace(uuid),
   public.create_workspace(text), public.update_workspace(uuid, text, text),
   public.add_workspace_member(uuid, text), public.remove_workspace_member(uuid, uuid),
   public.set_workspace_role(uuid, uuid, text), public.open_dm(uuid, uuid),
   public.create_group(uuid, text, boolean, uuid[], text, boolean, boolean, boolean),
-  public.create_channel(uuid, text, boolean, text), public.storage_used(uuid), public.can_edit_workspace_logo(text)
-to authenticated;
+  public.create_channel(uuid, text, boolean, text), public.storage_used(uuid)
+to ea_user;
 
 alter table public.workspace_members replica identity full;
-alter publication supabase_realtime add table public.workspaces, public.workspace_members;

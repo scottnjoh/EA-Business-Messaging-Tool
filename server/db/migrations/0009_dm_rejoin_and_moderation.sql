@@ -6,7 +6,7 @@
 create or replace function public.open_dm(ws uuid, other uuid) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
-  me  uuid := auth.uid();
+  me  uuid := app.uid();
   key text;
   cid uuid;
 begin
@@ -43,7 +43,7 @@ begin
   select * into m from public.messages where id = mid;
   if m.id is null or not public.is_member(m.conversation_id) then raise exception 'No such message'; end if;
   if m.deleted_at is not null then return; end if;
-  if m.author_id <> auth.uid() and not public.can_moderate(m.conversation_id) then
+  if m.author_id <> app.uid() and not public.can_moderate(m.conversation_id) then
     raise exception 'Only the sender or an admin can delete this message';
   end if;
   update public.messages set deleted_at = now() where id = mid;
@@ -55,11 +55,11 @@ declare f public.files;
 begin
   select * into f from public.files where id = fid and deleted_at is null;
   if f.id is null or not public.is_member(f.conversation_id) then raise exception 'No such file'; end if;
-  if f.uploader_id <> auth.uid() and not public.can_moderate(f.conversation_id) then
+  if f.uploader_id <> app.uid() and not public.can_moderate(f.conversation_id) then
     raise exception 'Only the person who shared it or an admin can delete this file';
   end if;
   update public.files set deleted_at = now() where id = fid;
 end $$;
 
-revoke execute on function public.can_moderate(uuid), public.delete_message(uuid), public.delete_file(uuid) from public, anon;
-grant execute on function public.can_moderate(uuid), public.delete_message(uuid), public.delete_file(uuid) to authenticated;
+revoke execute on function public.can_moderate(uuid), public.delete_message(uuid), public.delete_file(uuid) from public;
+grant execute on function public.can_moderate(uuid), public.delete_message(uuid), public.delete_file(uuid) to ea_user;

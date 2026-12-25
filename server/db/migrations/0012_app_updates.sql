@@ -1,9 +1,9 @@
--- Migration 13: the #ea-meet-updates channel.
+-- The #ea-meet-updates channel.
 --
 -- Every workspace gets a channel where "what's new in EA Meet" is posted. Only admins can
 -- post in it; everyone in the workspace is in it and gets the usual new-message alerts.
--- New posts come from GitHub each time an update goes live (.github/workflows/announce-update.yml),
--- through post_app_update(), which only the server key may call. Posts appear as the owner.
+-- New posts are made by the EA Meet server each time an update goes live (server/deploy/update.sh),
+-- through post_app_update(), which only the server itself may call. Posts appear as the owner.
 --
 -- Safe to run more than once.
 
@@ -48,10 +48,13 @@ begin
   end loop;
   return posted;
 end $$;
-revoke execute on function public.post_app_update(text, text) from public, anon, authenticated;
-grant execute on function public.post_app_update(text, text) to service_role;
+revoke execute on function public.post_app_update(text, text) from public, ea_user;
 
--- Create the channel now, with a first post.
-select public.post_app_update(
-  E'👋 Welcome to #ea-meet-updates\n\nEach time EA Meet gets an update, a note about what''s new appears here.',
-  'welcome') as channels_created;
+-- Create the channel now, with a first post (once there is an owner account to post as).
+do $$ begin
+  if exists (select 1 from public.profiles where role = 'admin') then
+    perform public.post_app_update(
+      E'👋 Welcome to #ea-meet-updates\n\nEach time EA Meet gets an update, a note about what''s new appears here.',
+      'welcome');
+  end if;
+end $$;

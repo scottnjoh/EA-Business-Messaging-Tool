@@ -1,0 +1,158 @@
+#!/usr/bin/env node
+// EA Meet server tools. Run on the server, with the same settings as the server itself:
+//
+//   node --env-file=/etc/ea-meet/env cli.mjs <command>
+//
+//   check                          are the settings, database, data folder and email all right?
+//   migrate                        bring the database up to date
+//   create-owner <email> [name]    make the first account (the owner) and print its set-password link
+//   password-link <email>          print a one-time link to choose a new password (if email is down)
+//   announce --from <sha> --to <sha> | --message "text"
+//                                  post "what's new" in #ea-meet-updates
+//   import-supabase <folder>       load a copy made by scripts/export-from-supabase.mjs (docs/MOVING-FROM-SUPABASE.md)
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import { loadConfig } from './src/config.mjs';
+import { createDb, migrate } from './src/db.mjs';
+import { createAuth, cleanEmail, validEmail } from './src/auth.mjs';
+import { createMailer } from './src/mail.mjs';
+import { importSupabase } from './src/import.mjs';
+
+const [cmd, ...args] = process.argv.slice(2);
+const flag = (name) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const fail = (m) => {
+  console.error(m);
+  process.exit(1);
+};
+
+let cfg;
+try {
+  cfg = loadConfig();
+} catch (e) {
+  fail(e.message);
+}
+const db = createDb(cfg.databaseUrl, 2);
+const auth = createAuth(db);
+
+async function userByEmail(email) {
+  return db.one('select id, email from app.users where email = $1', [cleanEmail(email)]);
+}
+
+const commands = {
+  async check() {
+    const ok = (label, detail = '') => console.log(`  ok   ${label}${detail ? `: ${detail}` : ''}`);
+    const bad = (label, detail) => {
+      console.log(`  FAIL ${label}: ${detail}`);
+      process.exitCode = 1;
+    };
+    console.log('EA Meet server check');
+    ok('settings', `${cfg.publicUrl} (app at ${cfg.appUrl})`);
+    try {
+      const v = await db.one('select version() as v, current_user as u, current_database() as d');
+      ok('database', `${v.v.split(' ').slice(0, 2).join(' ')}, signed in as ${v.u} to ${v.d}`);
+      const m = await db.one("select to_regclass('app.migrations') as t");
+      if (!m.t) bad('database files', 'not run yet: run "migrate"');
+      else {
+        const n = await db.one('select count(*)::int as n from app.migrations');
+        const have = fs.readdirSync(new URL('./db/migrations', import.meta.url)).filter((f) => f.endsWith('.sql')).length;
+        if (n.n < have) bad('database files', `${have - n.n} not run yet: run "migrate"`);
+        else ok('database files', `${n.n} applied`);
+        const u = await db.one('select count(*)::int as n from app.users');
+        ok('accounts', String(u.n) + (u.n ? '' : ' (make the first one with "create-owner")'));
+      }
+    } catch (e) {
+      bad('database', e.message);
+    }
+    try {
+      fs.mkdirSync(cfg.dataDir, { recursive: true });
+      const probe = `${cfg.dataDir}/.write-test`;
+      fs.writeFileSync(probe, 'x');
+      fs.rmSync(probe);
+      const s = fs.statfsSync(cfg.dataDir);
+      ok('data folder', `${cfg.dataDir}, ${(Number(s.bavail) * Number(s.bsize) / 1024 ** 3).toFixed(1)} GB free`);
+    } catch (e) {
+      bad('data folder', e.message);
+    }
+    if (cfg.mail.mode === 'none') bad('email', 'not set up: set MAILERSEND_API_TOKEN, or SMTP_HOST, SMTP_USER and SMTP_PASS');
+    else ok('email', `${cfg.mail.mode}, from ${cfg.mail.from || '(file only)'}`);
+    const relay = cfg.turn.urls.length && cfg.turn.secret ? 'your own relay' : cfg.turn.turnixToken ? 'Turnix' : '';
+    if (relay) ok('call relay', relay);
+    else console.log('  note call relay: none set. Calls between different networks may not connect (docs/CALLS.md).');
+  },
+
+  async migrate() {
+    const ran = await migrate(db, undefined, (m) => console.log(m));
+    console.log(ran.length ? `Done: ${ran.length} database file(s) applied.` : 'The database is already up to date.');
+  },
+
+  async 'create-owner'() {
+    const email = cleanEmail(args[0]);
+    if (!validEmail(email)) fail('Usage: create-owner <email> [full name]');
+    const n = await db.one('select count(*)::int as n from app.users');
+    if (n.n > 0 && !(await userByEmail(email))) fail('There are accounts already. Sign in as an admin and invite people from the app instead.');
+    const u = (await userByEmail(email))
+      ?? (await db.one('insert into app.users (email, full_name, invited_at) values ($1, $2, now()) returning id, email', [email, args.slice(1).join(' ') || null]));
+    const { token } = await auth.emailToken(u.id, 'invite');
+    const prof = await db.one('select role from public.profiles where id = $1', [u.id]);
+    console.log(`Account ${u.email} is ready${prof?.role === 'admin' ? ' (owner)' : ''}. Open this link once, within 7 days, to choose the password:\n`);
+    console.log(`  ${cfg.appUrl}/#/accept-invite?token_hash=${encodeURIComponent(token)}\n`);
+  },
+
+  async 'password-link'() {
+    const u = await userByEmail(args[0] ?? '');
+    if (!u) fail('No account has that email.');
+    const { token } = await auth.emailToken(u.id, 'recovery');
+    console.log(`Open this link once, within 1 hour, to choose a new password for ${u.email}:\n`);
+    console.log(`  ${cfg.appUrl}/#/reset-password?token_hash=${encodeURIComponent(token)}\n`);
+  },
+
+  async announce() {
+    let lines;
+    let ref;
+    const manual = flag('message');
+    if (manual?.trim()) {
+      lines = [manual.trim()];
+      ref = `manual-${Date.now()}`;
+    } else {
+      const from = flag('from');
+      const to = flag('to');
+      if (!/^[0-9a-f]{7,40}$/.test(from ?? '') || !/^[0-9a-f]{7,40}$/.test(to ?? '')) fail('Usage: announce --from <sha> --to <sha>   or   announce --message "text"');
+      const out = execFileSync('git', ['log', '--no-merges', '--reverse', '--format=%s%x00%b%x01', `${from}..${to}`], { encoding: 'utf8', cwd: new URL('..', import.meta.url) });
+      lines = out.split('\x01').map((c) => c.trim()).filter(Boolean)
+        .filter((c) => !/\[no announce\]/i.test(c))
+        .map((c) => `• ${c.split('\0')[0].trim()}`);
+      ref = to;
+    }
+    if (!lines.length) return console.log('Nothing to announce.');
+    const day = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Douala' });
+    const body = `🚀 EA Meet update · ${day}\n\n${lines.join('\n')}\n\nReload the app (or reopen it) to get the latest version.`;
+    const r = await db.one('select public.post_app_update($1, $2) as n', [body, ref]);
+    console.log(r.n ? `Posted to ${r.n} workspace(s):\n${body}` : 'Already announced.');
+  },
+
+  async 'import-supabase'() {
+    if (!args[0]) fail('Usage: import-supabase <folder made by scripts/export-from-supabase.mjs> [--old-url https://<project>.supabase.co]');
+    await importSupabase({ db, cfg, dir: args[0], oldUrl: flag('old-url'), log: console.log });
+  },
+
+  async 'test-email'() {
+    if (!validEmail(cleanEmail(args[0]))) fail('Usage: test-email <address>');
+    await createMailer(cfg.mail, cfg.dataDir).send({ to: cleanEmail(args[0]), subject: 'EA Meet email test', text: 'Email from your EA Meet server works.', html: '<p>Email from your EA Meet server works.</p>' });
+    console.log('Sent. Check that inbox (and its spam folder).');
+  },
+};
+
+if (!commands[cmd]) {
+  fail(`Commands: ${Object.keys(commands).join(', ')}\nSee the top of server/cli.mjs for what each one does.`);
+}
+try {
+  await commands[cmd]();
+} catch (e) {
+  console.error(`Failed: ${e.message}`);
+  process.exitCode = 1;
+} finally {
+  await db.end();
+}

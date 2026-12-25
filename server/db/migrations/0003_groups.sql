@@ -43,7 +43,7 @@ language sql stable security definer set search_path = '' as $$
     select 1 from public.conversations c
     where c.id = conv and c.kind <> 'dm' and (
       exists (select 1 from public.conversation_members m
-              where m.conversation_id = c.id and m.user_id = (select auth.uid()) and m.role = 'admin')
+              where m.conversation_id = c.id and m.user_id = (select app.uid()) and m.role = 'admin')
       or public.is_workspace_admin()
     )
   );
@@ -69,7 +69,7 @@ create function public.create_group(
 ) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
-  me  uuid := auth.uid();
+  me  uuid := app.uid();
   cid uuid;
 begin
   if me is null then raise exception 'Not signed in'; end if;
@@ -90,9 +90,9 @@ declare cid uuid;
 begin
   if not public.is_workspace_admin() then raise exception 'Only workspace admins can create channels'; end if;
   insert into public.conversations (kind, name, topic, is_private, created_by)
-  values ('channel', lower(btrim(channel_name)), nullif(btrim(description), ''), is_private, auth.uid())
+  values ('channel', lower(btrim(channel_name)), nullif(btrim(description), ''), is_private, app.uid())
   returning id into cid;
-  insert into public.conversation_members (conversation_id, user_id, role) values (cid, auth.uid(), 'admin');
+  insert into public.conversation_members (conversation_id, user_id, role) values (cid, app.uid(), 'admin');
   -- Public channels: everyone joins.
   if not is_private then
     insert into public.conversation_members (conversation_id, user_id)
@@ -110,7 +110,7 @@ begin
   if not exists (select 1 from public.conversations where id = conv and kind <> 'dm' and not is_private) then
     raise exception 'You can only join public channels and groups';
   end if;
-  insert into public.conversation_members (conversation_id, user_id) values (conv, auth.uid())
+  insert into public.conversation_members (conversation_id, user_id) values (conv, app.uid())
   on conflict do nothing;
 end $$;
 
@@ -119,7 +119,7 @@ end $$;
 create function public.leave_conversation(conv uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  me uuid := auth.uid();
+  me uuid := app.uid();
   c  public.conversations;
   heir uuid;
 begin
@@ -153,7 +153,7 @@ create function public.remove_member(conv uuid, member uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.is_conv_admin(conv) then raise exception 'Only admins can remove people'; end if;
-  if member = auth.uid() then raise exception 'Use Leave to remove yourself'; end if;
+  if member = app.uid() then raise exception 'Use Leave to remove yourself'; end if;
   if exists (select 1 from public.conversations where id = conv and kind = 'channel' and name = 'general') then
     raise exception 'Everyone stays in #general';
   end if;
@@ -202,7 +202,7 @@ end $$;
 -- Mute or unmute notifications for yourself.
 create function public.set_muted(conv uuid, is_muted boolean) returns void
 language sql security definer set search_path = '' as $$
-  update public.conversation_members set muted = is_muted where conversation_id = conv and user_id = auth.uid();
+  update public.conversation_members set muted = is_muted where conversation_id = conv and user_id = app.uid();
 $$;
 
 -- ---------- Row level security changes ----------
@@ -211,7 +211,7 @@ $$;
 -- and members see their own conversations' member lists.
 drop policy "see members of my conversations" on public.conversation_members;
 create policy "see members of my or public conversations" on public.conversation_members
-  for select to authenticated
+  for select to ea_user
   using (
     public.is_member(conversation_id)
     or exists (select 1 from public.conversations c where c.id = conversation_id and c.kind <> 'dm' and not c.is_private)
@@ -220,9 +220,9 @@ create policy "see members of my or public conversations" on public.conversation
 -- Posting respects "admins only" conversations.
 drop policy "members post messages" on public.messages;
 create policy "members post messages" on public.messages
-  for insert to authenticated
+  for insert to ea_user
   with check (
-    author_id = (select auth.uid())
+    author_id = (select app.uid())
     and public.is_member(conversation_id)
     and (
       parent_id is not null -- anyone may reply in threads
@@ -241,7 +241,7 @@ revoke execute on function
   public.set_member_role(uuid, uuid, text),
   public.update_conversation(uuid, text, text, boolean, boolean, boolean, boolean, text),
   public.set_muted(uuid, boolean)
-from public, anon;
+from public;
 grant execute on function
   public.is_conv_admin(uuid), public.admin_count(uuid),
   public.create_group(text, boolean, uuid[], text, boolean, boolean, boolean),
@@ -251,7 +251,7 @@ grant execute on function
   public.set_member_role(uuid, uuid, text),
   public.update_conversation(uuid, text, text, boolean, boolean, boolean, boolean, text),
   public.set_muted(uuid, boolean)
-to authenticated;
+to ea_user;
 
 -- Live updates: removals (so people drop a group they left or were removed from)
 -- and renames / setting changes.

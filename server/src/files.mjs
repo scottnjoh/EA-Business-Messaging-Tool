@@ -1,0 +1,185 @@
+// Files on the server's own disk.
+//
+//   <data folder>/files/<conversation id>/<file id>    shared files (private)
+//   <data folder>/public/avatars/<user id>/...         profile pictures (public)
+//   <data folder>/public/avatars/workspaces/<id>/...   workspace logos (public)
+//
+// Shared files are only reachable through short-lived signed links, which the server gives
+// to people who may see the file's row. Only images and PDFs are served with their real
+// type; everything else downloads, so nothing uploaded can open as a web page.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
+import { Transform } from 'node:stream';
+import { HttpError, isUuid, readBody } from './http.mjs';
+
+const MAX_FILE = 25 * 1024 * 1024;
+const MAX_IMAGE = 2 * 1024 * 1024;
+const LINK_SECONDS = 300;
+const INLINE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf']);
+const IMAGE_EXT = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
+const SAFE_PART = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+
+/** What kind of image these bytes really are (the name and type sent with them are not trusted). */
+function sniffImage(b) {
+  if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+  if (b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+
+export function createFiles(db, cfg) {
+  const filesDir = path.join(cfg.dataDir, 'files');
+  const publicDir = path.join(cfg.dataDir, 'public');
+  const tmpDir = path.join(cfg.dataDir, 'tmp');
+  for (const d of [filesDir, path.join(publicDir, 'avatars'), tmpDir]) fs.mkdirSync(d, { recursive: true });
+
+  const sign = (id, exp, inline) => crypto.createHmac('sha256', cfg.fileSecret).update(`${id}.${exp}.${inline ? 1 : 0}`).digest('base64url');
+  /** Where a file's bytes live. The key is "<conversation>/<file id>"; anything else is refused. */
+  const diskPath = (key) => {
+    const parts = String(key).split('/');
+    if (parts.length !== 2 || !parts.every((p) => SAFE_PART.test(p))) throw new HttpError(400, 'Bad file');
+    return path.join(filesDir, parts[0], parts[1]);
+  };
+
+  async function saveImage(req, relDir) {
+    const bytes = await readBody(req, MAX_IMAGE);
+    const ext = sniffImage(bytes);
+    if (!ext) throw new HttpError(400, 'Use a PNG, JPG or WebP image.');
+    const name = `${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+    const dir = path.join(publicDir, 'avatars', relDir);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, name), bytes);
+    return `${cfg.publicUrl}/api/media/avatars/${relDir}/${name}`;
+  }
+
+  return {
+    /** PUT /api/files/<id>/content: the bytes of your own pending upload. */
+    async upload(req, user, fileId) {
+      if (!isUuid(fileId)) throw new HttpError(400, 'Bad file');
+      const { rows } = await db.asUser(user.id, (c) =>
+        c.query('select storage_key, size from public.files where id = $1 and public.can_upload_file(storage_key)', [fileId]));
+      const f = rows[0];
+      if (!f) throw new HttpError(404, 'Upload not found');
+      const size = Number(f.size);
+      const dest = diskPath(f.storage_key);
+      // Say no before reading anything when the size is already known to be wrong.
+      const declared = req.headers['content-length'] === undefined ? size : Number(req.headers['content-length']);
+      if (declared > size) throw new HttpError(413, 'That file is larger than it said it was.');
+      if (declared < size) throw new HttpError(400, 'The upload didn’t finish. Please try again.');
+      const tmp = path.join(tmpDir, `${fileId}.${crypto.randomBytes(6).toString('hex')}`);
+      let got = 0;
+      const count = new Transform({
+        transform(chunk, _enc, cb) {
+          got += chunk.length;
+          cb(got > size || got > MAX_FILE ? new HttpError(413, 'That file is larger than it said it was.') : null, chunk);
+        },
+      });
+      try {
+        await pipeline(req, count, fs.createWriteStream(tmp, { mode: 0o640 }));
+        if (got !== size) throw new HttpError(400, 'The upload didn’t finish. Please try again.');
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.renameSync(tmp, dest);
+      } catch (e) {
+        fs.rmSync(tmp, { force: true });
+        throw e instanceof HttpError ? e : new HttpError(400, 'The upload didn’t finish. Please try again.');
+      }
+      await db.q('update public.files set stored_size = $2 where id = $1', [fileId, got]);
+    },
+
+    /** POST /api/files/<id>/url: a 5-minute link, only for people who can see the file. */
+    async link(user, fileId, inline) {
+      if (!isUuid(fileId)) throw new HttpError(400, 'Bad file');
+      const { rows } = await db.asUser(user.id, (c) => c.query('select id, mime from public.files where id = $1', [fileId]));
+      if (!rows[0]) throw new HttpError(404, 'That file isn’t available.');
+      const open = !!inline && INLINE.has(rows[0].mime);
+      const exp = Math.floor(Date.now() / 1000) + LINK_SECONDS;
+      return `${cfg.publicUrl}/api/files/${fileId}/content?e=${exp}&i=${open ? 1 : 0}&s=${sign(fileId, exp, open)}`;
+    },
+
+    /** GET /api/files/<id>/content?e=&i=&s=: the bytes, if the link is genuine and still valid. */
+    async serve(req, res, fileId, query) {
+      const exp = Number(query.get('e'));
+      const inline = query.get('i') === '1';
+      const given = Buffer.from(String(query.get('s') ?? ''));
+      const want = Buffer.from(isUuid(fileId) && Number.isFinite(exp) ? sign(fileId, exp, inline) : '');
+      if (!want.length || given.length !== want.length || !crypto.timingSafeEqual(given, want) || exp < Date.now() / 1000) {
+        throw new HttpError(403, 'This link has expired.');
+      }
+      const f = await db.one('select name, mime, storage_key from public.files where id = $1 and deleted_at is null and stored_size is not null', [fileId]);
+      if (!f) throw new HttpError(404, 'That file isn’t available.');
+      const file = diskPath(f.storage_key);
+      let stat;
+      try {
+        stat = fs.statSync(file);
+      } catch {
+        throw new HttpError(404, 'That file isn’t available.');
+      }
+      const headers = {
+        'Content-Type': inline && INLINE.has(f.mime) ? f.mime : 'application/octet-stream',
+        'Content-Disposition': `${inline && INLINE.has(f.mime) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Expose-Headers': 'Content-Range, Content-Length, Accept-Ranges',
+        'Cache-Control': 'private, max-age=300',
+        'Accept-Ranges': 'bytes',
+      };
+      // Part of a file (how audio and video players skip ahead).
+      const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+      let start = 0;
+      let end = stat.size - 1;
+      if (range && (range[1] || range[2])) {
+        if (range[1]) {
+          start = Number(range[1]);
+          if (range[2]) end = Math.min(Number(range[2]), end);
+        } else start = Math.max(0, stat.size - Number(range[2]));
+        if (start > end || start >= stat.size) {
+          res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stat.size}` });
+          return void res.end();
+        }
+        res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': end - start + 1 });
+      } else res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+      if (req.method === 'HEAD') return void res.end();
+      await pipeline(fs.createReadStream(file, { start, end }), res).catch(() => {});
+    },
+
+    /** POST /api/avatars: your own profile picture. Returns its public address. */
+    avatar: (req, user) => saveImage(req, user.id),
+    /** POST /api/workspaces/<id>/logo: admins of that workspace only. */
+    async logo(req, user, workspaceId) {
+      if (!isUuid(workspaceId)) throw new HttpError(400, 'Bad workspace');
+      const { rows } = await db.asUser(user.id, (c) => c.query('select public.is_ws_admin($1) as ok', [workspaceId]));
+      if (!rows[0]?.ok) throw new HttpError(403, 'Only workspace admins can change the logo.');
+      return saveImage(req, `workspaces/${workspaceId}`);
+    },
+    /** GET /api/media/avatars/...: public pictures. */
+    async media(req, res, rel) {
+      const parts = rel.split('/').map((p) => decodeURIComponent(p));
+      const type = IMAGE_EXT[(parts.at(-1) ?? '').split('.').pop()];
+      if (!type || parts.length < 2 || parts.length > 3 || !parts.every((p) => SAFE_PART.test(p))) throw new HttpError(404, 'Not found');
+      const file = path.join(publicDir, 'avatars', ...parts);
+      let stat;
+      try {
+        stat = fs.statSync(file);
+      } catch {
+        throw new HttpError(404, 'Not found');
+      }
+      res.writeHead(200, {
+        'Content-Type': type,
+        'Content-Length': stat.size,
+        'X-Content-Type-Options': 'nosniff',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+      });
+      if (req.method === 'HEAD') return void res.end();
+      await pipeline(fs.createReadStream(file), res).catch(() => {});
+    },
+    /** Bytes used on disk by shared files and pictures (for the health check). */
+    diskPath,
+    dirs: { filesDir, publicDir, tmpDir },
+  };
+}

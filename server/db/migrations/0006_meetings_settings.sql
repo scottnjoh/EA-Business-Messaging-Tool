@@ -10,7 +10,7 @@ create table public.meetings (
   agenda          text not null default '' check (char_length(agenda) <= 2000),
   starts_at       timestamptz not null,
   duration_min    int not null check (duration_min between 5 and 480),
-  created_by      uuid not null references public.profiles (id) on delete cascade default auth.uid(),
+  created_by      uuid not null references public.profiles (id) on delete cascade default app.uid(),
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now(),
   cancelled_at    timestamptz
@@ -21,7 +21,7 @@ create index meetings_starts on public.meetings (starts_at);
 alter table public.meetings enable row level security;
 -- Members of the conversation see its meetings.
 create policy "members see meetings" on public.meetings
-  for select to authenticated using (public.is_member(conversation_id));
+  for select to ea_user using (public.is_member(conversation_id));
 
 -- Can you change this meeting? Its organiser, or an admin of its conversation.
 create function public.can_edit_meeting(m uuid) returns boolean
@@ -29,7 +29,7 @@ language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from public.meetings x
     where x.id = m and public.is_member(x.conversation_id)
-      and (x.created_by = (select auth.uid()) or public.is_conv_admin(x.conversation_id))
+      and (x.created_by = (select app.uid()) or public.is_conv_admin(x.conversation_id))
   );
 $$;
 
@@ -38,14 +38,14 @@ returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare mid uuid;
 begin
-  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  if app.uid() is null then raise exception 'Not signed in'; end if;
   if not public.is_member(conv) then raise exception 'Not a member'; end if;
   if not (select allow_calls from public.conversations where id = conv) then
     raise exception 'Calls are turned off here';
   end if;
   if starts < now() - interval '5 minutes' then raise exception 'Pick a time in the future'; end if;
   insert into public.meetings (conversation_id, title, agenda, starts_at, duration_min, created_by)
-  values (conv, btrim(meeting_title), coalesce(meeting_agenda, ''), starts, duration, auth.uid())
+  values (conv, btrim(meeting_title), coalesce(meeting_agenda, ''), starts, duration, app.uid())
   returning id into mid;
   return mid;
 end $$;
@@ -86,15 +86,13 @@ end $$;
 
 -- ---------- Access ----------
 
-revoke all on public.meetings from anon, authenticated;
-grant select on public.meetings to authenticated;
-grant all on public.meetings to service_role;
+revoke all on public.meetings from ea_user;
+grant select on public.meetings to ea_user;
 
 revoke execute on function public.can_edit_meeting(uuid), public.schedule_meeting(uuid, text, text, timestamptz, int),
   public.update_meeting(uuid, text, text, timestamptz, int), public.cancel_meeting(uuid),
-  public.set_workspace_role(uuid, text) from public, anon;
+  public.set_workspace_role(uuid, text) from public;
 grant execute on function public.can_edit_meeting(uuid), public.schedule_meeting(uuid, text, text, timestamptz, int),
   public.update_meeting(uuid, text, text, timestamptz, int), public.cancel_meeting(uuid),
-  public.set_workspace_role(uuid, text) to authenticated;
+  public.set_workspace_role(uuid, text) to ea_user;
 
-alter publication supabase_realtime add table public.meetings;

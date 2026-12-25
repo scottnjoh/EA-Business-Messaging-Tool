@@ -3,12 +3,12 @@
 -- How an upload works (the file bytes never pass through the database):
 --   1. begin_upload(): checks you're a member, files are allowed there, the size and the
 --      file type. Adds a "pending" row and returns its id.
---   2. The "files" Edge Function gives a short-lived upload link to Cloudflare R2.
---   3. The browser uploads straight to R2.
---   4. The Edge Function checks the stored size and marks the file "ready".
---   5. send_message() posts the message and attaches your ready files to it.
--- Downloads also go through the Edge Function, which reads the row as you (so these
--- row level security rules decide who can download) and returns a 5-minute link.
+--   2. The browser sends the bytes to the EA Meet server, which keeps them on its own disk
+--      (see 0007_files_on_disk.sql) and records how many bytes arrived.
+--   3. finish_upload() checks the stored size and marks the file "ready".
+--   4. send_message() posts the message and attaches your ready files to it.
+-- Downloads: the server reads the row as you (so these row level security rules decide
+-- who can download) and returns a 5-minute link.
 
 -- ---------- Messages may now be files only (no text) ----------
 
@@ -27,8 +27,8 @@ alter table public.messages add constraint messages_body_rule check (
   or (file_count > 0 and char_length(body) <= 4000)
 );
 -- file_count is set only by send_message(), never by people directly.
-revoke insert on public.messages from authenticated;
-grant insert (conversation_id, parent_id, body) on public.messages to authenticated;
+revoke insert on public.messages from ea_user;
+grant insert (conversation_id, parent_id, body) on public.messages to ea_user;
 
 -- ---------- Files ----------
 
@@ -52,11 +52,11 @@ alter table public.files enable row level security;
 
 -- Members see files shared in their conversations; you also see your own uploads in progress.
 create policy "members see shared files" on public.files
-  for select to authenticated
+  for select to ea_user
   using (
     deleted_at is null
     and public.is_member(conversation_id)
-    and (status = 'ready' and message_id is not null or uploader_id = (select auth.uid()))
+    and (status = 'ready' and message_id is not null or uploader_id = (select app.uid()))
   );
 
 -- Blocked file types: programs, scripts and installers (checked on the name's last extension).
@@ -73,7 +73,7 @@ $$;
 create function public.begin_upload(conv uuid, file_name text, file_mime text, file_size bigint) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
-  me  uuid := auth.uid();
+  me  uuid := app.uid();
   fid uuid := gen_random_uuid();
   clean text := btrim(regexp_replace(file_name, '[\/\\:*?"<>|[:cntrl:]]', '_', 'g'));
 begin
@@ -101,7 +101,7 @@ create function public.send_message(conv uuid, body text default '', parent uuid
 returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
-  me  uuid := auth.uid();
+  me  uuid := app.uid();
   mid uuid;
   n   int := coalesce(array_length(file_ids, 1), 0);
   c   public.conversations;
@@ -148,14 +148,12 @@ $$;
 
 -- ---------- Access ----------
 
-revoke all on public.files from anon, authenticated;
-grant select on public.files to authenticated;
-grant all on public.files to service_role;
+revoke all on public.files from ea_user;
+grant select on public.files to ea_user;
 
-revoke execute on function public.on_message_delete_files() from public, anon, authenticated;
+revoke execute on function public.on_message_delete_files() from public, ea_user;
 revoke execute on function public.begin_upload(uuid, text, text, bigint), public.send_message(uuid, text, uuid, uuid[]),
-  public.storage_used(), public.file_type_allowed(text) from public, anon;
+  public.storage_used(), public.file_type_allowed(text) from public;
 grant execute on function public.begin_upload(uuid, text, text, bigint), public.send_message(uuid, text, uuid, uuid[]),
-  public.storage_used(), public.file_type_allowed(text) to authenticated;
+  public.storage_used(), public.file_type_allowed(text) to ea_user;
 
-alter publication supabase_realtime add table public.files;

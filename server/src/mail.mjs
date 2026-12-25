@@ -1,0 +1,176 @@
+// Sends EA Meet's emails (invites, password resets, sign-in links) through MailerSend:
+// either its web API (MAILERSEND_API_TOKEN) or SMTP (SMTP_HOST, SMTP_USER, SMTP_PASS).
+// MAIL_MODE=file writes emails to <data folder>/outbox instead, for trying things out.
+import net from 'node:net';
+import tls from 'node:tls';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** One plain layout for every email: a heading, a few lines, one button, and the link in full. */
+function layout({ heading, lines, button, link, code, footer }) {
+  const text = [heading, '', ...lines, '', link ? `${button}: ${link}` : '', code ? `Or enter this code in EA Meet: ${code}` : '', '', footer].filter((l) => l !== null).join('\n');
+  const html = `<!doctype html><html><body style="margin:0;background:#f6f1ec;font-family:Inter,Segoe UI,Arial,sans-serif;color:#2b211c">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
+<table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:14px;padding:32px">
+<tr><td>
+<p style="margin:0 0 20px;font-size:18px;font-weight:700;color:#e2553a">EA Meet</p>
+<h1 style="margin:0 0 12px;font-size:22px">${esc(heading)}</h1>
+${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">${esc(l)}</p>`).join('\n')}
+${link ? `<p style="margin:24px 0"><a href="${esc(link)}" style="background:#e2553a;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;display:inline-block">${esc(button)}</a></p>` : ''}
+${code ? `<p style="margin:0 0 12px;font-size:15px">Or enter this code in EA Meet:</p><p style="margin:0 0 20px;font-size:28px;font-weight:700;letter-spacing:6px">${esc(code)}</p>` : ''}
+${link ? `<p style="margin:0 0 12px;font-size:12px;color:#7c6a61;word-break:break-all">If the button doesn’t work, copy this address into your browser:<br>${esc(link)}</p>` : ''}
+<p style="margin:20px 0 0;font-size:12px;color:#7c6a61">${esc(footer)}</p>
+</td></tr></table></td></tr></table></body></html>`;
+  return { text, html };
+}
+
+export const templates = {
+  invite: ({ link, workspace, inviter }) => ({
+    subject: `You’re invited to ${workspace || 'EA Meet'}`,
+    ...layout({
+      heading: 'You’re invited 👋',
+      lines: [`${inviter || 'Your admin'} invited you to join ${workspace || 'the team'} on EA Meet, where the team chats, calls and shares files.`, 'Press the button to set up your account. You’ll choose your password next.'],
+      button: 'Set up my account',
+      link,
+      footer: 'This link works once, for 7 days. If you weren’t expecting it, you can ignore this email.',
+    }),
+  }),
+  recovery: ({ link }) => ({
+    subject: 'Reset your EA Meet password',
+    ...layout({
+      heading: 'Reset your password',
+      lines: ['Someone asked to reset the password for this EA Meet account. Press the button to choose a new one.'],
+      button: 'Choose a new password',
+      link,
+      footer: 'This link works once, for 1 hour. If it wasn’t you, ignore this email: your password stays the same.',
+    }),
+  }),
+  signin: ({ link, code }) => ({
+    subject: 'Your EA Meet sign-in link',
+    ...layout({
+      heading: 'Sign in to EA Meet',
+      lines: ['Press the button to sign in. No password needed.'],
+      button: 'Sign in',
+      link,
+      code,
+      footer: 'The link and the code work once, for 1 hour. If it wasn’t you, ignore this email.',
+    }),
+  }),
+};
+
+// ---------------------------------------------------------------- SMTP
+
+const b64lines = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
+const header = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
+
+function mime({ from, fromName, to, subject, text, html }) {
+  const boundary = `ea-${crypto.randomBytes(12).toString('hex')}`;
+  return [
+    `From: ${header(fromName)} <${from}>`,
+    `To: <${to}>`,
+    `Subject: ${header(subject)}`,
+    `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
+    `Message-ID: <${crypto.randomBytes(16).toString('hex')}@${from.split('@')[1]}>`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64lines(text),
+    `--${boundary}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64lines(html),
+    `--${boundary}--`, '',
+  ].join('\r\n');
+}
+
+/** A minimal SMTP sender: STARTTLS on port 587/2525, or TLS from the start on 465. */
+export async function smtpSend(o, message) {
+  const { host, port, user, pass, tlsOptions = {} } = o;
+  let sock = await new Promise((resolve, reject) => {
+    const s = port === 465 ? tls.connect({ host, port, servername: host, ...tlsOptions }) : net.connect(port, host);
+    s.once(port === 465 ? 'secureConnect' : 'connect', () => resolve(s));
+    s.once('error', reject);
+  });
+  sock.setTimeout(20_000, () => sock.destroy(new Error('The mail server took too long to answer')));
+  let buf = '';
+  let waiting = null;
+  const feed = (s) => {
+    s.on('data', (d) => {
+      buf += d.toString('utf8');
+      // A reply ends with a line like "250 text" (a dash after the number means more lines follow).
+      const m = /(?:^|\r\n)(\d{3}) [^\r\n]*\r\n$/.exec(buf);
+      if (m && waiting) {
+        const w = waiting;
+        const all = buf;
+        waiting = null;
+        buf = '';
+        w.resolve({ code: Number(m[1]), text: all.trim() });
+      }
+    });
+    s.on('error', (e) => waiting?.reject(e));
+    s.on('close', () => waiting?.reject(new Error('The mail server closed the connection')));
+  };
+  feed(sock);
+  const reply = () => new Promise((resolve, reject) => (waiting = { resolve, reject }));
+  const say = async (line, want) => {
+    if (line !== null) sock.write(`${line}\r\n`);
+    const r = await reply();
+    if (!want.includes(r.code)) throw new Error(`The mail server refused (${r.text.split('\r\n').pop()})`);
+    return r;
+  };
+  try {
+    await say(null, [220]);
+    let hello = await say('EHLO ea-meet', [250]);
+    if (port !== 465) {
+      if (!/STARTTLS/i.test(hello.text)) throw new Error('The mail server does not offer a secure connection (STARTTLS)');
+      await say('STARTTLS', [220]);
+      sock.removeAllListeners('data');
+      sock = await new Promise((resolve, reject) => {
+        const s = tls.connect({ socket: sock, servername: host, ...tlsOptions }, () => resolve(s));
+        s.once('error', reject);
+      });
+      feed(sock);
+      hello = await say('EHLO ea-meet', [250]);
+    }
+    if (user) await say(`AUTH PLAIN ${Buffer.from(`\0${user}\0${pass}`).toString('base64')}`, [235]);
+    await say(`MAIL FROM:<${message.from}>`, [250]);
+    await say(`RCPT TO:<${message.to}>`, [250, 251]);
+    await say('DATA', [354]);
+    await say(`${mime(message)}\r\n.`, [250]);
+    sock.write('QUIT\r\n');
+  } finally {
+    sock.end();
+  }
+}
+
+// ---------------------------------------------------------------- The mailer
+
+export function createMailer(cfg, dataDir) {
+  const { mode, from, fromName } = cfg;
+  return {
+    mode,
+    ready: mode !== 'none',
+    async send({ to, subject, text, html }) {
+      if (/[\r\n<>]/.test(to) || /[\r\n]/.test(subject)) throw new Error('Bad email address');
+      const message = { from, fromName, to, subject, text, html };
+      if (mode === 'file') {
+        const dir = path.join(dataDir, 'outbox');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `${Date.now()}-${crypto.randomBytes(4).toString('hex')}.json`), JSON.stringify(message, null, 2));
+        return;
+      }
+      if (mode === 'mailersend') {
+        const res = await fetch('https://api.mailersend.com/v1/email', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${cfg.apiToken}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ from: { email: from, name: fromName }, to: [{ email: to }], subject, text, html }),
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (!res.ok) throw new Error(`MailerSend refused the email (${res.status}: ${(await res.text()).slice(0, 200)})`);
+        return;
+      }
+      if (mode === 'smtp') return smtpSend({ ...cfg.smtp, tlsOptions: cfg.tlsOptions }, message);
+      throw new Error('Email is not set up on the server yet (see docs/SERVER-SETUP.md).');
+    },
+  };
+}

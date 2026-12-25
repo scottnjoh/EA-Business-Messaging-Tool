@@ -1,4 +1,4 @@
-# /etc/caddy/Caddyfile
+# /etc/caddy/Caddyfile (EA Meet)
 # Caddy answers on the web address, gets and renews the HTTPS certificate by itself (free,
 # from Let's Encrypt), serves the web app's files, and passes /api on to the EA Meet server.
 # Replace meet.example.com with your address (the same one as PUBLIC_URL).

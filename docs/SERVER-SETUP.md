@@ -28,6 +28,23 @@ then follow [MOVING-FROM-SUPABASE.md](MOVING-FROM-SUPABASE.md).
 
 Replace `meet.example.com` with your address everywhere.
 
+## The quick way: one command
+
+After step 1 below (the server exists and your address points at it), sign in to the
+server and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/scottnjoh/EA-Business-Messaging-Tool/main/server/deploy/install.sh -o install.sh
+```
+
+```bash
+sudo bash install.sh meet.example.com
+```
+
+It does steps 2 to 9 and 11 for you, asks for your MailerSend token (typed on the server,
+not shown), and ends by saying what to do next. It is safe to run again if it stops part
+way. The rest of this page is the same thing step by step, for reference.
+
 ## 1. Create the server and point the address at it
 
 1. In Vultr, deploy the server with Ubuntu 24.04 LTS. Note its IP address.
@@ -166,7 +183,7 @@ else (important), and how to restore.
 
 | To do this | Type this on the server |
 |---|---|
-| Update EA Meet to the newest version of `main` | `sudo /opt/ea-meet/server/deploy/update.sh` |
+| Update EA Meet to the newest version of the branch it follows (normally `main`) | `sudo /opt/ea-meet/server/deploy/update.sh` |
 | See that it is running | `systemctl status ea-meet` |
 | Read what the server wrote in the last hour | `journalctl -u ea-meet --since "1 hour ago"` |
 | Restart it | `sudo systemctl restart ea-meet` |
@@ -185,7 +202,8 @@ then `reboot` if it asks for one. Ubuntu installs security fixes by itself in be
 
 ### If an update goes wrong
 
-If the build fails, nothing changes: the version that was running keeps running. If the
+If the new code or the build fails, nothing changes: the code is put back and the version
+that was running keeps running. If the
 server does not come back after an update, the script says so and prints the version it
 was on before. To go back to that version:
 

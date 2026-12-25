@@ -56,7 +56,9 @@ Versions are named by date, for example `2026.12.22.1` (the first release on 22 
    Then **Create and deploy**.
 7. **Let the console website talk to Supabase:** in Supabase, open **Edge Functions → Secrets**
    and set `ALLOWED_ORIGINS` again (Supabase can't show the old value, so type the whole list):
-   `https://ea-meetingapp.business-management-app.workers.dev,https://ea-meet-console.business-management-app.workers.dev`
+   `https://ea-meetingapp.business-management-app.workers.dev,https://ea-meet-console.business-management-app.workers.dev,http://tauri.localhost`
+   (the last one is the Windows desktop app; leave it out and admins can't send invites
+   from the desktop app).
    Save.
 
 To run the console on your own computer: `cd web`, `npm run dev:console`, and open

@@ -27,28 +27,21 @@ change is in the next desktop release automatically.
 
 Do these once, in this order. Steps 1 to 4 are on websites; nothing is installed on your PC.
 
-1. **Make the installers downloadable.** This repository is private, and GitHub only lets
-   signed-in members download from a private repository. So the "Get EA Meet for Windows"
-   button and automatic updates need a public place. Choose one:
-   - **A. Make this repository public** (simplest; GitHub Actions then also costs no
-     minutes). *Settings -> General -> Danger Zone -> Change visibility -> Public.* Everyone
-     can then read the code, its history, the pull requests and the Actions run pages.
-     Before doing it:
-     - Check that nothing secret was ever committed (the Supabase URL and publishable key
-       in `web/.env.production` are meant to be public; they are in the web app already).
-     - Know that the nightly database backup can no longer be kept on GitHub: in a public
-       repository anyone signed in could download it, so the backup then needs Cloudflare
-       R2 (see [docs/BACKUPS.md](../docs/BACKUPS.md)).
-   - **B. Keep it private and use a second, public repository that only holds installers.**
-     1. Create a public repository, for example `ea-meet-releases`, with a README.
-     2. Create a token that may write to it: your GitHub profile picture -> *Settings ->
-        Developer settings -> Personal access tokens -> Fine-grained tokens -> Generate new
-        token*. Repository access: only that repository. Permissions: **Contents: Read and
-        write**.
-     3. In this repository: *Settings -> Secrets and variables -> Actions*. Under **Secrets**
-        add `RELEASES_TOKEN` (the token). Under **Variables** add `DESKTOP_RELEASES_REPO`
-        (for example `scottnjoh/ea-meet-releases`).
-     4. In `web/.env.production`, set `VITE_DESKTOP_RELEASES_REPO` to the same name.
+1. **Make the installers downloadable.** Done: this repository is public, so the "Get EA
+   Meet for Windows" button and automatic updates download straight from its Releases
+   page, and GitHub Actions costs no minutes. Two things follow from being public:
+   - Everyone can read the code, its history, the pull requests and the Actions run
+     pages. Never commit a secret (the Supabase URL and publishable key in
+     `web/.env.production` are meant to be public; they are in the web app already).
+   - The nightly database backup is no longer kept on GitHub, because anyone signed in
+     could download it. It needs Cloudflare R2 (see [docs/BACKUPS.md](../docs/BACKUPS.md)).
+
+   If the repository is ever made private again, installers need another public home:
+   create a public repository that only holds installers (for example
+   `ea-meet-releases`), add a fine-grained token with **Contents: Read and write** on it
+   as the secret `RELEASES_TOKEN`, add the variable `DESKTOP_RELEASES_REPO` (for example
+   `scottnjoh/ea-meet-releases`), and set `VITE_DESKTOP_RELEASES_REPO` in
+   `web/.env.production` to the same name.
 2. **Add the update key.** *Settings -> Secrets and variables -> Actions -> Secrets -> New
    repository secret*. Name: `TAURI_SIGNING_PRIVATE_KEY`. Value: the whole content of the
    key file. Installed copies only accept updates signed with this key, so keep a copy
@@ -56,9 +49,10 @@ Do these once, in this order. Steps 1 to 4 are on websites; nothing is installed
 3. **Supabase -> Authentication -> URL Configuration -> Redirect URLs:** add
    `eameet://auth-callback`. This lets password-reset and sign-in emails open the app.
    (Until it's added, those links open the web app instead, which still works.)
-4. **Supabase -> Edge Functions -> invite -> Secrets:** add `http://tauri.localhost` to
-   `ALLOWED_ORIGINS`, after a comma, for example
-   `https://ea-meetingapp.business-management-app.workers.dev,http://tauri.localhost`.
+4. **Supabase -> Edge Functions -> Secrets:** set `ALLOWED_ORIGINS` again with
+   `http://tauri.localhost` added at the end. Supabase can't show the old value, so type
+   the whole list:
+   `https://ea-meetingapp.business-management-app.workers.dev,https://ea-meet-console.business-management-app.workers.dev,http://tauri.localhost`
    Without it, admins can't send invites from the desktop app (they still can from the web).
 5. **Release the first version** (next section).
 
@@ -76,8 +70,8 @@ Do these once, in this order. Steps 1 to 4 are on websites; nothing is installed
 Leave the version empty to make a **test installer** only: nothing is released, and the
 installer is under the run's **Artifacts**. Pull requests that change `desktop/` do the same.
 
-GitHub's free plan gives a private repository 2,000 Action minutes a month, and Windows
-builds count double: one build uses about 30 of them. Public repositories are not charged.
+This repository is public, so these builds use none of GitHub's paid minutes. (A private
+repository gets 2,000 free minutes a month, and one Windows build uses about 30 of them.)
 
 ## How updating works
 

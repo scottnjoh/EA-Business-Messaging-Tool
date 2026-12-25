@@ -2,7 +2,9 @@
 
 Supabase's Free plan does not back up anything. EA Meet makes its own backup every
 night with a GitHub Action ([db-backup.yml](../.github/workflows/db-backup.yml)).
-It's free and needs no card.
+Keeping the backup on GitHub is free and needs no card, but it only works while the
+repository is private. **The repository is public now, so backups need Cloudflare R2**
+(see "Where" and the R2 note below) until they are moved somewhere else.
 
 - **What's saved:** the whole database (accounts, profiles, messages, groups, calls,
   meetings, notes) and every stored file (profile photos and shared files).

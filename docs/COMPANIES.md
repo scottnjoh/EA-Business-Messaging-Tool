@@ -36,6 +36,9 @@ domain. People an admin removed can't come back this way.
   extended from its current end date, and the company gets a receipt by email.
 - **Pause / Resume** a company, or add 14 days to a trial.
 
+The [console](CONSOLE.md) has all of this and more: bringing clients on board yourself, activity,
+and deactivating clients that don't pay, by hand or by itself.
+
 You see each company's name, contact, numbers and orders. You can't open its messages or files.
 
 ## What a plan's end means

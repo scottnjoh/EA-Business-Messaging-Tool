@@ -82,6 +82,12 @@ describe('console website', () => {
     expect(within(plan).getByText('Deactivated')).toBeInTheDocument();
     await user.click(within(plan).getByRole('button', { name: 'Record a payment' }));
     await user.click(within(plan).getByRole('button', { name: 'Save payment' }));
+    expect(within(plan).getByRole('alert')).toHaveTextContent('how many people they paid for');
+    await user.type(within(plan).getByLabelText('People'), '5');
+    await user.click(within(plan).getByRole('button', { name: 'Save payment' }));
+    expect(within(plan).getByRole('alert')).toHaveTextContent('7 people already');
+    await user.type(within(plan).getByLabelText('People'), '0');
+    await user.click(within(plan).getByRole('button', { name: 'Save payment' }));
     expect(within(plan).getByRole('alert')).toHaveTextContent('amount received');
     await user.type(within(plan).getByLabelText(/Amount received/), '210');
     await user.click(within(plan).getByRole('button', { name: 'Save payment' }));

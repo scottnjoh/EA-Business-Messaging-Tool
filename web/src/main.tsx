@@ -17,6 +17,15 @@ routeExternalLinks();
 // Desktop app only: eameet:// links, Windows alerts, tray and updates. Does nothing in a browser.
 startDesktop();
 
+// A test copy (Staging, Development) says so on every page, so nobody takes it for the real one.
+const instance = import.meta.env.VITE_INSTANCE as string | undefined;
+if (instance) {
+  const tag = document.createElement('div');
+  tag.className = 'test-copy';
+  tag.textContent = `${instance}: test copy`;
+  document.body.append(tag);
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

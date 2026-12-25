@@ -13,10 +13,12 @@
 # internet was away) is tried three times.
 set -Eeuo pipefail
 
-ETC="${EA_MEET_ETC:-/etc/ea-meet}"
-APP="${EA_MEET_APP:-/opt/ea-meet}"
+APP="${EA_MEET_APP:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+NAME="$(basename "$APP")"   # ea-meet, or a test copy such as ea-meet-staging
+ETC="${EA_MEET_ETC:-/etc/$NAME}"
 UNITS="${EA_MEET_UNITS:-/etc/systemd/system}"
-BACKUPS="${EA_MEET_BACKUPS:-/var/backups/ea-meet}"
+BACKUPS="${EA_MEET_BACKUPS:-/var/backups/$NAME}"
+DB="$(grep -E '^DATABASE_URL=' "$ETC/env" 2>/dev/null | head -1 | sed 's:.*/::; s:?.*::' || true)"; DB="${DB:-ea_meet}"
 FAILED="$ETC/auto-update-failed"   # the version that didn't work, and how often it was tried
 LAST="$ETC/auto-update-last"       # one line about the last automatic update
 
@@ -40,7 +42,7 @@ run() {
 
   echo "New version $new. Copying the database first."
   mkdir -p "$BACKUPS" && chmod 700 "$BACKUPS"
-  if ! (umask 077; runuser -u postgres -- pg_dump --format=custom ea_meet > "$BACKUPS/before-update.dump.part"); then
+  if ! (umask 077; runuser -u postgres -- pg_dump --format=custom "$DB" > "$BACKUPS/before-update.dump.part"); then
     rm -f "$BACKUPS/before-update.dump.part"
     note "Did not update to $new: the database could not be copied first. Trying again in five minutes."
     return 1
@@ -49,6 +51,7 @@ run() {
 
   code=0
   bash "$APP/server/deploy/update.sh" "$BRANCH" || code=$?
+  if [ "$code" = 4 ]; then echo "Trying again in five minutes."; return 0; fi
   if [ "$code" = 0 ]; then
     rm -f "$FAILED"
     note "Updated to $(as_build git -C "$APP" rev-parse HEAD)."
@@ -63,21 +66,21 @@ run() {
 
 case "${1:-status}" in
   on)
-    cp "$APP/server/deploy/ea-meet-update.service" "$APP/server/deploy/ea-meet-update.timer" "$UNITS/"
+    for u in service timer; do sed "s/ea-meet/$NAME/g" "$APP/server/deploy/ea-meet-update.$u" > "$UNITS/$NAME-update.$u"; done
     systemctl daemon-reload
-    systemctl enable --now ea-meet-update.timer
+    systemctl enable --now $NAME-update.timer
     echo "Automatic updates are ON. New versions of \"$BRANCH\" go live within about ten minutes."
     ;;
   off)
-    systemctl disable --now ea-meet-update.timer
+    systemctl disable --now $NAME-update.timer
     echo "Automatic updates are OFF. Update by hand with: sudo $APP/server/deploy/update.sh"
     ;;
   status)
-    if systemctl is-enabled --quiet ea-meet-update.timer 2>/dev/null; then echo "Automatic updates: ON"; else echo "Automatic updates: OFF"; fi
+    if systemctl is-enabled --quiet "$NAME-update.timer" 2>/dev/null; then echo "Automatic updates: ON"; else echo "Automatic updates: OFF"; fi
     echo "Branch:  $BRANCH"
     echo "Version: $(as_build git -C "$APP" rev-parse HEAD)"
     echo "Last:    $(cat "$LAST" 2>/dev/null || echo 'no automatic update yet')"
-    echo "Details: journalctl -u ea-meet-update -n 50"
+    echo "Details: journalctl -u $NAME-update -n 50"
     ;;
   run) run ;;
   *) echo "Use: auto-update.sh on | off | status"; exit 1 ;;

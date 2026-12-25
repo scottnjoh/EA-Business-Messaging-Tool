@@ -66,10 +66,10 @@ The server backs up the database and every shared file each night and keeps 14 d
 Where they are kept, how to keep a copy elsewhere, and how to restore:
 [docs/BACKUPS.md](docs/BACKUPS.md).
 
-**Platform console.** The owner moves new versions from Development (`dev`) to Staging
-(`staging`) to Production (`main`), sees what is waiting, keeps a release history, and can roll
-back. It is its own website (`web/console`), separate
-from the app. Setup steps are in [docs/CONSOLE.md](docs/CONSOLE.md).
+**Platform console.** The owner's control room, a website of its own (`web/console`): clients and
+their payments, activating and deactivating them, bringing new clients on board, activity, the
+server's health, and moving versions from Development (`dev`) to Staging (`staging`) to
+Production (`main`). Setup steps are in [docs/CONSOLE.md](docs/CONSOLE.md).
 
 ## Modules
 

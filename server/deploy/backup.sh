@@ -57,4 +57,7 @@ find "$DEST" -maxdepth 1 -type d -name 'files-*' -mtime +"$KEEP_DAYS" ! -name "f
 if [ -n "$BACKUP_COPY" ]; then
   eval "$BACKUP_COPY" || { echo "Backup made, but the copy elsewhere FAILED."; exit 2; }
 fi
+# The console shows when the last backup was (server/src/config.mjs, BACKUP_STAMP).
+STAMP_FILE="${EA_MEET_BACKUP_STAMP:-/etc/ea-meet/last-backup}"
+date -u +%Y-%m-%dT%H:%M:%SZ > "$STAMP_FILE" && chmod 644 "$STAMP_FILE"
 echo "Backup done: $DEST/db-$STAMP.dump ($(du -h "$DEST/db-$STAMP.dump" | cut -f1)), $DEST/files-$STAMP ($(du -sh "$DATA" | cut -f1) of files)"

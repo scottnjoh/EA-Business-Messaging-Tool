@@ -998,3 +998,6 @@ html, body { overflow-x: hidden; }
 /* ===================== Brand mark ===================== */
 .mark { width: 31px; height: 25px; flex: none; display: block; fill: var(--accent); }
 .mgetapp-ic .mark { width: 35px; height: 28px; }
+
+/* "Staging: test copy", at the top of every page of a test copy (main.tsx). */
+.test-copy { position: fixed; z-index: 9999; top: 0; left: 50%; transform: translateX(-50%); pointer-events: none; background: #FBEBCB; color: #5B3D08; font-size: 12px; font-weight: 700; padding: 2px 14px 3px; border-radius: 0 0 9px 9px; box-shadow: 0 1px 3px rgba(43, 47, 54, .25); }

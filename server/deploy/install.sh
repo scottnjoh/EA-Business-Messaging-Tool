@@ -98,6 +98,7 @@ systemctl enable ea-meet >/dev/null 2>&1
 
 say "7/9 Web address and HTTPS (https://$ADDRESS)"
 if [ -f /etc/caddy/Caddyfile ] && ! grep -q "EA Meet" /etc/caddy/Caddyfile; then cp /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.before-ea-meet"; fi
+mkdir -p /etc/caddy/ea-meet.d
 sed "s/meet\.example\.com/$ADDRESS/g" "$APP/server/deploy/Caddyfile" > /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1 || { echo "Caddy does not accept its config:"; caddy validate --config /etc/caddy/Caddyfile || true; exit 1; }
 systemctl enable caddy >/dev/null 2>&1

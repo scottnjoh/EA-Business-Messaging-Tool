@@ -206,7 +206,7 @@ export function PaymentFields({ f, set, plans, currency }: { f: { plan: string; 
 }
 
 function PaymentForm({ c, plans, currency, run, onClose }: { c: ConsoleClient; plans: Plan[]; currency: string; run: Run; onClose(): void }) {
-  const [f, setF] = useState({ plan: c.planId ?? plans[0]?.id ?? '', people: String(Math.max(c.people, c.payment === 'paid' ? c.peopleLimit ?? 1 : 1)), months: '1', amount: '', reference: '' });
+  const [f, setF] = useState({ plan: c.planId ?? plans[0]?.id ?? '', people: c.payment === 'paid' ? String(Math.max(c.people, c.peopleLimit ?? 1)) : '', months: '1', amount: '', reference: '' });
   const [err, setErr] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {
     e.preventDefault();

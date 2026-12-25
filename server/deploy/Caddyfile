@@ -44,10 +44,5 @@ meet.example.com {
 	}
 }
 
-# Optional: the owner's console on its own address (docs/CONSOLE.md).
-#console.meet.example.com {
-#	encode zstd gzip
-#	root * /opt/ea-meet/web/dist-console
-#	try_files {path} /index.html
-#	file_server
-#}
+# The console and the test copies, each in a file of its own (setup-console.sh, setup-instance.sh).
+import /etc/caddy/ea-meet.d/*.caddy

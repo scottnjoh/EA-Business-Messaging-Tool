@@ -179,7 +179,7 @@ export function createConsole(db, cfg, fetchImpl = fetch, clients = null) {
     } catch (e) {
       if (e instanceof HttpError) throw e;
       const refused = e instanceof GhError && (e.status === 401 || e.status === 403);
-      throw new HttpError(502, refused ? 'GitHub refused the token. Check GITHUB_TOKEN (docs/CONSOLE.md).' : e.message);
+      throw new HttpError(502, !refused ? e.message : cfg.console.githubToken ? 'GitHub refused the key. Run setup-console.sh again with a new one (docs/CONSOLE.md).' : 'GitHub does not show the versions right now. It allows only a few looks an hour without a key. Everything else works.');
     }
   };
 }

@@ -561,7 +561,7 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .getapp-btn.off { background: rgba(255, 255, 255, .1); color: #B9BDC5; cursor: default; }
 .getapp-x { position: absolute; top: 8px; right: 8px; color: #B9BDC5; background: none; border: 0; cursor: pointer; padding: 2px; display: flex; }
 .mgetapp { display: flex; gap: 12px; align-items: flex-start; margin: 4px 16px 10px; padding: 12px; border-radius: 16px; background: var(--accent-tint); border: 1px solid var(--accent-soft); }
-.mgetapp-ic { width: 40px; height: 40px; border-radius: 12px; background: var(--grad); color: #fff; font-weight: 800; font-size: 20px; display: flex; align-items: center; justify-content: center; flex: none; }
+.mgetapp-ic { width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; flex: none; }
 .mgetapp-b { flex: 1; min-width: 0; }
 .mgetapp-b b { display: block; font-size: 14px; }
 .mgetapp-b small { color: var(--muted); font-size: 12.5px; }
@@ -910,4 +910,4 @@ html, body { overflow-x: hidden; }
 
 /* ===================== Brand mark ===================== */
 .mark { width: 31px; height: 25px; flex: none; display: block; fill: var(--accent); }
-.mgetapp-ic .mark { width: 22px; height: 18px; fill: #fff; }
+.mgetapp-ic .mark { width: 35px; height: 28px; }

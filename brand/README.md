@@ -8,8 +8,8 @@ at: [brand-guide.pdf](brand-guide.pdf).
 | `logo-on-light.png`, `logo-on-dark.png` | The full logo, transparent background |
 | `mark-coral.svg` / `.png` | The three bars alone. This is the normal version |
 | `mark-white`, `mark-charcoal` | Only where one colour can be printed |
-| `app-icon.svg` / `.png` | EA Meet's icon. Also good as a workspace picture |
-| `app-icon-square.svg` | The same without round corners, for phones that round it themselves |
+| `app-icon.svg` / `.png` | EA Meet's icon: the three coral bars, no background |
+| `app-icon-square.svg` | The same on white, for phones, which always put a background behind an icon |
 
 | Colour | Value | Use |
 |---|---|---|

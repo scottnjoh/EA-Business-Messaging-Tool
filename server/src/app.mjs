@@ -7,6 +7,7 @@
 //   /api/files/...      shared files      /api/avatars, /api/media/...   pictures
 //   /api/invite         admins invite someone by email
 //   /api/site, /api/signup/..., /api/billing/...   companies registering and paying (companies.mjs)
+//   /api/guest/...      joining a call by link, without an account (guests.mjs)
 //   /api/ice            relay servers for calls      /api/console   the owner's console
 import http from 'node:http';
 import fs from 'node:fs';
@@ -23,6 +24,7 @@ import { createConsole } from './console.mjs';
 import { createCompanies } from './companies.mjs';
 import { createClients, readVersion } from './clients.mjs';
 import { createAlerts } from './alerts.mjs';
+import { createGuests } from './guests.mjs';
 import { sendDue } from './later.mjs';
 import { loadFunctions, callFunction } from './rpc.mjs';
 import { HttpError, fromDatabase, isUuid, limiter, readJson } from './http.mjs';
@@ -71,6 +73,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     if (!user) throw new HttpError(401, 'Please sign in again.');
     return user;
   };
+  const guests = createGuests({ db, hub, calls, ipOf });
   const link = (route, token) => `${cfg.appUrl}/#${route}?token_hash=${encodeURIComponent(token)}`;
 
   /** Emails an invite link to an account that has not chosen a password yet. */
@@ -93,6 +96,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const sendLater = () => (sending ??= sendDue(db, log).catch((e) => void log('later: could not check:', e.message)).finally(() => { sending = null; }));
   const laterTimer = setInterval(() => {
     void sendLater();
+    void guests.tidy().catch((e) => void log('guests: could not tidy:', e.message));
     void alerts.checkTimes().catch((e) => void log('alerts: could not check:', e.message));
   }, 15_000);
   laterTimer.unref();
@@ -102,6 +106,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const routes = {
     ...companies.routes,
     ...alerts.routes(needUser, readJson),
+    ...guests.routes,
     // ---------------------------------------------------------------- Sign-in
     'POST /api/auth/sign-in': async (req) => {
       const b = await readJson(req);
@@ -271,6 +276,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     if (route) return send(req, res, 200, await route(req));
 
     if (req.method === 'GET' && p === '/api/events') return hub.open(req, res, await needUser(req), cors(req));
+    if (req.method === 'GET' && p === '/api/guest/events') return guests.events(req, res, cors(req));
     if (req.method === 'POST' && (m = /^\/api\/rpc\/([a-z_][a-z0-9_]*)$/.exec(p))) {
       const user = await needUser(req);
       return send(req, res, 200, await callFunction(db, functions, user.id, m[1], await readJson(req)));
@@ -310,6 +316,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     mail,
     files,
     alerts,
+    guests,
     sendInvite,
     clients,
     /** After new database files were run: pick up new functions. */

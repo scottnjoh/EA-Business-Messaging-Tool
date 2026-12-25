@@ -15,6 +15,7 @@ import { SecondStep, useSecondStep } from './screens/TwoStep';
 import { NoWorkspace } from './screens/Workspaces';
 import { CompanyPage } from './screens/Company';
 import { Join, pendingInvite } from './screens/Join';
+import { GuestPage } from './screens/calls/GuestPage';
 import { PlatformPage } from './screens/Platform';
 import { Home } from './screens/site/Home';
 import { Pricing } from './screens/site/Pricing';
@@ -40,6 +41,7 @@ export function App() {
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/signup" element={<SignUp />} />
           <Route path="/join" element={<Ready><Join /></Ready>} />
+          <Route path="/call/:token" element={<GuestPage />} />
           <Route path="/company" element={<SignedIn><CompanyPage /></SignedIn>} />
           <Route path="/platform" element={<SignedIn><PlatformPage /></SignedIn>} />
           <Route path="/" element={<Front />} />

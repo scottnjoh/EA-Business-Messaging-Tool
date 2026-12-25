@@ -2,7 +2,7 @@ import { setInCall } from './desktop';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from './backend';
 import { useAuth } from './auth';
-import type { Call, CallApi, CallNote, MediaSession, MediaState } from './types';
+import type { Call, CallApi, CallNote, GuestTarget, MediaSession, MediaState } from './types';
 import { shareCancelled } from './screenShare';
 import { getPrefs } from './prefs';
 import { steadyInterval } from './steadyTimer';
@@ -15,36 +15,14 @@ interface Current {
   conversationId: string;
 }
 
-interface CallsState {
-  /** Live calls first, then history, newest first. */
-  calls: Call[];
-  /** The call you're in, if any. */
-  current: Current | null;
-  /** The live call record for `current`. */
-  currentCall: Call | null;
-  /** The call you just left (or that ended), so the app can show your notes from it. */
-  ended: Call | null;
-  clearEnded(): void;
-  /** Technical details of the current call's connection, for troubleshooting. */
-  details(): string;
+/** The buttons for your own sound, picture and signs. The same for members and guests. */
+export interface MediaControls {
   /** What the audio connection reports (who is connected, speaking, muted). */
   media: MediaState | null;
-  connecting: boolean;
+  /** Technical details of the current call's connection, for troubleshooting. */
+  details(): string;
   muted: boolean;
   speaker: boolean;
-  /** A call ringing for you (and you're not in it). */
-  incoming: Call | null;
-  /** Goes up each time you start or join a call, so the app can show the call screen. */
-  showSeq: number;
-  error: string | null;
-  clearError(): void;
-  /** The live call in a conversation, if there is one. */
-  liveIn(conversationId: string): Call | null;
-  start(conversationId: string): Promise<void>;
-  join(callId: string): Promise<void>;
-  leave(): Promise<void>;
-  /** Decline a ring; with `reply`, also send that message to the caller. */
-  decline(callId: string): Promise<void>;
   toggleMute(): void;
   toggleSpeaker(): void;
   /** You're sharing your screen right now. */
@@ -60,6 +38,38 @@ interface CallsState {
   toggleHand(): void;
   /** Shows an emoji to everyone in the call for a few seconds. */
   react(emoji: string): void;
+}
+
+interface CallsState extends MediaControls {
+  /** Live calls first, then history, newest first. */
+  calls: Call[];
+  /** The call you're in, if any. */
+  current: Current | null;
+  /** The live call record for `current`. */
+  currentCall: Call | null;
+  /** The call you just left (or that ended), so the app can show your notes from it. */
+  ended: Call | null;
+  clearEnded(): void;
+  connecting: boolean;
+  /** A call ringing for you (and you're not in it). */
+  incoming: Call | null;
+  /** Goes up each time you start or join a call, so the app can show the call screen. */
+  showSeq: number;
+  error: string | null;
+  clearError(): void;
+  /** The live call in a conversation, if there is one. */
+  liveIn(conversationId: string): Call | null;
+  start(conversationId: string): Promise<void>;
+  join(callId: string): Promise<void>;
+  leave(): Promise<void>;
+  /** Decline a ring; with `reply`, also send that message to the caller. */
+  decline(callId: string): Promise<void>;
+  /** The link for people without an account. Fails with a message when there can't be one. */
+  guestLink(target: GuestTarget): Promise<string>;
+  stopGuestLink(target: GuestTarget): Promise<void>;
+  /** Let a waiting guest in, or refuse. */
+  answerGuest(guestId: string, letIn: boolean): Promise<void>;
+  removeGuest(guestId: string): Promise<void>;
   ring(userIds: string[]): Promise<void>;
   /** Remove finished calls from your history, or all of them. */
   hideCalls(callIds: string[]): Promise<void>;
@@ -261,11 +271,8 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     currentCall,
     ended: endedId && !current ? (calls.find((c) => c.id === endedId) ?? null) : null,
     clearEnded: () => setEndedId(null),
-    details: () => session$.current?.details?.() ?? '',
-    media,
+    ...mediaControls({ session: session$, media, me, muted, setMuted, speaker, setSpeaker, fail }),
     connecting,
-    muted,
-    speaker,
     incoming,
     showSeq,
     error,
@@ -275,42 +282,17 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     join,
     leave,
     decline,
-    toggleMute() {
-      const next = !muted;
-      setMuted(next);
-      session$.current?.setMuted(next).catch(fail);
+    guestLink: (t) => (api ? api.guestLink(t) : Promise.reject(new Error('Not signed in'))),
+    async stopGuestLink(t) {
+      await api?.stopGuestLink(t).catch(fail);
     },
-    toggleSpeaker() {
-      const next = !speaker;
-      setSpeaker(next);
-      session$.current?.setSpeaker(next);
+    async answerGuest(id, letIn) {
+      await api?.answerGuest(id, letIn).catch(fail);
+      reload();
     },
-    sharing: !!media?.screen && media.screen.userId === me,
-    async toggleShare() {
-      const s = session$.current;
-      if (!s) return;
-      try {
-        if (media?.screen?.userId === me) await s.stopScreenShare();
-        else await s.startScreenShare();
-      } catch (e) {
-        // Closing the browser's "choose what to share" window isn't an error.
-        if (!shareCancelled(e)) fail(e);
-      }
-    },
-    hand: !!media?.participants.find((p) => p.userId === me)?.hand,
-    toggleHand: () => session$.current?.setHand?.(!media?.participants.find((p) => p.userId === me)?.hand),
-    react: (emoji) => session$.current?.react?.(emoji),
-    cameraOn: !!media?.cameraOn,
-    async toggleCamera() {
-      const s = session$.current;
-      if (!s) return;
-      try {
-        await s.setCamera(!media?.cameraOn);
-      } catch (e) {
-        const name = (e as { name?: string })?.name;
-        fail(name === 'NotAllowedError' ? new Error('Camera blocked. Allow the camera for this site in your browser, then try again.')
-          : name === 'NotFoundError' ? new Error('No camera found on this device.') : e);
-      }
+    async removeGuest(id) {
+      await api?.removeGuest(id).catch(fail);
+      reload();
     },
     async ring(userIds) {
       if (!api || !current) return;
@@ -364,6 +346,52 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     },
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** What the call buttons do, for whoever is connected (see MediaControls). */
+export function mediaControls({ session, media, me, muted, setMuted, speaker, setSpeaker, fail }: {
+  session: { readonly current: MediaSession | null }; media: MediaState | null; me: string;
+  muted: boolean; setMuted(on: boolean): void; speaker: boolean; setSpeaker(on: boolean): void; fail(e: unknown): void;
+}): MediaControls {
+  const hand = !!media?.participants.find((p) => p.userId === me)?.hand;
+  return {
+    media, muted, speaker, hand,
+    details: () => session.current?.details?.() ?? '',
+    toggleMute() {
+      setMuted(!muted);
+      session.current?.setMuted(!muted).catch(fail);
+    },
+    toggleSpeaker() {
+      setSpeaker(!speaker);
+      session.current?.setSpeaker(!speaker);
+    },
+    sharing: !!media?.screen && media.screen.userId === me,
+    async toggleShare() {
+      const s = session.current;
+      if (!s) return;
+      try {
+        if (media?.screen?.userId === me) await s.stopScreenShare();
+        else await s.startScreenShare();
+      } catch (e) {
+        // Closing the browser's "choose what to share" window isn't an error.
+        if (!shareCancelled(e)) fail(e);
+      }
+    },
+    toggleHand: () => session.current?.setHand?.(!hand),
+    react: (emoji) => session.current?.react?.(emoji),
+    cameraOn: !!media?.cameraOn,
+    async toggleCamera() {
+      const s = session.current;
+      if (!s) return;
+      try {
+        await s.setCamera(!media?.cameraOn);
+      } catch (e) {
+        const name = (e as { name?: string })?.name;
+        fail(name === 'NotAllowedError' ? new Error('Camera blocked. Allow the camera for this site in your browser, then try again.')
+          : name === 'NotFoundError' ? new Error('No camera found on this device.') : e);
+      }
+    },
+  };
 }
 
 export function useCalls(): CallsState {

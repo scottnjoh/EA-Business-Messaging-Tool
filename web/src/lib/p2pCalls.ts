@@ -15,8 +15,8 @@ import { getPrefs } from './prefs';
 
 /** What a call needs from the signalling channel. */
 export interface Signaling {
-  /** Joins; `onPeers` gets everyone else connected, `onMessage` messages meant for everyone or for you. */
-  join(onPeers: (ids: string[]) => void, onMessage: (m: Signal) => void): Promise<void>;
+  /** Joins; `onPeers` gets everyone else connected (and who was taken out for good), `onMessage` messages meant for everyone or for you. */
+  join(onPeers: (ids: string[], gone?: string[]) => void, onMessage: (m: Signal) => void): Promise<void>;
   /** May report whether the message went out ('ok'), for the call details. */
   send(m: Signal): void | Promise<string>;
   leave(): void;
@@ -371,7 +371,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     }
   }
 
-  await sig.join((ids) => {
+  await sig.join((ids, gone = []) => {
+    gone.forEach(removePeer);
     log.presence = `${ids.length} here (${ids.map((i) => i.slice(0, 8)).join(', ')})`;
     for (const id of ids) {
       if (id === userId) continue;

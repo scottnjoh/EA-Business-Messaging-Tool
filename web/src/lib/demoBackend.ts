@@ -1,5 +1,5 @@
 import { DEMO_WORKSPACE_ID, createDemoChat } from './demoChat';
-import { createDemoCalls } from './demoCalls';
+import { createDemoCalls, createDemoGuests } from './demoCalls';
 import { createDemoLater } from './demoLater';
 import { createDemoMeetings } from './demoMeetings';
 import { createDemoCompanies, HOUSE_ID } from './demoCompanies';
@@ -364,6 +364,7 @@ export function createDemoBackend(): Backend {
       // Daniel rings you 40 seconds after sign-in in the preview (not in tests).
       return createDemoCalls(userId, chatFor(userId), { incomingAfterMs: import.meta.env.MODE === 'test' ? 0 : 40_000 });
     },
+    guests: createDemoGuests(),
     meetings(userId) {
       return createDemoMeetings(userId, chatFor(userId));
     },

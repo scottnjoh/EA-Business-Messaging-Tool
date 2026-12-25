@@ -197,8 +197,12 @@ describe('call screen', () => {
     const stage = await screen.findByRole('main', { name: 'Call: Daniel Mensah' });
     expect(within(stage).getByRole('listitem', { name: /Daniel Mensah, ringing/ })).toBeInTheDocument();
     await within(stage).findByRole('listitem', { name: /^Daniel Mensah, muted$|^Daniel Mensah$/ }, { timeout: 4000 });
-    // Add people is for groups: a DM call stays one-to-one.
-    expect(within(stage).getByRole('button', { name: 'Add people' })).toBeDisabled();
+    // No members to ring in a DM: only people from outside can be added, by link.
+    await user.click(within(stage).getByRole('button', { name: 'Add people' }));
+    const add = await screen.findByRole('dialog', { name: 'Add people to the call' });
+    expect(within(add).getByRole('button', { name: 'Copy guest link' })).toBeTruthy();
+    expect(within(add).queryByRole('button', { name: /^Ring/ })).toBeNull();
+    await user.click(within(add).getAllByRole('button', { name: 'Close' })[0]);
     await user.click(within(stage).getByRole('button', { name: 'End call' }));
     expect(await screen.findAllByRole('button', { name: /Daniel Mensah, Outgoing/ })).not.toHaveLength(0);
   }, 15_000);

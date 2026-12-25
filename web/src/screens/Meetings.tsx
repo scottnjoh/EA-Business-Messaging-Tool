@@ -7,6 +7,7 @@ import { durationLabel, meetingDay, meetingEnd, meetingIsOn, meetingWhen, useMee
 import type { Conversation, Meeting, Profile } from '../lib/types';
 import { calendarFile, dateInput, MAX_REPEATS, repeatDates, REPEATS, timeInput, type Repeat } from '../lib/when';
 import { appUrl } from '../lib/appUrl';
+import { GuestLink } from './calls/Guests';
 import { saveText } from '../lib/desktop';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
@@ -240,6 +241,7 @@ function MeetingDetails({ m, onClose, onEdit, onOpenChat }: { m: Meeting; onClos
           {!m.cancelledAt && !past ? <button type="button" className="btn btn-ghost btn-sm" onClick={toCalendar}><Icon name="cal" size={15} />Add to calendar</button> : null}
         </div>
       </div>
+      {!m.cancelledAt && !past && c?.allowCalls ? <div className="rsec"><GuestLink key={m.id} target={{ meetingId: m.id }} /></div> : null}
       {m.agenda ? (
         <div className="rsec">
           <h5>Agenda</h5>

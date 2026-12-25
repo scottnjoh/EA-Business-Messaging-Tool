@@ -68,6 +68,21 @@ export function createHub(db, log = () => {}) {
     for (const callId of [...rooms.keys()]) leaveRoom(cid, callId);
     void tellPresence(c.userId);
   };
+  /** Takes someone out of a call at once; "gone" tells the others to hang up on them. */
+  const kick = (userId, callId) => {
+    const room = rooms.get(callId);
+    if (!room || ![...room.values()].includes(userId)) return;
+    for (const [cid, uid] of [...room]) if (uid === userId) room.delete(cid);
+    const ids = [...new Set(room.values())];
+    for (const cid of room.keys()) write(conns.get(cid), { k: 'peers', call: callId, ids, gone: [userId] });
+    if (!room.size) rooms.delete(callId);
+  };
+  const enterCall = (user, cid, callId) => {
+    own(user, cid);
+    if (!rooms.has(callId)) rooms.set(callId, new Map());
+    rooms.get(callId).set(cid, user.id);
+    tellPeers(callId);
+  };
   const own = (user, cid) => {
     const c = conns.get(cid);
     if (!c || c.userId !== user.id) throw new HttpError(409, 'The live connection was lost. It reconnects by itself; try again in a moment.');
@@ -90,7 +105,7 @@ export function createHub(db, log = () => {}) {
         Connection: 'keep-alive',
         'X-Accel-Buffering': 'no',
       });
-      const c = { userId: user.id, res, status: 'online', tokenHash: user.tokenHash };
+      const c = { userId: user.id, res, status: 'online', tokenHash: user.tokenHash, guest: user.guest === true };
       conns.set(cid, c);
       if (!byUser.has(user.id)) byUser.set(user.id, new Set());
       byUser.get(user.id).add(cid);
@@ -116,6 +131,7 @@ export function createHub(db, log = () => {}) {
       }
       if (ev.t === 'conversation_members') cached.delete(`c:${(ev.new ?? ev.old).conversation_id}`);
       if (!conns.size) return;
+      if (ev.t === 'call_guests' && ev.new?.state !== 'in') kick((ev.new ?? ev.old).id, (ev.new ?? ev.old).call_id);
       try {
         const { ids } = await db.one('select to_jsonb(app.event_audience($1, $2::jsonb)) as ids', [ev.t, JSON.stringify(ev.new ?? ev.old)]);
         // Someone just removed is no longer in the list, but must hear that they were removed.
@@ -151,10 +167,11 @@ export function createHub(db, log = () => {}) {
       if (!isUuid(callId)) throw new HttpError(400, 'Bad request');
       const { rows } = await db.asUser(user.id, (c) => c.query('select public.can_join_call_channel($1) as ok', [`call:${callId}`]));
       if (!rows[0]?.ok) throw new HttpError(403, 'You can’t join this call’s connection.');
-      if (!rooms.has(callId)) rooms.set(callId, new Map());
-      rooms.get(callId).set(cid, user.id);
-      tellPeers(callId);
+      enterCall(user, cid, callId);
     },
+    /** The same for a guest, whom guests.mjs has checked. */
+    enterCall,
+    guests: () => [...new Set([...conns.values()].filter((c) => c.guest).map((c) => c.userId))],
     leaveCall(user, cid, callId) {
       if (conns.get(cid)?.userId === user.id) leaveRoom(cid, callId);
     },

@@ -19,6 +19,26 @@ Open EA Meet in two browsers (or on your phone), signed in as two people.
 - Press **Share screen** to share a screen, window or tab (computers only; phones can
   watch). It is only offered where the group's or channel's "Screen sharing" setting is on.
 
+## Guests: joining by link, without an account
+
+- **In a call:** press **Add people → Copy guest link** and send the link (WhatsApp, email...).
+- **For a planned meeting:** open the meeting's details and press **Copy guest link**.
+
+Whoever opens the link types a name and waits. Everyone in the call sees "wants to join" and
+can press **Let in** or **Refuse**. A guest can talk, use the camera, share a screen (where
+the chat allows it), raise a hand and react. Press **Remove** under their name to take them out.
+
+What a guest can see: the names, pictures and sound of the people in that one call, and
+screens shared in it. Not the chat, its name, files, notes or other people of the company.
+
+- A call's link ends with the call. A meeting's link works from an hour before the meeting
+  until four hours after it. **Stop this link** ends it sooner; the next copy is a new link.
+- A link also stops when the person who made it leaves the chat, or the company is paused.
+- At most 10 guests per call, waiting ones included. Calls stay best with up to about 6 people.
+- Guests type their own name, so it is always marked "Guest". Let in only people you expect.
+- Guests are often on other networks: set up the relay below first.
+- Guests always join in the browser. Not available with LiveKit (further down).
+
 ## A relay for networks that block direct calls
 
 Many mobile networks and office firewalls block direct connections. The call then shows

@@ -204,6 +204,17 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
     desktopAlert(`${who} is calling`, 'Open EA Meet to answer.', `call-${call.id}`, () => {});
   }, [calls.incoming, me, people]);
 
+  // A guest asks to join the call you're in.
+  const asked = useRef<Set<string>>(new Set());
+  const waiting = calls.currentCall?.guests?.filter((g) => g.state === 'waiting');
+  useEffect(() => {
+    const fresh = (waiting ?? []).filter((g) => !asked.current.has(g.id));
+    if (!fresh.length) return;
+    fresh.forEach((g) => asked.current.add(g.id));
+    if (getPrefs().sounds) chime();
+    if (!appInFront()) desktopAlert(`${fresh[0].name} wants to join the call`, 'Open EA Meet to let them in.', `guest-${fresh[0].id}`, () => {});
+  }, [waiting]);
+
   // Meeting reminders, five minutes before.
   useEffect(() => {
     if (!me) return;

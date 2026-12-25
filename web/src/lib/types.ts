@@ -258,6 +258,7 @@ export interface Backend {
   chat(userId: string, workspaceId: string): ChatApi;
   /** Audio calls for the signed-in user (module 5). */
   calls(userId: string): CallApi;
+  readonly guests: GuestApi;
   /** Scheduled meetings for the signed-in user. */
   meetings(userId: string): MeetingApi;
   /** Messages you wrote to be sent later, and messages you saved, in all your workspaces. */
@@ -424,6 +425,59 @@ export interface Call {
   startedAt: string;
   endedAt: string | null;
   participants: CallParticipant[];
+  /** People who came in by link, without an account: waiting or in the call; in history, those who were in it. */
+  guests?: CallGuest[];
+}
+
+export interface CallGuest {
+  id: string;
+  /** The name they typed. Anyone can type any name, so it is always shown with "Guest". */
+  name: string;
+  state: 'waiting' | 'in' | 'left' | 'refused' | 'removed';
+}
+
+/** What a guest link belongs to. */
+export type GuestTarget = { callId: string } | { meetingId: string };
+
+/** What someone without an account sees when they open a guest link. */
+export interface GuestLook {
+  workspace: string;
+  inviter: string;
+  /** The meeting, for a meeting's link. */
+  meeting: { title: string; startsAt: string; durationMin: number } | null;
+  /** The call is on, so they can ask to join. */
+  live: boolean;
+}
+
+export interface GuestStatus {
+  state: CallGuest['state'] | 'ended';
+  startedAt: string | null;
+  allowScreenShare: boolean;
+  /** Who is in the call. Empty until let in. */
+  people: CallPerson[];
+}
+
+/** Someone in a call, as shown on their tile. */
+export type CallPerson = Pick<Profile, 'id' | 'fullName' | 'color' | 'avatarUrl'> & { guest?: boolean };
+
+/** A guest's place in one call, from asking to join until leaving. */
+export interface GuestVisit {
+  id: string;
+  name: string;
+  status(): Promise<GuestStatus>;
+  /** Something about the call changed: ask for the status again. Returns an unsubscribe function. */
+  onChange(cb: () => void): () => void;
+  /** Connects to the call, once let in. */
+  connect(): Promise<MediaSession>;
+  leave(): Promise<void>;
+}
+
+/** Joining a call by link, without an account. */
+export interface GuestApi {
+  look(token: string): Promise<GuestLook>;
+  ask(token: string, name: string): Promise<GuestVisit>;
+  /** The visit this browser tab was in before the page was reloaded, if any. */
+  resume(token: string): GuestVisit | null;
 }
 
 /** A note taken during a call. Private to you unless shared to the call chat. */
@@ -523,6 +577,11 @@ export interface CallApi {
   deleteNote(noteId: string): Promise<void>;
   /** Posts the note in the call's conversation. Returns the message id. */
   shareNote(noteId: string): Promise<string>;
+  /** The link that lets people without an account ask to join. The same one until it is stopped. */
+  guestLink(target: GuestTarget): Promise<string>;
+  stopGuestLink(target: GuestTarget): Promise<void>;
+  answerGuest(guestId: string, letIn: boolean): Promise<void>;
+  removeGuest(guestId: string): Promise<void>;
   /** Connects to the call's audio. */
   connect(callId: string): Promise<MediaSession>;
   /** Something about calls changed: reload. Returns an unsubscribe function. */

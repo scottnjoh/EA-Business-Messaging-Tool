@@ -133,9 +133,9 @@ export async function startServer(extraEnv = {}, opts = {}) {
     return { id: u.id, email, token: r.body.token };
   };
   /** Opens the live-update stream. `events` fills up; `next(test)` waits for a matching one. */
-  const live = async (token) => {
+  const live = async (token, at = '/api/events') => {
     const ctl = new AbortController();
-    const res = await fetch(`${base}/api/events`, { headers: { Authorization: `Bearer ${token}` }, signal: ctl.signal });
+    const res = await fetch(base + at, { headers: { Authorization: `Bearer ${token}` }, signal: ctl.signal });
     if (res.status !== 200) throw new Error(`live stream refused: ${res.status}`);
     const events = [];
     const waiters = [];

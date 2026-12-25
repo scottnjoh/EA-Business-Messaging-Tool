@@ -26,7 +26,7 @@ export type LiveEvent =
   | { k: 'db'; t: string; op: 'INSERT' | 'UPDATE' | 'DELETE'; new: Record<string, unknown>; old: Record<string, unknown> }
   | { k: 'typing'; conversationId: string; userId: string }
   | { k: 'presence'; userId: string; status: 'online' | 'away' | 'offline' }
-  | { k: 'peers'; call: string; ids: string[] }
+  | { k: 'peers'; call: string; ids: string[]; gone?: string[] }
   | { k: 'signal'; call: string; m: unknown };
 
 export class ApiError extends Error {
@@ -44,8 +44,9 @@ const OFFLINE = 'Can’t reach EA Meet. Check your internet connection and try a
 
 export type ServerApi = ReturnType<typeof createServerApi>;
 
-export function createServerApi(baseUrl: string) {
-  const base = `${baseUrl.replace(/\/+$/, '')}/api`;
+/** With `guest`, talks as a guest in one call: nothing is kept in this browser, and only /api/guest is used. */
+export function createServerApi(baseUrl: string, guest?: ServerSession) {
+  const base = `${baseUrl.replace(/\/+$/, '')}/api${guest ? '/guest' : ''}`;
   const authListeners = new Set<(s: ServerSession | null) => void>();
 
   // ---------------------------------------------------------------- The saved sign-in
@@ -61,19 +62,21 @@ export function createServerApi(baseUrl: string) {
     }
     return null;
   };
-  let session = read();
+  let session = guest ?? read();
   const save = (s: ServerSession | null, tell = true) => {
     const changed = s?.token !== session?.token || s?.user.needsPassword !== session?.user.needsPassword;
     session = s;
-    localStorage.removeItem(SESSION_KEY);
-    sessionStorage.removeItem(SESSION_KEY);
-    if (s) (localStorage.getItem(REMEMBER_KEY) === '0' ? sessionStorage : localStorage).setItem(SESSION_KEY, JSON.stringify(s));
+    if (!guest) {
+      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
+    }
+    if (s && !guest) (localStorage.getItem(REMEMBER_KEY) === '0' ? sessionStorage : localStorage).setItem(SESSION_KEY, JSON.stringify(s));
     if (!s) stopLive();
     if (tell && changed) authListeners.forEach((l) => l(s));
   };
   // Signing in or out in another tab of this browser is followed here too.
   window.addEventListener('storage', (e) => {
-    if (e.key !== SESSION_KEY) return;
+    if (guest || e.key !== SESSION_KEY) return;
     const next = read();
     if (next?.token === session?.token) return;
     session = next;

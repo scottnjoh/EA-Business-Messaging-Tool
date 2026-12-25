@@ -1,4 +1,4 @@
-import type { Call, CallApi, CallNote, CallParticipant } from './types';
+import type { Call, CallApi, CallGuest, CallNote, CallParticipant, GuestTarget, MediaSession } from './types';
 import { p2pMedia, type Signal, type Signaling } from './p2pCalls';
 import { ApiError, type ServerApi } from './serverApi';
 
@@ -27,6 +27,8 @@ interface CallRow {
   started_at: string;
   ended_at: string | null;
   call_participants: ParticipantRow[];
+  /** Missing from servers that haven't been updated yet. */
+  guests?: CallGuest[];
 }
 interface NoteRow {
   id: string;
@@ -52,10 +54,13 @@ const toCall = (r: CallRow, me = ''): Call => ({
     joinedAt: p.joined_at,
     leftAt: p.left_at,
   })),
+  guests: r.guests ?? [],
 });
 const toNote = (r: NoteRow): CallNote => ({
   id: r.id, callId: r.call_id, body: r.body, createdAt: r.created_at, updatedAt: r.updated_at, sharedMessageId: r.shared_message_id,
 });
+
+const target = (t: GuestTarget) => ({ target_call: 'callId' in t ? t.callId : null, target_meeting: 'meetingId' in t ? t.meetingId : null });
 
 export function createServerCalls(api: ServerApi, userId: string): CallApi {
   return {
@@ -98,17 +103,20 @@ export function createServerCalls(api: ServerApi, userId: string): CallApi {
     async deleteNote(noteId) {
       await api.rpc('delete_call_note', { note_id: noteId });
     },
+    guestLink: (t) => api.rpc<string>('guest_link', target(t)),
+    async stopGuestLink(t) {
+      await api.rpc('stop_guest_link', target(t));
+    },
+    async answerGuest(guestId, letIn) {
+      await api.rpc('answer_guest', { guest: guestId, let_in: letIn });
+    },
+    async removeGuest(guestId) {
+      await api.rpc('remove_guest', { guest: guestId });
+    },
     shareNote: (noteId) => api.rpc<string>('share_call_note', { note_id: noteId }),
     async connect(callId) {
       if (import.meta.env.VITE_CALL_MEDIA !== 'livekit') {
-        let relays: RTCIceServer[] = [];
-        try {
-          const list = await api.get<RTCIceServer[]>('/ice');
-          if (Array.isArray(list)) relays = list;
-        } catch {
-          /* no relays: most networks connect without one */
-        }
-        return p2pMedia(serverSignaling(api, callId), userId, relays);
+        return connectDirect(api, callId, userId);
       }
       let room: { url?: string; token?: string };
       try {
@@ -129,7 +137,7 @@ export function createServerCalls(api: ServerApi, userId: string): CallApi {
         t = window.setTimeout(onChange, 150);
       };
       const off = api.live((e) => {
-        if ((e.k === 'db' && (e.t === 'calls' || e.t === 'call_participants')) || e.k === 'resync' || (e.k === 'hello' && e.again)) soon();
+        if ((e.k === 'db' && ['calls', 'call_participants', 'call_guests'].includes(e.t)) || e.k === 'resync' || (e.k === 'hello' && e.again)) soon();
       });
       return () => {
         window.clearTimeout(t);
@@ -137,6 +145,18 @@ export function createServerCalls(api: ServerApi, userId: string): CallApi {
       };
     },
   };
+}
+
+/** Joins the sound and picture of a call, as a member or as a guest. */
+export async function connectDirect(api: ServerApi, callId: string, userId: string): Promise<MediaSession> {
+  let relays: RTCIceServer[] = [];
+  try {
+    const list = await api.get<RTCIceServer[]>('/ice');
+    if (Array.isArray(list)) relays = list;
+  } catch {
+    /* no relays: most networks connect without one */
+  }
+  return p2pMedia(serverSignaling(api, callId), userId, relays);
 }
 
 /**
@@ -156,7 +176,7 @@ function serverSignaling(api: ServerApi, callId: string): Signaling {
   return {
     async join(onPeers, onMessage) {
       off = api.live((e) => {
-        if (e.k === 'peers' && e.call === callId) onPeers(e.ids);
+        if (e.k === 'peers' && e.call === callId) onPeers(e.ids, e.gone);
         else if (e.k === 'signal' && e.call === callId) onMessage(e.m as Signal);
         // The line dropped and came back (sleep, network change): step into the call's room again.
         else if (e.k === 'hello' && e.again) void enter().catch(() => {});

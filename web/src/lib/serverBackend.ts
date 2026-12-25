@@ -1,6 +1,7 @@
 import { createServerApi, ApiError, type ServerSession } from './serverApi';
 import { createServerChat } from './serverChat';
 import { createServerCalls } from './serverCalls';
+import { createServerGuests } from './serverGuests';
 import { createServerLater } from './serverLater';
 import { createServerMeetings } from './serverMeetings';
 import { createServerTwoStep, type SignInAnswer } from './twoStep';
@@ -229,6 +230,7 @@ export function createServerBackend(apiUrl: string): Backend {
     calls(userId) {
       return createServerCalls(api, userId);
     },
+    guests: createServerGuests(apiUrl || window.location.origin),
     meetings() {
       return createServerMeetings(api);
     },

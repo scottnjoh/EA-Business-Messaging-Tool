@@ -25,6 +25,7 @@ import { SettingsPage, type SettingsSection } from './Settings';
 import { WorkspaceButton } from './Workspaces';
 import { isPhoneLayout } from '../lib/phoneLayout';
 import { useMeetings } from '../lib/meetings';
+import { GuestRequests } from './calls/Guests';
 import { AlertsWatcher, useNotificationFeed } from '../lib/notify';
 import { setUnreadBadge } from '../lib/desktop';
 import { usePhoneAlerts } from '../lib/phoneAlerts';
@@ -155,6 +156,7 @@ export function AppShell() {
   return (
     <>
       {calls.incoming ? <IncomingCall call={calls.incoming} onOpenConversation={openConversation} /> : null}
+      <GuestRequests />
       <CallEndedNotes onSeeCalls={() => setTab('calls')} />
       {calls.error ? (
         <div className="toast" role="alert">

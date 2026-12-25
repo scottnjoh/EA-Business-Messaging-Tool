@@ -4,7 +4,7 @@ import { backend } from './backend';
 import { useAuth } from './auth';
 import type { Call, CallApi, CallNote, GuestTarget, MediaSession, MediaState } from './types';
 import { shareCancelled } from './screenShare';
-import { getPrefs } from './prefs';
+import { getPrefs, setPrefs } from './prefs';
 import { steadyInterval } from './steadyTimer';
 import { tr } from './i18n';
 
@@ -34,6 +34,8 @@ export interface MediaControls {
   cameraOn: boolean;
   /** Camera on or off (the browser asks for permission the first time). */
   toggleCamera(): Promise<void>;
+  /** Blurs what is behind you on camera, or stops blurring it. Remembered for the next call. */
+  setBlur(on: boolean): Promise<void>;
   /** Your hand is up. */
   hand: boolean;
   toggleHand(): void;
@@ -390,6 +392,15 @@ export function mediaControls({ session, media, me, muted, setMuted, speaker, se
         const name = (e as { name?: string })?.name;
         fail(name === 'NotAllowedError' ? new Error('Camera blocked. Allow the camera for this site in your browser, then try again.')
           : name === 'NotFoundError' ? new Error('No camera found on this device.') : e);
+      }
+    },
+    async setBlur(on) {
+      try {
+        await session.current?.setBlur?.(on);
+        setPrefs({ blur: on });
+      } catch {
+        setPrefs({ blur: false });
+        fail(new Error('Background blur doesn’t work on this device.'));
       }
     },
   };

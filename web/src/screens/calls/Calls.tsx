@@ -10,7 +10,7 @@ import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
 import { Composer } from '../chat/Composer';
 import { Modal, PeoplePicker } from '../chat/Groups';
-import { CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, SharedScreen, Signs, Wave } from './CallParts';
+import { BlurButton, CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, SharedScreen, Signs, Wave } from './CallParts';
 import { GuestLink, RemoveGuest, guestPerson } from './Guests';
 
 /** "#product-launch huddle", "Q1 Launch Squad huddle" or the other person's name. */
@@ -86,7 +86,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
           </div>
           {calls.media?.micError ? <p className="call-warn" role="alert"><Icon name="micoff" size={15} />{calls.media.micError}</p> : null}
           <CallNotices on={calls} />
-          <CallTiles tiles={tiles} meId={meId} person={person} hands={hands} roleOf={(t) => {
+          <CallTiles on={calls} tiles={tiles} meId={meId} person={person} hands={hands} roleOf={(t) => {
             const p = person(t.userId);
             return t.userId === meId ? 'You' : p?.guest ? <>Guest<RemoveGuest guest={p} /></> : (people.find((x) => x.id === t.userId)?.department ?? people.find((x) => x.id === t.userId)?.title ?? '');
           }} />
@@ -785,6 +785,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
             <div key={t.userId} role="listitem" className={`mtile ${t.speaking ? 'speaking' : ''} ${t.ringing ? 'ringing' : ''}`} aria-label={`${p?.fullName ?? 'Someone'}${t.ringing ? ', ringing' : ''}${t.muted ? ', muted' : ''}${t.hand ? ', hand up' : ''}`}>
               <Signs id={t.userId} hands={hands} reaction={t.reaction} />
               {t.video ? <CamVideo stream={t.video} mirror={t.userId === meId} label={`${p?.fullName ?? 'Someone'}’s camera`} /> : null}
+              {t.video && t.userId === meId ? <BlurButton on={calls} phone /> : null}
               {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
               {p && !t.video ? <Avatar person={p} size={72} /> : null}
               <b>{t.userId === meId ? 'You' : (p?.fullName.split(' ')[0] ?? '')}{t.speaking ? <Wave /> : null}</b>

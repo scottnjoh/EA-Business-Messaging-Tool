@@ -545,6 +545,8 @@ export interface MediaSession {
   stopScreenShare(): Promise<void>;
   /** Turns your camera on or off (asks the browser the first time). */
   setCamera(on: boolean): Promise<void>;
+  /** Your camera is on: blurs its background, or stops blurring it. */
+  setBlur?(on: boolean): Promise<void>;
   /** Your hand up or down, for everyone in the call to see. */
   setHand?(up: boolean): void;
   /** Shows an emoji on your tile for a few seconds. */

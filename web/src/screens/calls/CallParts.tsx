@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { MediaControls } from '../../lib/calls';
 import { REACTIONS } from '../../lib/p2pCalls';
+import { canBlur } from '../../lib/camera';
+import { usePrefs } from '../../lib/prefs';
 import { canShareScreen } from '../../lib/screenShare';
 import type { CallPerson, ConnectionQuality, LiveParticipant, ScreenShare } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
@@ -118,6 +120,19 @@ export function CamVideo({ stream, mirror, label }: { stream: MediaStream; mirro
   return <video ref={ref} className={`cam-video ${mirror ? 'mirror' : ''}`} autoPlay playsInline muted aria-label={label} />;
 }
 
+/** On your own picture: blur what is behind you, or show it again. */
+export function BlurButton({ on, phone = false }: { on: MediaControls; phone?: boolean }) {
+  const { blur } = usePrefs();
+  const [busy, setBusy] = useState(false);
+  if (!on.cameraOn || !canBlur()) return null;
+  const text = busy ? 'One moment…' : blur ? 'Show background' : 'Blur background';
+  return (
+    <button type="button" className={`blur-btn ${phone ? 'round-s' : ''} ${blur ? 'act' : ''}`} aria-label={phone ? text : undefined} aria-pressed={blur} disabled={busy} onClick={() => { setBusy(true); void on.setBlur(!blur).finally(() => setBusy(false)); }}>
+      <Icon name="user" size={14} />{phone ? null : text}
+    </button>
+  );
+}
+
 /** Plays a shared screen. */
 function ScreenVideo({ stream, label }: { stream: MediaStream; label: string }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -192,7 +207,7 @@ export function SharedScreen({ on, meId, people, compact = false }: { on: MediaC
 export interface Tile extends LiveParticipant { ringing?: boolean }
 
 /** Everyone in the call as the design's tiles. `roleOf` is the small line under a name. */
-export function CallTiles({ tiles, meId, person, hands, roleOf }: { tiles: Tile[]; meId: string; person(id: string): CallPerson | undefined; hands: string[]; roleOf(t: Tile): ReactNode }) {
+export function CallTiles({ on, tiles, meId, person, hands, roleOf }: { on: MediaControls; tiles: Tile[]; meId: string; person(id: string): CallPerson | undefined; hands: string[]; roleOf(t: Tile): ReactNode }) {
   const cols = tiles.length <= 1 ? 1 : tiles.length <= 4 ? 2 : 3;
   return (
     <div className="tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} role="list" aria-label="People in the call">
@@ -204,6 +219,7 @@ export function CallTiles({ tiles, meId, person, hands, roleOf }: { tiles: Tile[
           <div key={t.userId} role="listitem" className={`tile ${t.speaking ? 'speaking' : ''} ${t.ringing ? 'ringing' : ''}`} aria-label={`${name}${isMe ? ' (you)' : p?.guest ? ', guest' : ''}${t.ringing ? ', ringing' : ''}${t.muted ? ', muted' : ''}${t.speaking ? ', speaking' : ''}${t.hand ? ', hand up' : ''}`}>
             <Signs id={t.userId} hands={hands} reaction={t.reaction} />
             {t.video ? <CamVideo stream={t.video} mirror={isMe} label={`${name}’s camera`} /> : null}
+            {isMe && t.video ? <BlurButton on={on} /> : null}
             {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
             {p && !t.video ? <Avatar person={p} size={92} /> : null}
             <div className="nm">{name}{t.speaking ? <Wave /> : null}</div>

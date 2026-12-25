@@ -1,5 +1,6 @@
 import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, GuestApi, GuestStatus, GuestVisit, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare';
+import { openCamera, type Camera } from './camera';
 import { getPrefs } from './prefs';
 import { REACTION_MS } from './p2pCalls';
 
@@ -384,6 +385,7 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
   /** The simulated presenter in the morning huddle. */
   let theirs: ScreenShare | null = null;
   /** Your real camera (shown only to you in the demo). */
+  let camera: Camera | null = null;
   let myCam: MediaStream | null = null;
   let myHand = 0;
   let myReaction: string | null = null;
@@ -500,17 +502,23 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       publish();
     },
     async setCamera(on) {
-      myCam?.getTracks().forEach((t) => t.stop());
-      myCam = null;
+      camera?.stop();
+      camera = null;
       if (on) {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser can’t use a camera.');
         const camId = getPrefs().camId;
-        myCam = await navigator.mediaDevices.getUserMedia({ video: camId ? { deviceId: { ideal: camId } } : { facingMode: 'user', width: 960, height: 540 } });
+        camera = await openCamera(camId ? { deviceId: { ideal: camId } } : { facingMode: 'user', width: 960, height: 540 });
       }
+      myCam = camera ? new MediaStream([camera.track]) : null;
+      publish();
+    },
+    async setBlur(on) {
+      if (!camera) return;
+      await camera.setBlur(on);
+      myCam = new MediaStream([camera.track]);
       publish();
     },
     disconnect() {
-      myCam?.getTracks().forEach((t) => t.stop());
+      camera?.stop();
       mine?.stream?.getTracks().forEach((t) => t.stop());
       window.clearTimeout(presentTimer);
       window.clearTimeout(reactionTimer);

@@ -189,7 +189,7 @@ function GuestCall({ visit, status, onLeave }: { visit: GuestVisit; status: Gues
                   : <button type="button" className="link-btn" onClick={() => { setErr(null); setTries(tries + 1); }}>Try again</button>}
               </p>
             ) : null}
-            <CallTiles tiles={tiles} meId={visit.id} person={person} hands={hands} roleOf={(t) => (t.userId === visit.id ? 'You' : person(t.userId)?.guest ? 'Guest' : '')} />
+            <CallTiles on={on} tiles={tiles} meId={visit.id} person={person} hands={hands} roleOf={(t) => (t.userId === visit.id ? 'You' : person(t.userId)?.guest ? 'Guest' : '')} />
           </>
         )}
         <HandsUp tiles={tiles} hands={hands} name={(id) => (id === visit.id ? 'You' : (person(id)?.fullName ?? 'Someone'))} />

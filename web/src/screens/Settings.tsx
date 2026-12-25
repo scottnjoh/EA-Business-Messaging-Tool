@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
 import { useCalls } from '../lib/calls';
+import { canBlur } from '../lib/camera';
 import { useChat } from '../lib/chat';
 import { lang, LANGUAGES, setLanguage, type Lang } from '../lib/i18n';
 import { conversationTitle } from '../lib/chatRules';
@@ -259,6 +260,7 @@ function useDevices() {
 }
 
 function AudioSettings() {
+  const calls = useCalls();
   const prefs = usePrefs();
   const { devices, refresh } = useDevices();
   const [level, setLevel] = useState<number | null>(null);
@@ -364,6 +366,13 @@ function AudioSettings() {
         ) : null}
         <div className="set-test"><button type="button" className="btn btn-ghost btn-sm" onClick={() => void testSpeaker()}>Play a test sound</button></div>
       </Card>
+      {canBlur() ? (
+        <Card title="Video" note="The blur is made on this device, which works a little harder. If your calls get slow, turn it off.">
+          <div className="toggles one">
+            <Toggle icon="user" label="Blur my background in video calls" on={prefs.blur} onChange={(v) => { setPrefs({ blur: v }); if (calls.cameraOn) void calls.setBlur(v); }} />
+          </div>
+        </Card>
+      ) : null}
       <Card title="Joining calls">
         <div className="toggles one">
           <Toggle icon="micoff" label="Join calls with my microphone off" on={prefs.joinMuted} onChange={(v) => setPrefs({ joinMuted: v })} />

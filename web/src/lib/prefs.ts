@@ -17,6 +17,8 @@ export interface Prefs {
   /** Camera for video calls ('' = the browser's default). */
   camId: string;
   speakerId: string;
+  /** Blur what is behind you on camera. */
+  blur: boolean;
   /** Start every call with your microphone off. */
   joinMuted: boolean;
   textSize: TextSize;
@@ -26,7 +28,7 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
-  notify: 'mentions', sounds: true, micId: '', camId: '', speakerId: '', joinMuted: false, textSize: 'normal', reduceMotion: false, enterSends: true,
+  notify: 'mentions', sounds: true, micId: '', camId: '', speakerId: '', blur: false, joinMuted: false, textSize: 'normal', reduceMotion: false, enterSends: true,
 };
 
 const KEY = 'parley.prefs.v1';

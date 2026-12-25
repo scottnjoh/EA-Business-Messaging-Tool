@@ -9,7 +9,7 @@ export function steadyInterval(fn: () => void, ms: number): () => void {
     return () => window.clearInterval(t);
   }
   try {
-    const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${Math.max(1000, ms)});`], { type: 'text/javascript' }));
+    const url = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${Math.max(20, ms)});`], { type: 'text/javascript' }));
     const w = new Worker(url);
     w.onmessage = () => fn();
     return () => {

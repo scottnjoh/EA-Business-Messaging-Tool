@@ -1,5 +1,6 @@
 import type { ConnectionQuality, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare';
+import { openCamera, type Camera } from './camera';
 import { getPrefs } from './prefs';
 
 /**
@@ -122,6 +123,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   /** Your camera and screen. Their stream ids stay the same while you turn them on and off. */
   const camStream = new MediaStream();
   const screenStream = new MediaStream();
+  let camera: Camera | null = null;
+  let left = false;
   let camTrack: MediaStreamTrack | null = null;
   let screenTrack: MediaStreamTrack | null = null;
   let screenTitle = '';
@@ -466,19 +469,28 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     stopScreenShare: stopScreen,
     async setCamera(on) {
       if (on && !camTrack) {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser can’t use a camera.');
         // 360p keeps a call with several cameras light on everyone's connection.
-        const s = await navigator.mediaDevices.getUserMedia({
-          video: { deviceId: camId ? { ideal: camId } : undefined, facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } },
-        });
-        camTrack = s.getVideoTracks()[0];
+        const opened = await openCamera({ deviceId: camId ? { ideal: camId } : undefined, facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } });
+        if (left || camera) return opened.stop(); // hung up, or pressed twice, while it was starting
+        camera = opened;
+        camTrack = camera.track;
         await setVideo('cam', camTrack);
       } else if (!on && camTrack) {
-        camTrack.stop();
+        camera?.stop();
+        camera = null;
         camTrack = null;
         await setVideo('cam', null);
       }
       sendState();
+      publish();
+    },
+    async setBlur(on) {
+      const c = camera;
+      if (!c) return;
+      await c.setBlur(on);
+      if (camera !== c) return; // turned off meanwhile
+      camTrack = c.track;
+      await setVideo('cam', camTrack);
       publish();
     },
     details() {
@@ -498,13 +510,14 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       return lines.join('\n');
     },
     disconnect() {
+      left = true;
       send({ kind: 'bye' });
       sig.leave();
       for (const id of [...peers.keys()]) removePeer(id);
       stopLevel();
       window.clearTimeout(reactionTimer);
       mic?.getTracks().forEach((t) => t.stop());
-      camTrack?.stop();
+      camera?.stop();
       screenTrack?.stop();
       box.remove();
       subs.clear();

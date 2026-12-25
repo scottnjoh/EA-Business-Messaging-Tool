@@ -19,6 +19,26 @@ Open EA Meet in two browsers (or on your phone), signed in as two people.
 - Press **Share screen** to share a screen, window or tab (computers only; phones can
   watch). It is only offered where the group's or channel's "Screen sharing" setting is on.
 
+## Background blur
+
+Press **Blur background** on your own picture in a call, or turn on **Blur my background in
+video calls** in **Settings → Calls and audio**. It is off until someone turns it on, and EA
+Meet remembers the choice on that device. Guests have the button too.
+
+- The blur is made on the person's own device, by Google's free MediaPipe. It is built into
+  EA Meet: no picture goes to Google, and the server does no extra work.
+- The first time, the browser downloads about 4 MB from your EA Meet server and keeps it. The
+  Windows app already has it, which makes its installer about 3 MB bigger.
+- On a slow computer the video gets less smooth. Turn blur off if that happens.
+- If blur is on but can't work on a device, the video stays off and EA Meet says why, so
+  nobody shows their room by accident.
+- The edges aren't perfect: fast movements or things held in the hand can blur or show briefly.
+- Not available with LiveKit (further down).
+
+For developers: `web/src/lib/camera.ts` and `web/src/lib/blur/`. MediaPipe Tasks Vision
+(`@mediapipe/tasks-vision`) and `person.tflite` (Google's "selfie segmenter", from
+`storage.googleapis.com/mediapipe-models`) are under the Apache License 2.0.
+
 ## Guests: joining by link, without an account
 
 - **In a call:** press **Add people → Copy guest link** and send the link (WhatsApp, email...).

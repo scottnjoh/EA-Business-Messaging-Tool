@@ -1,3 +1,4 @@
+import { setInCall } from './desktop';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from './backend';
 import { useAuth } from './auth';
@@ -241,6 +242,13 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 
   const incoming =
     calls.find((c) => !c.endedAt && c.id !== current?.callId && c.participants.some((p) => p.userId === me && p.state === 'ringing')) ?? null;
+
+  // The desktop app doesn't update itself while a call is on or ringing.
+  const busy = !!current || !!incoming;
+  useEffect(() => {
+    setInCall(busy);
+    return () => setInCall(false);
+  }, [busy]);
 
   const value: CallsState = {
     calls,

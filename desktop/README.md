@@ -21,7 +21,7 @@ change is in the next desktop release automatically.
 | Save dialog | Downloads ask where to save, starting in Downloads. |
 | Screen sharing | Windows' picker: the whole screen or one window. |
 | Microphone and camera | No browser-style question; Windows' own privacy switches still apply. |
-| Updates | The app checks GitHub Releases, shows "EA Meet x.y.z is ready", and updates when the person presses "Update and restart". |
+| Updates | The app checks GitHub Releases, and installs new versions by itself when nobody is using it. |
 
 ## One-time setup (owner)
 
@@ -54,17 +54,21 @@ address built in. Then do these once, in this order.
 
 ## Releasing a new version
 
-1. Merge the changes you want into `main` (the release is built from the branch you pick).
-2. On GitHub: **Actions -> Desktop app -> Run workflow**. Pick the branch, type the version
-   (three numbers, higher than the last one, for example `0.3.0`) and press **Run workflow**.
-3. Wait about 15 minutes. The run creates the release `desktop-v0.3.0` with two files:
-   `EA-Meet-Windows-Setup.exe` (the installer) and `latest.json` (what installed copies read).
-4. That's all. The web app's **Get EA Meet for Windows** button always downloads the latest
-   release, and installed copies offer the update within a few hours (or straight away from
-   Settings -> Get the app -> Check for updates).
+**It happens by itself.** Every push that changes `web/` or `desktop/` on the branch the
+server follows builds the installer and releases it as version `0.3.<run number>`, in about
+15 minutes. The server picks up the same push by itself
+([docs/SERVER-SETUP.md](../docs/SERVER-SETUP.md)), so one push updates the web app and the
+desktop app. The branch is named under `branches` (and in the `if` below it) in
+`.github/workflows/desktop.yml`. If the server ever follows another branch, change it there too.
 
-Leave the version empty to make a **test installer** only: nothing is released, and the
-installer is under the run's **Artifacts**. Pull requests that change `desktop/` do the same.
+Each release has two files: `EA-Meet-Windows-Setup.exe` (the installer) and `latest.json`
+(what installed copies read). The download inside the web app always gives the latest one.
+
+Without the update key (One-time setup, step 2) nothing is released: the run only makes a
+**test installer**, under its **Artifacts**.
+
+By hand: **Actions -> Desktop app -> Run workflow**. Pick the branch and type a version
+higher than the latest release, or leave it empty for a test installer.
 
 This repository is public, so these builds use none of GitHub's paid minutes. (A private
 repository gets 2,000 free minutes a month, and one Windows build uses about 30 of them.)
@@ -74,9 +78,11 @@ repository gets 2,000 free minutes a month, and one Windows build uses about 30 
 - Each installer is signed in the release workflow with the update key. The matching public
   key is in `src-tauri/tauri.conf.json`; the app refuses anything not signed with it.
 - The app reads `https://github.com/<repository>/releases/latest/download/latest.json`
-  20 seconds after it opens and every 6 hours. If that lists a higher version, the sidebar
-  shows **EA Meet x.y.z is ready**. Nothing happens until the person presses **Update and
-  restart**; the card is hidden during a call.
+  20 seconds after it opens and every half hour. If that lists a higher version, it installs
+  it by itself once EA Meet has not been in front for two minutes, with no call on and
+  nothing half-written. A copy that was in the tray stays in the tray.
+- Until then the sidebar shows **EA Meet x.y.z is ready**, with **Update and restart** for
+  people who don't want to wait.
 - Updating takes a few seconds: EA Meet closes, a small progress window shows, and it opens
   again. People stay signed in.
 

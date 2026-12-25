@@ -598,7 +598,7 @@ function ThisDesktopApp() {
   const busy = update.status === 'checking' || update.status === 'installing';
   return (
     <>
-      <Card title="EA Meet for Windows" note="EA Meet looks for updates by itself and tells you when one is ready.">
+      <Card title="EA Meet for Windows" note="EA Meet updates itself while you’re not using it. You can also update straight away here.">
         <p className="set-p">
           {version ? `Version ${version}. ` : null}
           {update.status === 'ready' ? `Version ${update.version} is ready to install.`
@@ -613,7 +613,7 @@ function ThisDesktopApp() {
           <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void checkForUpdate(true)}>Check for updates</button>
         )}
       </Card>
-      <Card title="Start-up" note="Closing the window keeps EA Meet running next to the clock, so calls and alerts still arrive. To close it completely, right-click the EA icon there and choose Quit EA Meet.">
+      <Card title="Start-up" note="Closing the window keeps EA Meet running next to the clock, so calls and alerts still arrive. To close it completely, right-click its icon there and choose Quit EA Meet.">
         <div className="toggles one">
           <Toggle icon="monitor" label="Start EA Meet when I sign in to Windows" on={autostart.on === true} disabled={autostart.on === null} onChange={(v) => void autostart.set(v).catch(() => {})} />
         </div>

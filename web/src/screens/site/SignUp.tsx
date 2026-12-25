@@ -7,6 +7,7 @@ import { errText } from '../../lib/format';
 import { validateEmail, validateName, validateNewPassword } from '../../lib/validation';
 import { Icon } from '../../ui/Icon';
 import { Field } from '../AuthLayout';
+import { DownloadStep } from '../GetApp';
 import { InvitePeople } from '../InvitePeople';
 import { planPeople } from './Pricing';
 import { SiteLayout, useSite, useTitle } from './SiteLayout';
@@ -238,6 +239,7 @@ function TeamStep({ ws }: { ws: { id: string; name: string } }) {
       <p>Invite your colleagues now, or do it later under Company and billing.</p>
       <InvitePeople workspaceId={ws.id} />
       <DomainJoin workspaceId={ws.id} />
+      <DownloadStep />
       <Link to="/" className="btn btn-dark btn-block" style={{ marginTop: 18 }}>Open EA Meet</Link>
     </>
   );

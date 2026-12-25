@@ -187,6 +187,7 @@ else (important), and how to restore.
 | See that it is running | `systemctl status ea-meet` |
 | Read what the server wrote in the last hour | `journalctl -u ea-meet --since "1 hour ago"` |
 | Restart it | `sudo systemctl restart ea-meet` |
+| Set up email, or change the MailerSend token | `sudo /opt/ea-meet/server/deploy/setup-mail.sh` (it asks for the token and sends a test email first) |
 | Someone can't get a password email | `cli.mjs password-link their@email` prints a one-time link to give them |
 | Post your own note in #ea-meet-updates | `cli.mjs announce --message "Your note"` |
 

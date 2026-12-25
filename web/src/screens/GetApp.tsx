@@ -49,6 +49,20 @@ export function useAvailable(url: string): boolean | null {
   return url ? ok : false;
 }
 
+/** The last step of registering a company: the download for this computer, once there is one. */
+export function DownloadStep() {
+  const { desktopUrl, platform } = useInstallOffer();
+  const available = useAvailable(desktopUrl);
+  if (inDesktopApp() || !desktopUrl || !available) return null;
+  const os = platform === 'mac' ? 'Mac' : 'Windows';
+  return (
+    <div className="dj">
+      <a className="btn btn-ghost btn-block" href={desktopUrl} download><Icon name="download" size={16} />Download EA Meet for {os}</a>
+      <p className="hint" style={{ marginTop: 8 }}>Sign in to it with the same email and password. Your colleagues find this download in EA Meet after they sign in.</p>
+    </div>
+  );
+}
+
 /** The sidebar card: "Get EA Meet for Windows" in a browser, "an update is ready" in the desktop app. */
 export function GetAppCard() {
   return inDesktopApp() ? <UpdateCard /> : <InstallCard />;
@@ -62,7 +76,7 @@ function UpdateCard() {
   return (
     <aside className="getapp" aria-label="EA Meet update">
       <div className="getapp-t"><Icon name="download" size={16} />EA Meet {update.version} is ready</div>
-      <small>{update.status === 'error' ? update.message : 'It takes a few seconds: EA Meet closes, updates and opens again. You stay signed in.'}</small>
+      <small>{update.status === 'error' ? update.message : 'It installs by itself when you’re not using EA Meet. To do it now takes a few seconds, and you stay signed in.'}</small>
       <button type="button" className="getapp-btn" disabled={installing} onClick={() => void installUpdate()}>
         <Icon name="download" size={14} />{installing ? `Updating…${update.percent ? ` ${update.percent}%` : ''}` : 'Update and restart'}
       </button>

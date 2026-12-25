@@ -2,11 +2,15 @@
 # Visual Studio installed, and publishes it as a GitHub Release. Installed copies of
 # EA Meet find the newest release by themselves and offer to update.
 #
-# To release a new version (steps with pictures in desktop/README.md):
-#   Actions -> Desktop app -> Run workflow -> type the version, e.g. 0.3.0 -> Run.
-#   (Pushing a tag named desktop-v0.3.0 does the same.)
-# Leaving the version empty makes a test installer only (under the run's Artifacts),
-# and so does every pull request that changes the desktop app.
+# Every push that changes the app (web/ or desktop/) to a branch listed under "branches"
+# below releases a new version by itself, numbered 0.3.<number of this run>. The server
+# follows the same branch (server/deploy/auto-update.sh), so one push updates both the web
+# app and the desktop app. Until the update key is there, such a push makes a test
+# installer only (under the run's Artifacts), and so does every other pull request that
+# changes the desktop app.
+#
+# By hand: Actions -> Desktop app -> Run workflow, with a version (higher than the latest
+# release) to release it, or empty for a test installer.
 #
 # Needs one repository secret (Settings -> Secrets and variables -> Actions -> Secrets):
 #   TAURI_SIGNING_PRIVATE_KEY           the update key. EA Meet only installs updates signed with it.
@@ -26,7 +30,12 @@ on:
         required: false
         type: string
   push:
-    tags: ['desktop-v*']
+    # Keep this the same as the branch the server follows (/etc/ea-meet/branch).
+    branches: ['claude/compassionate-allen-hzgwhc']
+    paths:
+      - 'web/**'
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'desktop/**'
@@ -41,6 +50,8 @@ concurrency:
 
 jobs:
   windows:
+    # The push itself already builds the branch that releases by itself.
+    if: github.event_name != 'pull_request' || github.head_ref != 'claude/compassionate-allen-hzgwhc'
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:
@@ -58,8 +69,13 @@ jobs:
         env:
           TYPED: ${{ inputs.version }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/desktop-v* ]]; then
-            version="${GITHUB_REF_NAME#desktop-v}"; release=true
+          signed=false
+          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then signed=true; fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            version="0.3.$GITHUB_RUN_NUMBER"; release="$signed"
+            if [[ "$signed" == false ]]; then
+              echo "::warning::Not released: add the TAURI_SIGNING_PRIVATE_KEY secret (desktop/README.md, 'One-time setup'). This is a test installer only."
+            fi
           elif [[ -n "$TYPED" ]]; then
             version="${TYPED#desktop-}"; version="${version#v}"; release=true
           else
@@ -69,8 +85,6 @@ jobs:
             echo "::error::'$version' is not a version. Use three numbers with dots, like 0.3.0."
             exit 1
           fi
-          signed=false
-          if [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]]; then signed=true; fi
           if [[ "$release" == true && "$signed" == false ]]; then
             echo "::error::Add the TAURI_SIGNING_PRIVATE_KEY secret before releasing (desktop/README.md, 'One-time setup'). Without it, installed copies of EA Meet can't update."
             exit 1

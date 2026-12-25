@@ -133,6 +133,34 @@ fn safe_file_name(name: &str) -> String {
     if cleaned.is_empty() { "download".into() } else { cleaned }
 }
 
+/// Where EA Meet notes that it was in the tray when it updated itself.
+fn quiet_restart_file(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path().app_local_data_dir().ok().map(|d| d.join("quiet-restart"))
+}
+
+/// Called just before EA Meet updates itself while nobody is using it: if its window is
+/// tucked away in the tray, the new version starts there too instead of popping up.
+#[tauri::command]
+fn restart_quietly(app: AppHandle) {
+    let hidden = app.get_webview_window(MAIN).is_some_and(|w| !w.is_visible().unwrap_or(true));
+    if let (true, Some(file)) = (hidden, quiet_restart_file(&app)) {
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(file, "");
+    }
+}
+
+/// Did EA Meet just update itself from the tray? The note counts once, and for ten minutes.
+fn restarted_quietly(app: &AppHandle) -> bool {
+    let Some(file) = quiet_restart_file(app) else { return false };
+    let recent = std::fs::metadata(&file)
+        .and_then(|m| m.modified())
+        .is_ok_and(|t| t.elapsed().is_ok_and(|age| age.as_secs() < 600));
+    let _ = std::fs::remove_file(&file);
+    recent
+}
+
 /// Really close EA Meet (closing the window only hides it in the tray).
 #[tauri::command]
 fn quit(app: AppHandle) {
@@ -176,7 +204,7 @@ fn main() {
                 _ => PermissionResponse::Default,
             }
         })
-        .invoke_handler(tauri::generate_handler![show_window, call_attention, set_unread, save_file, quit])
+        .invoke_handler(tauri::generate_handler![show_window, call_attention, set_unread, save_file, restart_quietly, quit])
         .setup(|app| {
             // While developing (tauri dev) there is no installer to register eameet:// links.
             #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
@@ -208,7 +236,8 @@ fn main() {
 
             // The window starts hidden (tauri.conf.json) so that starting with Windows can
             // leave it in the tray. Any other start shows it straight away.
-            if !std::env::args().any(|a| a == HIDDEN_ARG) {
+            let quietly = restarted_quietly(app.handle());
+            if !quietly && !std::env::args().any(|a| a == HIDDEN_ARG) {
                 show_main(app.handle());
             }
             Ok(())

@@ -39,7 +39,7 @@ The first time a link opens the app, your browser asks **"Open EA Meet?"**. Pres
 ## 3. Good to know
 
 - **Closing the window doesn't quit EA Meet.** It stays next to the clock (click the small
-  arrow there if you don't see the orange **EA** icon), so calls and alerts still reach you.
+  arrow there if you don't see the icon with the three coral bars), so calls and alerts still reach you.
   Click the icon to open it. To really close it, right-click the icon and choose **Quit EA Meet**.
 - **Unread messages** show as a red dot on that icon and a number on the taskbar button.
 - **Start with Windows:** Settings -> Get the app -> **Start EA Meet when I sign in to Windows**.
@@ -48,8 +48,9 @@ The first time a link opens the app, your browser asks **"Open EA Meet?"**. Pres
 - **Sharing your screen:** press **Share screen** in a call, then pick your whole screen or
   one window.
 - **Downloads** ask where to save the file.
-- **Updates:** when a new version is out, the sidebar shows **EA Meet … is ready**. Press
-  **Update and restart**; it takes a few seconds and you stay signed in. There is no
+- **Updates:** EA Meet installs new versions by itself when you're not using it, and never during
+  a call. If the sidebar shows **EA Meet … is ready** and you don't want to wait, press
+  **Update and restart**. You stay signed in, and there is no
   "Windows protected your PC" box for updates.
 
 ## Removing it

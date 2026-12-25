@@ -213,7 +213,7 @@ async function watchTray() {
   await listen('desktop://hidden-to-tray', () => {
     if (localStorage.getItem(TRAY_NOTICE)) return;
     localStorage.setItem(TRAY_NOTICE, '1');
-    showDesktopAlert('EA Meet is still running', 'Calls and messages keep arriving. To close it, right-click the EA icon near the clock and choose Quit EA Meet.');
+    showDesktopAlert('EA Meet is still running', 'Calls and messages keep arriving. To close it, right-click its icon near the clock and choose Quit EA Meet.');
   });
 }
 
@@ -224,9 +224,11 @@ export function startDesktop(): void {
   quiet(watchLinks());
   quiet(watchTray());
   quiet(alerts());
-  // Look for a new version shortly after opening, then a few times a day.
+  // Look for a new version shortly after opening, then every half hour, and install it by
+  // itself once nobody is using EA Meet.
   window.setTimeout(() => void checkForUpdate(), 20_000);
-  window.setInterval(() => void checkForUpdate(), 6 * 3600_000);
+  window.setInterval(() => void checkForUpdate(), 30 * 60_000);
+  window.setInterval(() => void updateWhenIdle(), 30_000);
 }
 
 // ---------------------------------------------------------------- Start with Windows
@@ -301,6 +303,41 @@ export async function installUpdate(): Promise<void> {
   } catch {
     updateState.set({ status: 'error', version, message: 'The update couldn’t be installed. Try again in a moment.' });
   }
+}
+
+let inCall = false;
+let awaySince: number | null = null;
+let autoTriedAt = 0;
+const AWAY_MS = 2 * 60_000;
+const RETRY_MS = 3600_000;
+
+/** The calls code says when a call is on or ringing: EA Meet never updates itself then. */
+export function setInCall(on: boolean): void {
+  inCall = on;
+}
+
+/** A message, note or form somebody has started and not sent yet. */
+function hasUnsentText(): boolean {
+  return [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])')].some((f) => f.value.trim() !== '');
+}
+
+/**
+ * Runs every half minute in the desktop app. Installs a waiting update once EA Meet has
+ * not been in front for two minutes, with no call and nothing half-written. The restarted
+ * app stays in the tray if that's where it was.
+ */
+export async function updateWhenIdle(now = Date.now()): Promise<void> {
+  if (appInFront() || inCall || hasUnsentText()) {
+    awaySince = null;
+    return;
+  }
+  awaySince ??= now;
+  const { status, version } = updateState.value;
+  if (!version || (status !== 'ready' && status !== 'error')) return;
+  if (now - awaySince < AWAY_MS || (autoTriedAt && now - autoTriedAt < RETRY_MS)) return;
+  autoTriedAt = now;
+  await shell('restart_quietly').catch(() => {});
+  await installUpdate();
 }
 
 export function useDesktopUpdate(): UpdateState {

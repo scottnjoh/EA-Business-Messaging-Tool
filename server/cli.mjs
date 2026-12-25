@@ -4,6 +4,7 @@
 //   node --env-file=/etc/ea-meet/env cli.mjs <command>
 //
 //   check                          are the settings, database, data folder and email all right?
+//   test-mail <email>              send a test email with the current email settings
 //   migrate                        bring the database up to date
 //   create-owner <email> [name]    make the first account (the owner) and print its set-password link
 //   password-link <email>          print a one-time link to choose a new password (if email is down)
@@ -44,6 +45,19 @@ async function userByEmail(email) {
 }
 
 const commands = {
+  async 'test-mail'() {
+    const to = cleanEmail(args[0]);
+    if (!validEmail(to)) fail('Give an email address, for example: cli.mjs test-mail you@example.com');
+    try {
+      await createMailer(cfg.mail, cfg.dataDir).send({
+        to, subject: 'EA Meet can send email', text: 'This is a test from your EA Meet server. Email is working.', html: '<p>This is a test from your EA Meet server. Email is working.</p>',
+      });
+    } catch (e) {
+      fail(`The test email was not sent. ${e.message}`);
+    }
+    console.log(`Accepted for ${to}, sent from ${cfg.mail.from}.`);
+  },
+
   async check() {
     const ok = (label, detail = '') => console.log(`  ok   ${label}${detail ? `: ${detail}` : ''}`);
     const bad = (label, detail) => {

@@ -4,6 +4,12 @@
 import crypto from 'node:crypto';
 import { HttpError, isUuid } from './http.mjs';
 
+/** Signs in to your own relay (coturn with "use-auth-secret"): works for 12 hours. */
+export function relayLogin(secret, id) {
+  const username = `${Math.floor(Date.now() / 1000) + 12 * 3600}:${id}`;
+  return { username, credential: crypto.createHmac('sha1', secret).update(username).digest('base64') };
+}
+
 export function createCalls(db, cfg, fetchImpl = fetch) {
   let turnix = { servers: [], expiresAt: 0 };
 
@@ -28,12 +34,9 @@ export function createCalls(db, cfg, fetchImpl = fetch) {
     return turnix.servers;
   }
 
-  /** Your own relay (coturn with "use-auth-secret"): a password that works for 12 hours. */
   function ownRelay(userId) {
     if (!cfg.turn.urls.length || !cfg.turn.secret) return [];
-    const username = `${Math.floor(Date.now() / 1000) + 12 * 3600}:${userId}`;
-    const credential = crypto.createHmac('sha1', cfg.turn.secret).update(username).digest('base64');
-    return [{ urls: cfg.turn.urls, username, credential }];
+    return [{ urls: cfg.turn.urls, ...relayLogin(cfg.turn.secret, userId) }];
   }
 
   return {

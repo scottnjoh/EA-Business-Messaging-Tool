@@ -25,28 +25,31 @@ Many mobile networks and office firewalls block direct connections. The call the
 "Can't connect" and nobody hears each other. A relay (TURN) fixes this. It is only used
 when a direct connection fails. Choose one:
 
-**A. The hosted relay you already use (Turnix; free for 10 GB of relayed traffic a month).**
-Put its API token in `/etc/ea-meet/env` as `TURNIX_API_TOKEN=...` and restart the server
-(`sudo systemctl restart ea-meet`). The token stays on the server; the app only ever gets
-a short-lived password.
-
-**B. Your own relay on the same server (coturn; free, nothing outside your server).**
+**A. Your own relay on the same server (coturn; free, nothing outside your server).** Run
+this on the server:
 
 ```bash
-apt-get install -y coturn
-cp /opt/ea-meet/server/deploy/turnserver.conf.example /etc/turnserver.conf
-nano /etc/turnserver.conf          # set static-auth-secret (openssl rand -hex 32) and realm
-ufw allow 3478 && ufw allow 5349/tcp && ufw allow 49160:49200/udp
-systemctl enable --now coturn
+bash /opt/ea-meet/server/deploy/setup-relay.sh
 ```
 
-Then in `/etc/ea-meet/env` set `TURN_URLS=turn:meet.example.com:3478` and `TURN_SECRET=`
-the same secret, and restart the server. People get a relay password that works for 12
-hours. Relayed video uses your server's traffic allowance: one relayed video call is
-roughly 1 GB an hour, which the Vultr plan's monthly allowance covers many times over for
-a small team. This option has not been tried on a real network yet.
+It installs coturn, opens its ports in the server's firewall (3478, and 49160 to 49999 for
+UDP), makes a secret, tests that the relay gives out a connection, and only then has EA Meet
+use it. Running it again is safe. To stop using it: `setup-relay.sh off`.
 
-`cli.mjs check` says which relay is set.
+If you use a **Vultr firewall group** as well, open the same ports there: 3478 TCP, 3478 UDP
+and 49160-49999 UDP. The test runs on the server itself, so it can't see that firewall. The
+real proof is a call between a computer on Wi-Fi and a phone on mobile data (Wi-Fi off).
+
+People get a relay password that works for 12 hours. Relayed video uses your server's
+traffic allowance: one relayed video call is roughly 1 to 2 GB an hour. Some strict office
+firewalls only let web traffic (port 443) out; calls from there still won't connect.
+
+**B. A hosted relay (Turnix; free for 10 GB of relayed traffic a month).** Put its API token
+in `/etc/ea-meet/env` as `TURNIX_API_TOKEN=...` and restart the server
+(`systemctl restart ea-meet`). The token stays on the server; the app only ever gets a
+short-lived password.
+
+`cli.mjs check` says which relay is set, and tries your own one.
 
 ## Optional: LiveKit (bigger calls)
 

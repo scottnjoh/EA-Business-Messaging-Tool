@@ -5,6 +5,7 @@
 //
 //   check                          are the settings, database, data folder and email all right?
 //   test-mail <email>              send a test email with the current email settings
+//   test-relay                     ask your own call relay for a connection
 //   migrate                        bring the database up to date
 //   create-owner <email> [name]    make the first account (the owner) and print its set-password link
 //   password-link <email>          print a one-time link to choose a new password (if email is down)
@@ -20,6 +21,8 @@ import { createDb, migrate } from './src/db.mjs';
 import { createAuth, cleanEmail, validEmail } from './src/auth.mjs';
 import { createMailer } from './src/mail.mjs';
 import { importSupabase } from './src/import.mjs';
+import { relayLogin } from './src/calls.mjs';
+import { checkTurn } from './src/turncheck.mjs';
 
 const [cmd, ...args] = process.argv.slice(2);
 const flag = (name) => {
@@ -44,6 +47,12 @@ async function userByEmail(email) {
   return db.one('select id, email from app.users where email = $1', [cleanEmail(email)]);
 }
 
+function testRelay() {
+  const m = /^turn:([^:?]+)(?::(\d+))?/.exec(cfg.turn.urls.find((u) => u.startsWith('turn:')) ?? '');
+  if (!m) throw new Error('TURN_URLS has no address that starts with "turn:".');
+  return checkTurn({ host: m[1], port: Number(m[2] || 3478), ...relayLogin(cfg.turn.secret, 'check') });
+}
+
 const commands = {
   async 'test-mail'() {
     const to = cleanEmail(args[0]);
@@ -56,6 +65,15 @@ const commands = {
       fail(`The test email was not sent. ${e.message}`);
     }
     console.log(`Accepted for ${to}, sent from ${cfg.mail.from}.`);
+  },
+
+  async 'test-relay'() {
+    if (!cfg.turn.urls.length || !cfg.turn.secret) fail('Your own call relay is not set up (docs/CALLS.md).');
+    try {
+      console.log(`The relay works. It gave out ${await testRelay()}.`);
+    } catch (e) {
+      fail(`The relay does not work yet. ${e.message}`);
+    }
   },
 
   async check() {
@@ -94,8 +112,14 @@ const commands = {
     }
     if (cfg.mail.mode === 'none') bad('email', 'not set up: set MAILERSEND_API_TOKEN, or SMTP_HOST, SMTP_USER and SMTP_PASS');
     else ok('email', `${cfg.mail.mode}, from ${cfg.mail.from || '(file only)'}`);
-    const relay = cfg.turn.urls.length && cfg.turn.secret ? 'your own relay' : cfg.turn.turnixToken ? 'Turnix' : '';
-    if (relay) ok('call relay', relay);
+    if (cfg.turn.urls.length && cfg.turn.secret) {
+      try {
+        await testRelay();
+        ok('call relay', 'your own relay, and it answers');
+      } catch (e) {
+        bad('call relay', e.message);
+      }
+    } else if (cfg.turn.turnixToken) ok('call relay', 'Turnix');
     else console.log('  note call relay: none set. Calls between different networks may not connect (docs/CALLS.md).');
   },
 

@@ -92,7 +92,7 @@ function demoStatus(): ConsoleStatus {
         url: null,
         promoteTo: NEXT[lane] ?? null,
         waiting: NEXT[lane]
-          ? { count: commits.length, commits, dbChanges: commits.some((x) => x.title.startsWith('Database')) ? ['supabase/migrations/20261223000015_companies.sql'] : [], functionChanges: [], filesChanged: commits.length * 3 }
+          ? { count: commits.length, commits, dbChanges: commits.some((x) => x.title.startsWith('Database')) ? ['server/db/migrations/0015_companies.sql'] : [], functionChanges: [], filesChanged: commits.length * 3 }
           : null,
       };
     }),
@@ -111,7 +111,7 @@ export async function demoConsole(action: 'status' | 'promote' | 'rollback', bod
     const n = demo.releases.filter((r) => r.version.startsWith(day)).length + 1;
     const release: Release = {
       id: `r${demo.releases.length + 1}`, version: `${day}.${n}`, kind: 'promote', from_lane: from, to_lane: to, before_sha: sha(), after_sha: sha(),
-      commits: moving, db_changes: moving.some((x) => x.title.startsWith('Database')) ? ['supabase/migrations/20261223000015_companies.sql'] : [],
+      commits: moving, db_changes: moving.some((x) => x.title.startsWith('Database')) ? ['server/db/migrations/0015_companies.sql'] : [],
       function_changes: [], by_name: 'You (demo)', status: 'done', error: null, note: (body.note as string) || null, created_at: new Date().toISOString(),
     };
     demo.lanes[to] = [...moving, ...demo.lanes[to]];

@@ -11,7 +11,7 @@ export function validateEmail(email: string): string | null {
 
 /**
  * Password rule: at least 6 characters, with a capital letter, a small letter and a number.
- * (Set the same rule in Supabase: Authentication -> Providers -> Email.)
+ * (The server checks the same rule: server/src/auth.mjs.)
  */
 export function validateNewPassword(pw: string): string | null {
   if (pw.length < 6) return 'Use at least 6 characters.';

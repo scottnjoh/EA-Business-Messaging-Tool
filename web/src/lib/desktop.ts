@@ -134,23 +134,22 @@ export async function saveWithDialog(url: string, name: string): Promise<boolean
 
 // ---------------------------------------------------------------- eameet:// links
 
-/** Where Supabase sends people back to after an email link, when the email was asked for from the desktop app. */
+/** The address that opens the desktop app from a web page or an email. */
 export const DESKTOP_AUTH_REDIRECT = 'eameet://auth-callback';
 
 /** The in-app screens an eameet:// link may open. */
 const LINK_ROUTES = ['/accept-invite', '/reset-password'];
 
 export type AppLink =
-  /** Supabase already signed the person in; the link carries the session (or an error). */
+  /** A sign-in link: it carries a one-time pass (or an error). */
   | { kind: 'session'; fragment: string }
   /** Open this screen; it uses up the one-time token when the person presses its button. */
   | { kind: 'route'; route: string };
 
 /**
  * Reads an eameet:// link. Understood forms:
- *   eameet://auth-callback#access_token=...&type=recovery     (after Supabase's own redirect)
+ *   eameet://auth-callback#access_token=...&type=magiclink    (a sign-in link)
  *   eameet://auth-callback#/accept-invite?token_hash=...      ("Open in the EA Meet app" on the web page,
- *                                                              or an email template built on {{ .RedirectTo }})
  *   eameet://auth-callback?token_hash=...&type=invite
  * Anything else is ignored (the app just comes to the front).
  */
@@ -191,7 +190,7 @@ function openAppLink(link: string, atStart = false) {
     return;
   }
   // Start again with the link in the address, exactly as a browser arrives from the email,
-  // so the same code reads it (authRedirect.ts, the Supabase client and the router). A
+  // so the same code reads it (authRedirect.ts, the backend and the router). A
   // signed-in link always needs this; at start-up it also keeps the sign-in screen from
   // opening first.
   window.location.replace(`${window.location.pathname}${window.location.search}#${target.kind === 'route' ? target.route : target.fragment}`);

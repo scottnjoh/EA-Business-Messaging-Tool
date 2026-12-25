@@ -1,11 +1,10 @@
-import { createClient } from '@supabase/supabase-js';
 import { demoConsole } from '../lib/console';
 import { DEMO_PASSWORD } from '../lib/demoBackend';
 
 /**
- * Sign-in and server calls for the console website. It signs in to the same Supabase project
- * as EA Meet, but keeps its own session (its own web address), and only the platform owner
- * (profiles.role = 'admin') gets in. Without Supabase keys it runs in demo mode.
+ * Sign-in and server calls for the console website. It signs in to the same EA Meet server
+ * as the app, but keeps its own sign-in (its own web address), and only the platform owner
+ * (profiles.role = 'admin') gets in. Without a server address it runs in demo mode.
  */
 
 export interface ConsoleUser {
@@ -14,7 +13,7 @@ export interface ConsoleUser {
 }
 
 export interface ConsoleApi {
-  readonly mode: 'supabase' | 'demo';
+  readonly mode: 'server' | 'demo';
   /** The signed-in owner, or null. Signs out anyone who isn't the owner. */
   current(): Promise<ConsoleUser | null>;
   signIn(email: string, password: string): Promise<ConsoleUser>;
@@ -23,47 +22,59 @@ export interface ConsoleApi {
 }
 
 const NOT_OWNER = 'This account is not the platform owner. Only the owner can use the console.';
+const UNREACHABLE = 'The console could not reach the server. Check the server is running and that its CONSOLE_URL setting is this address (docs/CONSOLE.md).';
 
-function supabaseApi(url: string, key: string): ConsoleApi {
-  const sb = createClient(url, key, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'ea-meet-console-auth' },
-  });
+function serverApi(apiUrl: string): ConsoleApi {
+  const base = `${(apiUrl === '/' ? window.location.origin : apiUrl).replace(/\/+$/, '')}/api`;
+  const KEY = 'ea-meet-console-auth';
+  const token = () => localStorage.getItem(KEY);
+
+  async function request<T>(path: string, body?: unknown, auth = true): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(auth && token() ? { Authorization: `Bearer ${token()}` } : {}) },
+        body: JSON.stringify(body ?? {}),
+      });
+    } catch {
+      throw new Error(UNREACHABLE);
+    }
+    const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+    if (!res.ok) {
+      if (res.status === 401 && auth) localStorage.removeItem(KEY);
+      // Promote and roll back answer with the failed release next to the error.
+      throw new Error(data?.error ?? 'The console could not reach the server. Try again.');
+    }
+    return data as T;
+  }
+
   const owner = async (): Promise<ConsoleUser | null> => {
-    const { data } = await sb.auth.getSession();
-    const user = data.session?.user;
-    if (!user) return null;
-    const { data: prof } = await sb.from('profiles').select('role, full_name').eq('id', user.id).maybeSingle<{ role: string; full_name: string }>();
+    if (!token()) return null;
+    const prof = await request<{ role: string; full_name: string; email: string } | null>('/rpc/my_profile');
     if (prof?.role !== 'admin') {
-      await sb.auth.signOut();
+      await request('/auth/sign-out').catch(() => {});
+      localStorage.removeItem(KEY);
       throw new Error(NOT_OWNER);
     }
-    return { email: user.email ?? '', name: prof.full_name || user.email || 'Owner' };
+    return { email: prof.email, name: prof.full_name || prof.email || 'Owner' };
   };
+
   return {
-    mode: 'supabase',
+    mode: 'server',
     current: () => owner().catch(() => null),
     async signIn(email, password) {
-      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
-      if (error) throw new Error(/invalid/i.test(error.message) ? 'Wrong email or password.' : error.message);
+      const s = await request<{ token: string }>('/auth/sign-in', { email: email.trim(), password }, false);
+      localStorage.setItem(KEY, s.token);
       const me = await owner();
       if (!me) throw new Error('Could not sign in. Try again.');
       return me;
     },
     async signOut() {
-      await sb.auth.signOut();
+      await request('/auth/sign-out').catch(() => {});
+      localStorage.removeItem(KEY);
     },
-    async call(action, body = {}) {
-      const { data, error } = await sb.functions.invoke('console', { body: { ...body, action } });
-      if (error) {
-        const res = (error as { context?: Response }).context;
-        if (!res) throw new Error('The console could not reach the server. Check ALLOWED_ORIGINS includes this address (docs/CONSOLE.md).');
-        const msg = res.status === 404
-          ? 'The console server function is not deployed yet (docs/CONSOLE.md).'
-          : ((await res.json?.().catch(() => null)) as { error?: string } | null)?.error;
-        throw new Error(msg ?? 'The console could not reach the server. Try again.');
-      }
-      return data;
-    },
+    call: (action, body = {}) => request('/console', { ...body, action }),
   };
 }
 
@@ -86,7 +97,6 @@ function demoApi(): ConsoleApi {
   };
 }
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const url = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
 
-export const consoleApi: ConsoleApi = url && key ? supabaseApi(url, key) : demoApi();
+export const consoleApi: ConsoleApi = url ? serverApi(url) : demoApi();

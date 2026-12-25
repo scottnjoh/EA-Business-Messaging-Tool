@@ -3,7 +3,7 @@ import type { FileMeta } from './types';
 /** File rules shared by the screens; the database checks the same limits (..._files.sql). */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_FILES_PER_MESSAGE = 10;
-/** Free Cloudflare R2 storage. */
+/** Room set aside for shared files on the server's disk (the Files screen shows how much is used). */
 export const STORAGE_QUOTA_BYTES = 10 * 1024 ** 3;
 
 /** Programs, scripts and installers are blocked (same list as the database). */

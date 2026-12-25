@@ -43,12 +43,12 @@ export type PresenceMap = Record<string, PresenceStatus>;
 
 /**
  * Everything the UI needs from a backend. Two implementations exist:
- * - supabaseBackend: the real one (Supabase Auth, Postgres, Realtime)
+ * - serverBackend: the real one (the EA Meet server in the server/ folder)
  * - demoBackend: runs fully in the browser with the design's demo people,
- *   used when no Supabase keys are configured (e.g. the preview link).
+ *   used when no server address is configured (e.g. a preview link).
  */
 export interface Backend {
-  readonly mode: 'supabase' | 'demo';
+  readonly mode: 'server' | 'demo';
   getSession(): Promise<Session | null>;
   onAuthChange(cb: (s: Session | null) => void): () => void;
   signIn(email: string, password: string, remember: boolean): Promise<void>;

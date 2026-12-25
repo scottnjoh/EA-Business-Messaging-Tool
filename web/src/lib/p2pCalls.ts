@@ -8,8 +8,8 @@ import { getPrefs } from './prefs';
  * Nothing goes through a media server, so there is no call service to pay for.
  *
  * The browsers find each other by swapping short messages over a signalling channel
- * (a private Supabase Realtime channel per call; only members of the call's
- * conversation can join it, see migration 10). The media itself is encrypted
+ * (a private room per call on the EA Meet server; only members of the call's
+ * conversation can join it, see server/src/realtime.mjs). The media itself is encrypted
  * between the browsers (DTLS-SRTP).
  */
 

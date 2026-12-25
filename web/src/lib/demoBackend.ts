@@ -5,7 +5,7 @@ import type { Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpd
 import { WORKSPACE } from './config';
 
 /**
- * In-browser demo backend. Used when VITE_SUPABASE_URL is not set, so the app
+ * In-browser demo backend. Used when VITE_API_URL is not set, so the app
  * can be previewed with no server. Data lives in localStorage; presence is
  * shared between your open tabs with BroadcastChannel, and the other demo
  * people have the statuses shown in the design.

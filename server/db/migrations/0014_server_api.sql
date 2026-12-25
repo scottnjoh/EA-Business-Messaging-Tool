@@ -127,6 +127,18 @@ language sql stable set search_path = '' as $$
   from (select m from public.messages m where m.conversation_id = conv order by m.created_at desc limit 1000) s;
 $$;
 
+-- Messages written, edited or deleted since a moment ago, in any of your conversations.
+-- The app asks for this after its live connection was away (sleep, lost network).
+create or replace function public.messages_since(since timestamptz) returns jsonb
+language sql stable set search_path = '' as $$
+  select coalesce(jsonb_agg(public.message_json(s.m) order by (s.m).created_at), '[]'::jsonb)
+  from (
+    select m from public.messages m
+    where greatest(m.created_at, coalesce(m.edited_at, m.created_at), coalesce(m.deleted_at, m.created_at)) > since
+    order by m.created_at desc limit 500
+  ) s;
+$$;
+
 create or replace function public.post_message(conv uuid, body text, parent uuid default null) returns uuid
 language plpgsql set search_path = '' as $$
 declare mid uuid;
@@ -264,7 +276,7 @@ $$;
 revoke execute on function
   public.file_json(public.files), public.message_json(public.messages), public.conversation_json(public.conversations),
   public.profile_json(public.profiles), public.call_note_json(public.call_notes),
-  public.get_message(uuid), public.list_messages(uuid), public.post_message(uuid, text, uuid), public.edit_message(uuid, text),
+  public.get_message(uuid), public.list_messages(uuid), public.messages_since(timestamptz), public.post_message(uuid, text, uuid), public.edit_message(uuid, text),
   public.toggle_reaction(uuid, text), public.get_conversation(uuid), public.list_conversations(uuid), public.get_file(uuid),
   public.list_files(uuid), public.my_profile(), public.list_profiles(uuid), public.list_workspaces(), public.update_my_profile(jsonb),
   public.list_calls(), public.list_call_notes(uuid), public.get_call_note(uuid), public.call_access(uuid), public.list_meetings(timestamptz)
@@ -272,7 +284,7 @@ from public;
 grant execute on function
   public.file_json(public.files), public.message_json(public.messages), public.conversation_json(public.conversations),
   public.profile_json(public.profiles), public.call_note_json(public.call_notes),
-  public.get_message(uuid), public.list_messages(uuid), public.post_message(uuid, text, uuid), public.edit_message(uuid, text),
+  public.get_message(uuid), public.list_messages(uuid), public.messages_since(timestamptz), public.post_message(uuid, text, uuid), public.edit_message(uuid, text),
   public.toggle_reaction(uuid, text), public.get_conversation(uuid), public.list_conversations(uuid), public.get_file(uuid),
   public.list_files(uuid), public.my_profile(), public.list_profiles(uuid), public.list_workspaces(), public.update_my_profile(jsonb),
   public.list_calls(), public.list_call_notes(uuid), public.get_call_note(uuid), public.call_access(uuid), public.list_meetings(timestamptz)

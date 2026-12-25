@@ -1,13 +1,13 @@
 import { createDemoBackend } from './demoBackend';
-import { createSupabaseBackend } from './supabaseBackend';
+import { createServerBackend } from './serverBackend';
 import type { Backend } from './types';
 
 /**
  * Picks the backend once at start-up.
- * With VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY set (see .env.example) the real
- * Supabase backend is used; without them the app runs in demo mode in the browser.
+ * With VITE_API_URL set (see .env.example) the app talks to the EA Meet server at that
+ * address ("/" means the same address the app itself is served from). Without it the app
+ * runs in demo mode in the browser, with made-up people and nothing saved anywhere else.
  */
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const url = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
 
-export const backend: Backend = url && key ? createSupabaseBackend(url, key) : createDemoBackend();
+export const backend: Backend = url ? createServerBackend(url === '/' ? '' : url) : createDemoBackend();

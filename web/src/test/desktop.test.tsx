@@ -12,7 +12,7 @@ afterEach(() => {
 });
 
 describe('eameet:// links (desktop app)', () => {
-  it('reads the signed-in link Supabase redirects to', () => {
+  it('reads a sign-in link', () => {
     expect(parseAppLink('eameet://auth-callback#access_token=a.b.c&refresh_token=r&type=recovery')).toEqual({
       kind: 'session',
       fragment: 'access_token=a.b.c&refresh_token=r&type=recovery',

@@ -56,7 +56,7 @@ export function ConsolePage({ user, onSignOut }: { user: ConsoleUser; onSignOut(
         {notice ? <div className="con-note ok" role="status">{notice}</div> : null}
         {error ? <div className="con-note bad" role="alert">{error}</div> : null}
         {data && !data.tokenSet ? (
-          <div className="con-note warn">Promote and Roll back are off until the GITHUB_TOKEN secret is added in Supabase (see docs/CONSOLE.md). You can still see the lanes and history.</div>
+          <div className="con-note warn">Promote and Roll back are off until GITHUB_TOKEN is added to the server's settings (see docs/CONSOLE.md). You can still see the lanes and history.</div>
         ) : null}
 
         {!data && !error ? <div className="con-note">Loading the lanes…</div> : null}
@@ -130,7 +130,7 @@ function PromotePanel({ lane, onCancel, onDone }: { lane: LaneStatus; onCancel()
       const r = (await consoleApi.call('promote', { from: lane.lane, note })) as { nothing?: boolean; release?: Release };
       onDone(r.nothing
         ? 'Nothing to move: the lanes were already the same.'
-        : `Release ${r.release?.version ?? ''} is in ${LANE_NAMES[to]}.${to === 'main' ? ' Cloudflare rebuilds the live app in about 2 minutes.' : ''}`);
+        : `Release ${r.release?.version ?? ''} is in ${LANE_NAMES[to]}.${to === 'main' ? ' Update the server to make it live (docs/SERVER-SETUP.md).' : ''}`);
     } catch (e) {
       setErr((e as Error).message);
       setBusy(false);
@@ -146,15 +146,15 @@ function PromotePanel({ lane, onCancel, onDone }: { lane: LaneStatus; onCancel()
       </ol>
       {w.dbChanges.length ? (
         <div className="con-note warn">
-          <b>Database change{w.dbChanges.length === 1 ? '' : 's'}.</b> After this move, run {w.dbChanges.length === 1 ? 'this file' : 'these files, in order,'} in the Supabase SQL Editor:
+          <b>Database change{w.dbChanges.length === 1 ? '' : 's'}.</b> The server applies {w.dbChanges.length === 1 ? 'this file' : 'these files, in order,'} by itself the next time it is updated:
           <ul>{w.dbChanges.map((f) => <li key={f}><code>{f.split('/').pop()}</code></li>)}</ul>
-          Until the Vultr server is set up, Staging and Production share one database, so run it once, when you are ready for both.
+          Make sure last night’s backup is there before you update (docs/BACKUPS.md).
         </div>
       ) : null}
       {w.functionChanges.length ? (
-        <div className="con-note warn"><b>Server functions changed:</b> {w.functionChanges.join(', ')}. Redeploy {w.functionChanges.length === 1 ? 'it' : 'them'} in Supabase (Edge Functions) after this move.</div>
+        <div className="con-note warn"><b>The server’s own code changed.</b> It takes effect when the server is updated (docs/SERVER-SETUP.md).</div>
       ) : null}
-      {to === 'main' ? <p className="con-muted">Production is what clients use. Cloudflare rebuilds the live app and #ea-meet-updates gets a post. If something goes wrong, use Roll back in the history.</p> : null}
+      {to === 'main' ? <p className="con-muted">Production is what clients use. It goes live when the server is updated, and #ea-meet-updates gets a post. If something goes wrong, use Roll back in the history.</p> : null}
       <label className="con-label">Note for the history (optional)
         <input className="con-input" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Tested calls and files on staging" />
       </label>

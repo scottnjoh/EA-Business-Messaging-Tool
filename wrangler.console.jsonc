@@ -1,0 +1,11 @@
+// Cloudflare Worker that serves the EA Meet Console website: its own address, separate from the app.
+// Cloudflare runs `npm run build:console` (builds web/console into web/dist-console), then
+// `npx wrangler deploy --config wrangler.console.jsonc`. Setup: docs/CONSOLE.md
+{
+  "name": "ea-meet-console",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./web/dist-console",
+    "not_found_handling": "single-page-application"
+  }
+}

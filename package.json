@@ -1,9 +1,10 @@
 {
   "name": "ea-meet",
   "private": true,
-  "description": "Cloudflare builds from the repo root: this builds the web app in web/, which wrangler.jsonc then serves.",
+  "description": "Cloudflare builds from the repo root: `build` makes the web app in web/ (wrangler.jsonc serves it); `build:console` makes the separate console website (wrangler.console.jsonc).",
   "scripts": {
-    "build": "cd web && npm ci && npx vite build"
+    "build": "cd web && npm ci && npx vite build",
+    "build:console": "cd web && npm ci && npx vite build --config vite.console.config.ts"
   },
   "engines": {
     "node": ">=22.12.0"

@@ -55,8 +55,9 @@ Nothing is deleted when a plan ends.
 
 - **Card or mobile money payment inside the app.** Payments arrive outside EA Meet and you
   confirm them. A payment provider can be connected later.
-- **Terms and a privacy notice.** Publish both before real customers register; have them
-  checked by someone who knows the law where you operate.
+- **Terms and a privacy notice in force.** Both are drafted, but hidden until you have filled in
+  your details and a lawyer has checked them: [LEGAL.md](LEGAL.md). Publish them before real
+  customers register.
 
 ## Server size
 

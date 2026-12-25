@@ -21,6 +21,7 @@ The choice is kept on each device.
 
 - What people write: messages, names, files, meeting titles, and your payment instructions.
 - The names of the plans (Starter, Team, …).
+- The Terms and Privacy pages have a full text in each language, in `web/src/legal` ([LEGAL.md](LEGAL.md)).
 - The owner's console, and the update posts in #ea-meet-updates: English only.
 
 ## For developers: how it works

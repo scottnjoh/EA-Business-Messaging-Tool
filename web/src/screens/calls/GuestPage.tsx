@@ -9,6 +9,7 @@ import { linkIsDead } from '../../lib/serverGuests';
 import type { CallPerson, GuestLook, GuestStatus, GuestVisit, MediaSession, MediaState } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
 import { AuthLayout, Field } from '../AuthLayout';
+import { LegalLine } from '../site/Legal';
 import { CallNotices, CallTiles, HandsUp, MediaButtons, PeopleRow, QUALITY, SharedScreen } from './CallParts';
 
 /** Joining a call by link, without an account: type a name, wait to be let in, and talk. */
@@ -122,6 +123,7 @@ function AskToJoin({ token, onAsked }: { token: string; onAsked(v: GuestVisit): 
       </form>
       {look.live ? <p className="hint">Someone in the call will let you in. Your browser then asks to use your microphone.</p>
         : <p className="hint" role="status">The call hasn’t started. Keep this page open: the button works as soon as it does.</p>}
+      <LegalLine />
       <p className="hint guest-note">Already have an account with {look.workspace}? <Link to="/">Open EA Meet</Link> and join from there.</p>
     </AuthLayout>
   );

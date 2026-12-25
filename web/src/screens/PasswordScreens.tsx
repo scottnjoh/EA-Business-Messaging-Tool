@@ -7,6 +7,7 @@ import { detectPlatform } from '../lib/install';
 import { validateEmail, validateName, validateNewPassword } from '../lib/validation';
 import { Icon } from '../ui/Icon';
 import { AuthLayout, Field, SecureNote } from './AuthLayout';
+import { LegalLine } from './site/Legal';
 
 /** NEW SCREEN (not in the design): ask for a reset link. Same card as sign-in. */
 export function ForgotPassword() {
@@ -145,6 +146,7 @@ export function SetPassword({ mode }: { mode: 'reset' | 'invite' }) {
         {errs.form ? <p className="form-err" role="alert">{errs.form}</p> : null}
         <button className="btn btn-primary btn-block" type="submit" disabled={busy}>{busy ? 'Saving…' : mode === 'invite' ? 'Finish and sign in' : 'Save password'}</button>
       </form>
+      {mode === 'invite' ? <LegalLine /> : null}
       <SecureNote />
     </AuthLayout>
   );

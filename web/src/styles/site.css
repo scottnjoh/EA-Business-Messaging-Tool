@@ -100,6 +100,41 @@
 .site-foot .site-in { display: flex; flex-wrap: wrap; gap: 14px 28px; border-top: 1px solid var(--rule); padding-top: 26px; }
 .site-foot span { margin-right: auto; }
 
+/* ---------- Terms and Privacy ---------- */
+.legal { display: grid; grid-template-columns: 270px minmax(0, 720px); gap: 80px; border-top: 2px solid var(--ink); margin-top: 48px; padding-top: 40px; align-items: start; }
+.legal > nav { position: sticky; top: 104px; max-height: calc(100dvh - 130px); overflow-y: auto; font-size: 15px; }
+.legal > nav ol { list-style: none; margin: 0; padding: 0; }
+.legal > nav button { display: flex; text-align: left; padding: 6px 0; line-height: 1.3; color: var(--grey); }
+.legal > nav button span { flex: 0 0 26px; }
+.legal > nav button:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.legal section + section { margin-top: 52px; }
+.site .legal h2 { font-size: 28px; line-height: 1.15; margin-bottom: 18px; scroll-margin-top: 96px; outline: 0; }
+.legal h2 span { color: var(--accent-deep); margin-right: 8px; }
+.site .legal h3 { font-size: 19px; margin: 30px 0 6px; letter-spacing: -.01em; }
+.legal :is(p, ul, ol) { margin: 0 0 14px; }
+.legal section :is(ul, ol) { padding-left: 22px; }
+.legal li + li { margin-top: 7px; }
+.legal dl { margin: 0 0 20px; border-bottom: 1px solid var(--rule); }
+.legal dl > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 20px; border-top: 1px solid var(--rule); padding: 12px 0; }
+.legal dt { font-weight: 650; }
+.legal dd { margin: 0; overflow-wrap: anywhere; }
+.site mark { background: #FFE58A; color: inherit; padding: 1px 3px; }
+.legal-draft { background: #FFE58A; padding: 12px 16px; margin-bottom: 28px; max-width: 72ch; }
+.legal-v { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 22px; font-size: 15px; color: var(--grey); }
+.legal-line { text-align: center; margin-top: 12px; }
+@media print {
+  html, body, #root, .site { height: auto !important; overflow: visible !important; background: #fff !important; }
+  .site { font-size: 11pt; }
+  .site-top, .site-foot, .legal > nav, .legal-v button { display: none !important; }
+  .site-in { width: 100%; }
+  .page-h { padding-top: 0; }
+  .site .page-h h1 { font-size: 26pt; }
+  .legal { display: block; margin-top: 16pt; padding-top: 16pt; }
+  .site .legal h2 { font-size: 15pt; break-after: avoid; }
+  .legal h3 { break-after: avoid; }
+  .legal dl > div, .legal li { break-inside: avoid; }
+}
+
 /* ---------- Get the app ---------- */
 .band { padding: 60px 0 80px; }
 .get-s { margin: 18px 0 36px; font-size: 20px; }
@@ -214,6 +249,9 @@
   .opening { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .after, .sizes-b, .sizes-b.named { grid-template-columns: minmax(0, 1fr); gap: 28px; }
   .sizes-b { gap: 56px; }
+  .legal { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 24px; }
+  .legal > nav { position: static; max-height: none; }
+  .legal > nav button { padding: 9px 0; }
   .maker { border-left: 0; padding-left: 0; }
   .demo-call { grid-template-columns: minmax(0, 1fr); }
   .demo-people { grid-template: auto auto / 1fr 1fr; }
@@ -253,6 +291,8 @@
   .site .sizes-b h2 { font-size: 30px; }
   .page-h { padding-top: 36px; }
   .band { padding: 36px 0 56px; }
+  .legal dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .site .legal h2 { font-size: 25px; scroll-margin-top: 84px; }
   .get article { padding: 22px 18px; }
   .site-foot { padding-top: 44px; }
   .site-foot span { width: 100%; }

@@ -21,6 +21,7 @@ import { Home } from './screens/site/Home';
 import { Download } from './screens/site/Download';
 import { Pricing } from './screens/site/Pricing';
 import { SignUp } from './screens/site/SignUp';
+import { LegalPage } from './screens/site/Legal';
 
 /**
  * Routes. A hash router is used so the app works on any static host with no
@@ -42,6 +43,8 @@ export function App() {
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/download" element={<Download />} />
           <Route path="/signup" element={<SignUp />} />
+          <Route path="/terms" element={<LegalPage which="terms" />} />
+          <Route path="/privacy" element={<LegalPage which="privacy" />} />
           <Route path="/join" element={<Ready><Join /></Ready>} />
           <Route path="/call/:token" element={<GuestPage />} />
           <Route path="/company" element={<SignedIn><CompanyPage /></SignedIn>} />

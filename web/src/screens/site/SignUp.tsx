@@ -10,6 +10,7 @@ import { Field } from '../AuthLayout';
 import { DownloadStep } from '../GetApp';
 import { InvitePeople } from '../InvitePeople';
 import { SizePicker, sizeFor } from '../SizePicker';
+import { LegalLine } from './Legal';
 import { SiteLayout, useContact, useSite, useTitle } from './SiteLayout';
 
 const STEPS = ['Your email', 'Your account', 'Your company', 'Your team'];
@@ -116,6 +117,7 @@ function EmailStep() {
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Sending…' : 'Email me a code'}</button>
       </form>
       <p className="hint su-hint">Already have an account? <Link className="link" to="/login">Sign in</Link></p>
+      <LegalLine />
     </>
   );
 }

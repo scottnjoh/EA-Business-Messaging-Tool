@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { backend } from '../../lib/backend';
 import { CONTACT_EMAIL } from '../../lib/config';
+import { legalVisible } from '../../legal/visible';
 import type { SiteInfo } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
 import { LanguageSwitch } from '../../ui/LanguageButton';
@@ -85,6 +86,7 @@ function SiteFooter() {
         <Link to="/signup">Register your company</Link>
         <Link to="/login">Sign in</Link>
         <Link to="/company">Company and billing</Link>
+        {legalVisible() ? <><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></> : null}
         <a href={`mailto:${contact}`}>{contact}</a>
       </div>
     </footer>

@@ -5,6 +5,7 @@
  * exactly as before. The desktop-only code is loaded on demand, so browsers never download it.
  */
 import { useEffect, useSyncExternalStore } from 'react';
+import { lang } from './i18n';
 
 type TauriInternals = { invoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> };
 
@@ -243,6 +244,7 @@ export function startDesktop(): void {
   quiet(trackFocus());
   quiet(watchLinks());
   quiet(watchTray());
+  quiet(shell('set_language', { lang })); // the tray menu and the Save window
   quiet(alerts());
   // Look for a new version shortly after opening, then every half hour, and install it by
   // itself once nobody is using EA Meet.

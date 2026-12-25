@@ -101,7 +101,7 @@ button.ch:hover:not(.on) { background: rgba(255,255,255,.07); }
   .mob-only { display: flex; height: 100vh; height: 100dvh; width: 100vw; }
   body { background: var(--paper); }
   .m .mh2 { padding-top: 18px; }
-  .m .round { padding: 0; overflow: hidden; }
+  .m .round { flex: none; padding: 0; overflow: hidden; }
   .mob-list { overflow-y: auto; }
   .crow { width: 100%; text-align: left; }
   .tabbar { height: 72px; padding-bottom: env(safe-area-inset-bottom); }
@@ -292,6 +292,7 @@ button.tg:disabled { opacity: .55; }
 .mpriv button.on { background: var(--brown); color: var(--cream); border-color: var(--brown); }
 .mob-cap { font-size: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .mchips { overflow-x: auto; }
+.fchips button { flex: none; white-space: nowrap; }
 .mchips .x { padding: 0; }
 .msearch input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink); }
 .mpick { width: 100%; text-align: left; background: none; padding: 8px 0; }
@@ -1078,3 +1079,6 @@ button.saved-open { cursor: pointer; }
 @container (max-width: 600px) { .guest-call .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
 .tile .role:empty { display: none; }
 .guest-note a { color: var(--accent-deep); font-weight: 600; }
+
+/* The other language's name, under the sign-in form */
+.lang-btn { display: block; background: none; border: 0; padding: 8px 12px; margin: 14px auto 0; font: inherit; font-size: 13px; color: var(--brown-2); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }

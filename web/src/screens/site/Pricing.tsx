@@ -4,6 +4,7 @@ import { planPeople, planServer } from '../../lib/plans';
 import type { Plan, SiteInfo } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
 import { SiteLayout, useSite, useTitle } from './SiteLayout';
+import { said } from '../../lib/i18n';
 
 const INCLUDED = ['Channels, groups and direct messages', 'Audio and video calls, screen sharing', 'Meetings and call notes', 'File sharing with previews'];
 
@@ -17,13 +18,13 @@ export function PlanCards({ site }: { site: SiteInfo | null | 'error' }) {
       <div className="plans">
         {site.plans.map((p) => (p.server === 'own' ? (
           <article key={p.id} className="own" aria-label={`${p.name} plan`}>
-            <div><h3>{p.name}</h3><p className="plan-s">{p.summary}</p></div>
+            <div><h3>{p.name}</h3><p className="plan-s">{said(p.summary)}</p></div>
             {p.priceMonth === null && contact ? contact : <p className="plan-p">{price(p)}</p>}
           </article>
         ) : (
           <article key={p.id} aria-label={`${p.name} plan`}>
             <h3>{p.name}</h3>
-            <p className="plan-s">{p.summary}</p>
+            <p className="plan-s">{said(p.summary)}</p>
             <p className="plan-p">{price(p)}</p>
             <ul className="ticks">
               <li><Icon name="check" size={16} />{planPeople(p)}</li>

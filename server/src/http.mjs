@@ -2,6 +2,9 @@
 import { PgError } from './pg.mjs';
 
 /** An error whose message is safe to show to the person using the app. */
+/** The language of the app that sent this request: it says exactly "fr" or "en"; a browser's own header also works. */
+export const langOf = (req) => (/^fr\b/i.test(String(req.headers['accept-language'] ?? '')) ? 'fr' : 'en');
+
 export class HttpError extends Error {
   constructor(status, message, extra) {
     super(message);

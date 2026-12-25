@@ -12,6 +12,7 @@ import { saveText } from '../lib/desktop';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { Modal } from './chat/Groups';
+import { locale } from '../lib/i18n';
 
 const DAY_MS = 864e5;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -22,7 +23,7 @@ const weekStart = (d: Date) => {
   return new Date(s.getTime() - ((s.getDay() + 6) % 7) * DAY_MS);
 };
 const clock = (iso: string) => {
-  const parts = new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).split(' ');
+  const parts = new Date(iso).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }).split(' ');
   return { t: parts[0], ap: parts[1] ?? '' };
 };
 
@@ -66,7 +67,7 @@ export function MeetingsPage({ onStartInstant, onOpenConversation }: { onStartIn
   const upcoming = active.filter((m) => new Date(m.startsAt).getTime() >= day.getTime() + DAY_MS && new Date(m.startsAt).getTime() < day.getTime() + 8 * DAY_MS);
   const selected = v.meetings.meetings.find((m) => m.id === sel) ?? null;
   const isToday = sameDay(day, today);
-  const dayName = day.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const dayName = day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <>
@@ -119,7 +120,7 @@ function MeetingCard({ m, now, onDetails, showDay = false }: { m: Meeting; now: 
   return (
     <div className={`meet ${live ? 'live' : ''}`}>
       <div className="tm">
-        {showDay ? <small>{new Date(m.startsAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</small> : null}
+        {showDay ? <small>{new Date(m.startsAt).toLocaleDateString(locale, { weekday: 'short', day: 'numeric' })}</small> : null}
         <b>{t}</b><small>{ap}</small>
       </div>
       <div style={{ minWidth: 0 }}>
@@ -154,8 +155,8 @@ function MonthCalendar({ month, setMonth, day, today, meetings, onPick }: {
   // Drop a last row that is entirely next month.
   const shown = cells[35].getMonth() !== month.getMonth() ? cells.slice(0, 35) : cells;
   const busy = new Set(meetings.map((m) => startOfDay(new Date(m.startsAt)).getTime()));
-  const title = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-  const heads = Array.from({ length: 7 }, (_, i) => new Date(first.getTime() + i * DAY_MS).toLocaleDateString(undefined, { weekday: 'narrow' }));
+  const title = month.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+  const heads = Array.from({ length: 7 }, (_, i) => new Date(first.getTime() + i * DAY_MS).toLocaleDateString(locale, { weekday: 'narrow' }));
   return (
     <>
       <h4>{title}</h4>
@@ -171,7 +172,7 @@ function MonthCalendar({ month, setMonth, day, today, meetings, onPick }: {
             const cls = [d.getMonth() !== month.getMonth() ? 'o' : '', sameDay(d, day) ? 't' : '', busy.has(d.getTime()) ? 'e' : '', sameDay(d, today) ? 'now' : ''].join(' ');
             return (
               <button type="button" key={d.getTime()} className={cls} onClick={() => onPick(d)} aria-pressed={sameDay(d, day)}
-                aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}${busy.has(d.getTime()) ? ', has meetings' : ''}`}>
+                aria-label={`${d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}${busy.has(d.getTime()) ? ', has meetings' : ''}`}>
                 {d.getDate()}
               </button>
             );
@@ -417,7 +418,7 @@ export function MobileMeetings({ onStartInstant, onOpenConversation }: { onStart
   const groups = new Map<string, Meeting[]>();
   for (const m of upcoming) {
     const d = startOfDay(new Date(m.startsAt));
-    const key = sameDay(d, today) ? 'Today' : sameDay(d, new Date(today.getTime() + DAY_MS)) ? 'Tomorrow' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+    const key = sameDay(d, today) ? 'Today' : sameDay(d, new Date(today.getTime() + DAY_MS)) ? 'Tomorrow' : d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' });
     groups.set(key, [...(groups.get(key) ?? []), m]);
   }
   const selected = v.meetings.meetings.find((m) => m.id === sel) ?? null;

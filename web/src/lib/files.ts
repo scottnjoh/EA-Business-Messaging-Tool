@@ -1,4 +1,5 @@
 import type { FileMeta } from './types';
+import { decimal } from './i18n';
 
 /** File rules shared by the screens; the database checks the same limits (..._files.sql). */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -64,6 +65,6 @@ export function fileBadge(f: Pick<FileMeta, 'name' | 'mime'>): { label: string; 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 ** 2) return `${Math.round(n / 1024)} KB`;
-  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
-  return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  if (n < 1024 ** 3) return `${decimal(n / 1024 ** 2)} MB`;
+  return `${decimal(n / 1024 ** 3)} GB`;
 }

@@ -15,10 +15,13 @@ import { GuestLink, RemoveGuest, guestPerson } from './Guests';
 
 /** "#product-launch huddle", "Q1 Launch Squad huddle" or the other person's name. */
 export function callTitle(c: Conversation | undefined, meId: string, people: Profile[]): string {
-  if (!c) return 'Call';
+  if (!c) return 'EA Meet call';
   const t = conversationTitle(c, meId, people);
   return c.kind === 'dm' ? t : `${c.kind === 'channel' ? '#' : ''}${t} huddle`;
 }
+
+/** The title without the word for a group call, in English or French. */
+const placeOf = (title: string) => title.replace(/ huddle$|^Appel d’équipe /, '');
 
 /** Everything one call screen needs: the call, its conversation, and who's on it. */
 function useCallView() {
@@ -485,8 +488,8 @@ export function LiveBar({ onOpen }: { onOpen(): void }) {
   if (!calls.current) return null;
   return (
     <div className="livebar">
-      <button type="button" className="t livebar-open" onClick={onOpen}><Wave /> Live in {title.replace(/ huddle$/, '')}</button>
-      <small>{tiles.some((t) => t.video) ? 'Video' : 'Audio'} call · {plural(tiles.filter((t) => !t.ringing).length, 'person')} · {call ? callClock(call.startedAt, now) : '0:00'}</small>
+      <button type="button" className="t livebar-open" onClick={onOpen}><Wave /> Live in {placeOf(title)}</button>
+      <small>{tiles.some((t) => t.video) ? 'Video call' : 'Audio call'} · {plural(tiles.filter((t) => !t.ringing).length, 'person')} · {call ? callClock(call.startedAt, now) : '0:00'}</small>
       <div className="row">
         <button type="button" onClick={calls.toggleMute} aria-pressed={calls.muted}><Icon name={calls.muted ? 'micoff' : 'mic'} />{calls.muted ? 'Unmute' : 'Mute'}</button>
         <button type="button" onClick={onOpen}><Icon name="phone" />Open</button>
@@ -749,8 +752,8 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
       <div className="mcall-h">
         <button type="button" onClick={onMinimise} aria-label="Minimise call"><Icon name="down" size={26} /></button>
         <div style={{ flex: 1 }}>
-          <b>{title.replace(/ huddle$/, '')}</b>
-          <div className="mcall-sub">{tiles.some((t) => t.video) ? 'Video' : 'Audio'} {conv?.kind === 'dm' ? 'call' : 'huddle'} · {plural(count, 'person')} · {QUALITY[calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting')]}</div>
+          <b>{placeOf(title)}</b>
+          <div className="mcall-sub">{conv?.kind === 'dm' ? (tiles.some((t) => t.video) ? 'Video call' : 'Audio call') : tiles.some((t) => t.video) ? 'Video huddle' : 'Audio huddle'} · {plural(count, 'person')} · {QUALITY[calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting')]}</div>
         </div>
         <button type="button" className="round mcall-chat" onClick={() => setSheet('chat')} aria-label="Call chat"><Icon name="msg" /></button>
         <span className="chip rec">{call ? callClock(call.startedAt, now) : '0:00'}</span>
@@ -814,7 +817,7 @@ export function MobileReturnBar({ onOpen }: { onOpen(): void }) {
   if (!calls.current) return null;
   return (
     <button type="button" className="mob-return" onClick={onOpen}>
-      <Wave /> <b>{title.replace(/ huddle$/, '')}</b> · {call ? callClock(call.startedAt, now) : '0:00'}<span>Return to call</span>
+      <Wave /> <b>{placeOf(title)}</b> · {call ? callClock(call.startedAt, now) : '0:00'}<span>Return to call</span>
     </button>
   );
 }

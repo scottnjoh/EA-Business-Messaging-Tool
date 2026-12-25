@@ -8,6 +8,8 @@
 // No console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -73,6 +75,26 @@ fn call_attention(app: AppHandle) {
     }
 }
 
+/// The language of the few texts Windows shows for us. The page says which one when it opens.
+static FRENCH: AtomicBool = AtomicBool::new(false);
+fn say(english: &'static str, french: &'static str) -> &'static str {
+    if FRENCH.load(Ordering::Relaxed) { french } else { english }
+}
+
+#[tauri::command]
+fn set_language(app: AppHandle, lang: String) {
+    FRENCH.store(lang == "fr", Ordering::Relaxed);
+    if let (Some(tray), Ok(menu)) = (app.tray_by_id(TRAY), tray_menu(&app)) {
+        let _ = tray.set_menu(Some(menu));
+    }
+}
+
+fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let open = MenuItem::with_id(app, "open", say("Open EA Meet", "Ouvrir EA Meet"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", say("Quit EA Meet", "Quitter EA Meet"), true, None::<&str>)?;
+    Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])
+}
+
 /// Unread messages: a red dot on the tray icon and the count on the taskbar button.
 #[tauri::command]
 fn set_unread(app: AppHandle, count: u32) {
@@ -81,8 +103,8 @@ fn set_unread(app: AppHandle, count: u32) {
         let _ = tray.set_icon(Image::from_bytes(icon).ok());
         let tip = match count {
             0 => "EA Meet".to_string(),
-            1 => "EA Meet: 1 unread message".to_string(),
-            n => format!("EA Meet: {n} unread messages"),
+            1 => say("EA Meet: 1 unread message", "EA Meet : 1 message non lu").to_string(),
+            n => format!("{}{n} {}", say("EA Meet: ", "EA Meet : "), say("unread messages", "messages non lus")),
         };
         let _ = tray.set_tooltip(Some(tip));
     }
@@ -108,12 +130,12 @@ async fn save_file(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<O
         .map(|n| safe_file_name(&n))
         .unwrap_or_else(|| "download".into());
 
-    let mut dialog = app.dialog().file().set_title("Save file").set_file_name(&name);
+    let mut dialog = app.dialog().file().set_title(say("Save file", "Enregistrer le fichier")).set_file_name(&name);
     if let Ok(dir) = app.path().download_dir() {
         dialog = dialog.set_directory(dir);
     }
     if let Some(ext) = std::path::Path::new(&name).extension().and_then(|e| e.to_str()) {
-        dialog = dialog.add_filter(format!("{} file", ext.to_uppercase()), &[ext]);
+        dialog = dialog.add_filter(if FRENCH.load(Ordering::Relaxed) { format!("Fichier {}", ext.to_uppercase()) } else { format!("{} file", ext.to_uppercase()) }, &[ext]);
     }
     let Some(picked) = dialog.blocking_save_file() else {
         return Ok(None);
@@ -204,7 +226,7 @@ fn main() {
                 _ => PermissionResponse::Default,
             }
         })
-        .invoke_handler(tauri::generate_handler![show_window, call_attention, set_unread, save_file, restart_quietly, quit])
+        .invoke_handler(tauri::generate_handler![show_window, call_attention, set_unread, set_language, save_file, restart_quietly, quit])
         .setup(|app| {
             // While developing (tauri dev) there is no installer to register eameet:// links.
             #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]
@@ -214,9 +236,7 @@ fn main() {
             }
 
             // Tray icon: click to open, right-click for the menu.
-            let open = MenuItem::with_id(app, "open", "Open EA Meet", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit EA Meet", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &quit])?;
+            let menu = tray_menu(app.handle())?;
             TrayIconBuilder::with_id(TRAY)
                 .icon(Image::from_bytes(TRAY_ICON)?)
                 .tooltip("EA Meet")

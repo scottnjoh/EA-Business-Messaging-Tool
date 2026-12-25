@@ -6,13 +6,17 @@ import tls from 'node:tls';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { frenchTemplates } from './mail.fr.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /** One plain layout for every email: a heading, a few lines, one button, and the link in full. */
-function layout({ heading, lines, button, link, code, footer }) {
-  const text = [heading, '', ...lines, '', link ? `${button}: ${link}` : '', code ? `${link ? 'Or enter' : 'Enter'} this code in EA Meet: ${code}` : '', '', footer].filter((l) => l !== null).join('\n');
-  const html = `<!doctype html><html><body style="margin:0;background:#FAF8F5;font-family:Inter,Segoe UI,Arial,sans-serif;color:#2B2F36">
+function layout({ heading, lines, button, link, code, footer, lang = 'en' }) {
+  const fr = lang === 'fr';
+  const enter = fr ? (link ? 'Ou saisissez ce code dans EA Meet' : 'Saisissez ce code dans EA Meet') : `${link ? 'Or enter' : 'Enter'} this code in EA Meet`;
+  const colon = fr ? '\u00a0:' : ':';
+  const text = [heading, '', ...lines, '', link ? `${button}${colon} ${link}` : '', code ? `${enter}${colon} ${code}` : '', '', footer].filter((l) => l !== null).join('\n');
+  const html = `<!doctype html><html lang="${lang}"><body style="margin:0;background:#FAF8F5;font-family:Inter,Segoe UI,Arial,sans-serif;color:#2B2F36">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:14px;padding:32px">
 <tr><td>
@@ -20,8 +24,8 @@ function layout({ heading, lines, button, link, code, footer }) {
 <h1 style="margin:0 0 12px;font-size:22px">${esc(heading)}</h1>
 ${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">${esc(l)}</p>`).join('\n')}
 ${link ? `<p style="margin:24px 0"><a href="${esc(link)}" style="background:#C2473B;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;display:inline-block">${esc(button)}</a></p>` : ''}
-${code ? `<p style="margin:0 0 12px;font-size:15px">${link ? 'Or enter' : 'Enter'} this code in EA Meet:</p><p style="margin:0 0 20px;font-size:28px;font-weight:700;letter-spacing:6px">${esc(code)}</p>` : ''}
-${link ? `<p style="margin:0 0 12px;font-size:12px;color:#5C6370;word-break:break-all">If the button doesn’t work, copy this address into your browser:<br>${esc(link)}</p>` : ''}
+${code ? `<p style="margin:0 0 12px;font-size:15px">${enter}${colon}</p><p style="margin:0 0 20px;font-size:28px;font-weight:700;letter-spacing:6px">${esc(code)}</p>` : ''}
+${link ? `<p style="margin:0 0 12px;font-size:12px;color:#5C6370;word-break:break-all">${fr ? 'Si le bouton ne fonctionne pas, copiez cette adresse dans votre navigateur' : 'If the button doesn’t work, copy this address into your browser'}${colon}<br>${esc(link)}</p>` : ''}
 <p style="margin:20px 0 0;font-size:12px;color:#5C6370">${esc(footer)}</p>
 </td></tr></table></td></tr></table></body></html>`;
   return { text, html };
@@ -29,10 +33,13 @@ ${link ? `<p style="margin:0 0 12px;font-size:12px;color:#5C6370;word-break:brea
 
 /** Names people chose themselves go into emails: keep them from turning into a clickable link. */
 const plain = (s) => String(s ?? '').replace(/[\r\n<>]+/g, ' ').replace(/https?:\/\//gi, '').replace(/\.(?=\S)/g, '. ').trim().slice(0, 80);
-const money = (o) => `${o.currency} ${Number(o.amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const money = (o, locale = 'en-US') => {
+  const n = Number(o.amount).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return locale === 'en-US' ? `${o.currency} ${n}` : `${n} ${o.currency}`;
+};
 const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
-export const templates = {
+const english = {
   /** Confirms an address before an account exists. */
   signup: ({ code }) => ({
     subject: `${code} is your EA Meet code`,
@@ -147,6 +154,10 @@ export const templates = {
     }),
   }),
 };
+const french = frenchTemplates({ layout, plain, money });
+
+/** The emails by language: templates('fr').invite({ … }). Anything but French is English. */
+export const templates = (lang) => (lang === 'fr' ? french : english);
 
 // ---------------------------------------------------------------- SMTP
 

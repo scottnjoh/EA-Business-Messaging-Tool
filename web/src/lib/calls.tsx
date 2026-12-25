@@ -6,6 +6,7 @@ import type { Call, CallApi, CallNote, GuestTarget, MediaSession, MediaState } f
 import { shareCancelled } from './screenShare';
 import { getPrefs } from './prefs';
 import { steadyInterval } from './steadyTimer';
+import { tr } from './i18n';
 
 /** How often we tell the server we're still in the call. */
 const HEARTBEAT_MS = 30_000;
@@ -413,7 +414,7 @@ export function callClock(since: string, now = Date.now()): string {
 /** "14 min", "1 h 5 min", "under a minute" for a finished call. */
 export function callLength(from: string, to: string): string {
   const min = Math.round((Date.parse(to) - Date.parse(from)) / 60_000);
-  if (min < 1) return 'under a minute';
+  if (min < 1) return tr('under a minute');
   if (min < 60) return `${min} min`;
   return `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
 }

@@ -144,6 +144,18 @@ test('reminders and meetings alert once, at their time', async () => {
   assert.equal(pushes.length, 2);
 });
 
+test('alerts are written in the language the person uses', async () => {
+  await s.app.db.q("update app.users set lang = 'fr' where id = $1", [ben.id]);
+  const { rows: [chan] } = await s.app.db.q("select c.id, c.name from public.conversations c where c.kind = 'channel' and c.workspace_id = $1 limit 1", [ws]);
+  await s.app.db.q('insert into public.conversation_members (conversation_id, user_id) values ($1, $2), ($1, $3) on conflict do nothing', [chan.id, ann.id, ben.id]);
+  answer = 201;
+  await on();
+  const before = pushes.length;
+  await rpc(ann, 'post_message', { conv: chan.id, body: 'Bonjour @Ben', parent: null });
+  await until(() => pushes.length > before);
+  assert.equal(pushes.at(-1).m.title, `Ann Admin dans #${chan.name}`);
+});
+
 test('a phone that turned alerts off is forgotten, and so is one that signs out', async () => {
   answer = 410;
   await post(ann, 'anyone there?');

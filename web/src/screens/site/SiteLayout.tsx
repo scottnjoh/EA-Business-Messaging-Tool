@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/auth';
 import { backend } from '../../lib/backend';
 import type { SiteInfo } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
+import { LanguageButton } from '../../ui/LanguageButton';
 
 /**
  * NEW (not in the design): the public website around the app. One top bar and one footer,
@@ -62,6 +63,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             {SECTIONS.map(([id, label]) => <button key={id} type="button" onClick={() => go(id)}>{label}</button>)}
             <Link to="/pricing" aria-current={at.pathname === '/pricing' ? 'page' : undefined}>Pricing</Link>
             <span className="site-gap" />
+            <LanguageButton />
             {session ? (
               <Link to="/" className="btn btn-primary btn-sm">Open EA Meet</Link>
             ) : (

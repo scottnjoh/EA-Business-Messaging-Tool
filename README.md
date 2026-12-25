@@ -149,6 +149,7 @@ Windows alerts, a tray icon with an unread badge, start with Windows, `eameet://
 a Save dialog and updates from GitHub Releases.
 
 - [desktop/README.md](desktop/README.md): one-time setup, how to release a version, how updates work.
+- [docs/LANGUAGES.md](docs/LANGUAGES.md): English and French, and how to add or change a translation.
 - [docs/DESKTOP-USER-GUIDE.md](docs/DESKTOP-USER-GUIDE.md): what to send people (install, first sign-in, the Windows warning).
 
 ## Hosting

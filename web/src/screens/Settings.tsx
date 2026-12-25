@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
+import { useCalls } from '../lib/calls';
 import { useChat } from '../lib/chat';
+import { lang, LANGUAGES, setLanguage, type Lang } from '../lib/i18n';
 import { conversationTitle } from '../lib/chatRules';
 import { formatBytes, STORAGE_QUOTA_BYTES } from '../lib/files';
 import { useInstallOffer } from '../lib/install';
@@ -26,7 +28,7 @@ const SECTIONS: [SettingsSection, IconName, string, string][] = [
   ['profile', 'user', 'Profile', 'Name, photo and status'],
   ['notifications', 'bell', 'Notifications', 'Alerts, sounds and muted chats'],
   ['audio', 'mic', 'Calls and audio', 'Microphone, camera, speaker and joining calls'],
-  ['appearance', 'type', 'Appearance', 'Text size, motion and sending'],
+  ['appearance', 'type', 'Appearance', 'Language, text size, motion and sending'],
   ['privacy', 'shield', 'Privacy and security', 'Password and signed-in devices'],
   ['workspace', 'users', 'Workspace', 'Name, picture, people and admins'],
   ['app', 'download', 'Get the app', 'Desktop app and phone install'],
@@ -375,8 +377,14 @@ function AudioSettings() {
 
 function AppearanceSettings() {
   const prefs = usePrefs();
+  const calls = useCalls();
   return (
     <>
+      <Card title="Language" note="Changes EA Meet on this device. Messages stay in the language they were written in.">
+        {calls.current ? <p className="set-p">You can change the language after your call.</p> : (
+          <Choice<Lang> name="Language" value={lang} onChange={setLanguage} options={LANGUAGES.map((l) => [l.id, l.name])} />
+        )}
+      </Card>
       <Card title="Text size" note="Makes everything in EA Meet bigger on this device.">
         <Choice<TextSize> name="Text size" value={prefs.textSize} onChange={(v) => setPrefs({ textSize: v })}
           options={[['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']]} />

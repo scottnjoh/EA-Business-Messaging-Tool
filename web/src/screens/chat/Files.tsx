@@ -3,13 +3,14 @@ import { FileViewer } from './FileViewer';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
 import { saveWithDialog } from '../../lib/desktop';
-import { conversationTitle, dayLabel, timeLabel } from '../../lib/chatRules';
+import { conversationTitle, daysAgo, timeLabel } from '../../lib/chatRules';
 import {
   MAX_FILES_PER_MESSAGE, STORAGE_QUOTA_BYTES, fileBadge, fileProblem, formatBytes, isImage, type FileGroup,
 } from '../../lib/files';
 import type { Conversation, FileMeta } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
+import { locale } from '../../lib/i18n';
 
 // ---------------------------------------------------------------- shared pieces
 
@@ -71,10 +72,10 @@ export function useDownload() {
 
 /** "Today, 9:12" style. */
 export function fileWhen(iso: string): string {
-  const day = dayLabel(iso);
-  if (day === 'Today') return `Today, ${timeLabel(iso)}`;
-  if (day === 'Yesterday') return 'Yesterday';
-  return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const ago = daysAgo(iso);
+  if (ago === 0) return `Today, ${timeLabel(iso)}`;
+  if (ago === 1) return 'Yesterday';
+  return new Date(iso).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /** Where a file was shared, as the sidebar names it. */

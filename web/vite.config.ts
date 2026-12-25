@@ -1,11 +1,12 @@
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import french from './i18n/plugin.mjs';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   // Relative asset paths, so the build works from any folder (Cloudflare Pages, previews).
   base: './',
-  plugins: [react(), tailwindcss()],
+  plugins: [french(), react(), tailwindcss()],
   // Write CSS older phone browsers understand. Without this, screen-size rules come out as
   // "(width<=760px)", which Chrome before 104 and Safari before 16.4 ignore, so those
   // phones got the computer layout.

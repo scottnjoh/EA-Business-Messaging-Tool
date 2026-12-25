@@ -3,6 +3,7 @@ import { backend } from './backend';
 import { useAuth } from './auth';
 import { useChat } from './chat';
 import type { Meeting, MeetingApi, NewMeeting } from './types';
+import { locale } from './i18n';
 
 interface MeetingsState {
   /** Meetings in your conversations by start time, cancelled ones included. */
@@ -21,11 +22,11 @@ const Ctx = createContext<MeetingsState | null>(null);
 
 /** "Thu 3 Dec, 3:00 PM" in the reader's own time zone. */
 export function meetingWhen(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  return new Date(iso).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 }
 /** "3 Dec 2026" */
 export function meetingDay(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 export function meetingEnd(m: Pick<Meeting, 'startsAt' | 'durationMin'>): number {
   return new Date(m.startsAt).getTime() + m.durationMin * 6e4;

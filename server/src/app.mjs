@@ -27,7 +27,7 @@ import { createAlerts } from './alerts.mjs';
 import { createGuests } from './guests.mjs';
 import { sendDue } from './later.mjs';
 import { loadFunctions, callFunction } from './rpc.mjs';
-import { HttpError, fromDatabase, isUuid, limiter, readJson } from './http.mjs';
+import { HttpError, fromDatabase, isUuid, langOf, limiter, readJson } from './http.mjs';
 
 const CODE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -73,6 +73,9 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     if (!user) throw new HttpError(401, 'Please sign in again.');
     return user;
   };
+  /** The language to write someone in: the one they use, else the one given (such as their inviter's). */
+  const writeIn = async (email, otherwise) =>
+    templates((await db.one('select lang from app.users where email = $1', [email]))?.lang ?? otherwise ?? 'en');
   const guests = createGuests({ db, hub, calls, ipOf });
   const link = (route, token) => `${cfg.appUrl}/#${route}?token_hash=${encodeURIComponent(token)}`;
 
@@ -80,13 +83,13 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   async function sendInvite(userId, email, workspaceId, inviterId) {
     const { token } = await auth.emailToken(userId, 'invite');
     const names = await db.one(
-      'select (select name from public.workspaces where id = $1) as workspace, (select full_name from public.profiles where id = $2) as inviter',
+      'select (select name from public.workspaces where id = $1) as workspace, (select full_name from public.profiles where id = $2) as inviter, (select lang from app.users where id = $2) as lang',
       [workspaceId, inviterId]);
-    await mail.send({ to: email, ...templates.invite({ link: link('/accept-invite', token), workspace: names?.workspace, inviter: names?.inviter }) });
+    await mail.send({ to: email, ...(await writeIn(email, names?.lang)).invite({ link: link('/accept-invite', token), workspace: names?.workspace, inviter: names?.inviter }) });
   }
 
-  const companies = createCompanies({ db, cfg, auth, mail, needUser, ipOf, log });
-  const clients = createClients({ db, cfg, auth, mail, sendInvite, askToJoin: companies.askToJoin, stats: () => hub.stats(), log, fetchImpl });
+  const companies = createCompanies({ db, cfg, auth, mail, writeIn, needUser, ipOf, log });
+  const clients = createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin: companies.askToJoin, stats: () => hub.stats(), log, fetchImpl });
   const consoleApi = createConsole(db, cfg, fetchImpl, clients);
   const checkPayments = () => clients.checkPayments().catch((e) => void log('clients: could not check payments:', e.message));
   const hourly = setInterval(() => void checkPayments(), 3_600_000);
@@ -145,7 +148,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
       const u = await db.one('select id from app.users where email = $1', [email]);
       if (u) {
         const { token, code } = await auth.emailToken(u.id, 'signin');
-        await mail.send({ to: email, ...templates.signin({ link: `${cfg.appUrl}/#access_token=${encodeURIComponent(token)}&type=magiclink`, code }) })
+        await mail.send({ to: email, ...templates(langOf(req)).signin({ link: `${cfg.appUrl}/#access_token=${encodeURIComponent(token)}&type=magiclink`, code }) })
           .catch((e) => log('mail: sign-in link failed:', e.message));
       }
       return { ok: true };
@@ -161,7 +164,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
       const u = await db.one('select id from app.users where email = $1', [email]);
       if (u) {
         const { token } = await auth.emailToken(u.id, 'recovery');
-        await mail.send({ to: email, ...templates.recovery({ link: link('/reset-password', token) }) }).catch((e) => log('mail: reset link failed:', e.message));
+        await mail.send({ to: email, ...templates(langOf(req)).recovery({ link: link('/reset-password', token) }) }).catch((e) => log('mail: reset link failed:', e.message));
       }
       return { ok: true };
     },
@@ -275,7 +278,12 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     const route = routes[`${req.method} ${p}`];
     if (route) return send(req, res, 200, await route(req));
 
-    if (req.method === 'GET' && p === '/api/events') return hub.open(req, res, await needUser(req), cors(req));
+    if (req.method === 'GET' && p === '/api/events') {
+      const user = await needUser(req);
+      // Every open app connects here, so this is where we learn which language someone uses.
+      await db.q('update app.users set lang = $2 where id = $1 and lang is distinct from $2', [user.id, langOf(req)]);
+      return hub.open(req, res, user, cors(req));
+    }
     if (req.method === 'GET' && p === '/api/guest/events') return guests.events(req, res, cors(req));
     if (req.method === 'POST' && (m = /^\/api\/rpc\/([a-z_][a-z0-9_]*)$/.exec(p))) {
       const user = await needUser(req);

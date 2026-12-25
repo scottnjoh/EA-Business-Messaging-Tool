@@ -1,13 +1,14 @@
 import type { LaterApi } from './types';
 import type { ServerApi } from './serverApi';
 import { toMessage, type MessageRow } from './serverChat';
+import { said } from './i18n';
 
 /** Send later and saved messages on the EA Meet server (server/db/migrations/0018_later.sql). */
 export function createServerLater(api: ServerApi): LaterApi {
   return {
     async listScheduled() {
       const rows = await api.rpc<{ id: string; conversation_id: string; body: string; send_at: string; error: string | null }[]>('list_scheduled_messages');
-      return rows.map((r) => ({ id: r.id, conversationId: r.conversation_id, body: r.body, sendAt: r.send_at, error: r.error }));
+      return rows.map((r) => ({ id: r.id, conversationId: r.conversation_id, body: r.body, sendAt: r.send_at, error: r.error && said(r.error) }));
     },
     async schedule(conversationId, body, sendAt) {
       await api.rpc('schedule_message', { conv: conversationId, body, send_at: sendAt });

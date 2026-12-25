@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
 import { Avatar } from '../ui/Avatar';
+import { LanguageButton } from '../ui/LanguageButton';
 import { runningAsApp } from '../lib/install';
 
 const YEAR = new Date().getFullYear();
@@ -46,7 +47,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
         <div className="login-foot">© {YEAR} EA Meet</div>
       </div>
       <main className="rpane">
-        <div className="form">{children}</div>
+        <div className="form">{children}<LanguageButton className="lang-btn" /></div>
       </main>
     </div>
   );

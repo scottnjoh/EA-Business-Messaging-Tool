@@ -35,15 +35,16 @@ export function readVersion(root) {
   }
 }
 
-export function createClients({ db, cfg, auth, mail, sendInvite, askToJoin, stats, log, fetchImpl = fetch }) {
+export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin, stats, log, fetchImpl = fetch }) {
   const one = async (sql, params) => (await db.one(sql, params))?.r;
   /** As the owner: the database functions check once more that it is the owner. */
   const asOwner = async (user, sql, params) => (await db.asUser(user.id, (c) => c.query(sql, params))).rows[0]?.r;
   const billingLink = `${cfg.appUrl}/#/company`;
-  const mailTo = async (to, message) => {
+  /** `which` is the email's name in mail.mjs. It is written in the person's language. */
+  const mailTo = async (to, which, values) => {
     if (!mail.ready || !to) return false;
     try {
-      await mail.send({ to, ...message });
+      await mail.send({ to, ...(await writeIn(to))[which](values) });
       return true;
     } catch (e) {
       log('mail: failed:', e.message);
@@ -147,9 +148,9 @@ export function createClients({ db, cfg, auth, mail, sendInvite, askToJoin, stat
       }
     };
     await post(adminEmail, () => (made.admin.known
-      ? mail.send({ to: adminEmail, ...templates.companyReady({ company: name, link: `${cfg.appUrl}/#/` }) })
+      ? writeIn(adminEmail).then((t) => mail.send({ to: adminEmail, ...t.companyReady({ company: name, link: `${cfg.appUrl}/#/` }) }))
       : sendInvite(made.admin.id, adminEmail, made.ws, user.id)));
-    if (made.order) await mailTo(adminEmail, templates.paid({ order: made.order, company: name, link: billingLink }));
+    if (made.order) await mailTo(adminEmail, 'paid', { order: made.order, company: name, link: billingLink });
     for (const p of made.team) await post(p.email, () => (p.known ? askToJoin(user, made.ws, p, p.email) : sendInvite(p.id, p.email, made.ws, user.id)));
     return { companyId: made.co, name, emails };
   }
@@ -193,22 +194,22 @@ export function createClients({ db, cfg, auth, mail, sendInvite, askToJoin, stat
       const c = await needClient(b.id);
       await asOwner(user, 'select public.platform_company_action($1, $2) as r', [b.id, String(b.do ?? '')]);
       const to = await contact(c.id);
-      if (b.do === 'pause') await mailTo(to, templates.paused({ company: c.name, unpaid: false, link: billingLink }));
-      if (b.do === 'resume') await mailTo(to, templates.active({ company: c.name, link: `${cfg.appUrl}/#/` }));
+      if (b.do === 'pause') await mailTo(to, 'paused', { company: c.name, unpaid: false, link: billingLink });
+      if (b.do === 'resume') await mailTo(to, 'active', { company: c.name, link: `${cfg.appUrl}/#/` });
       return { ok: true };
     },
     async payment(user, b) {
       const c = await needClient(b.id);
       const order = await asOwner(user, 'select public.platform_record_payment($1, $2, $3, $4, $5, $6) as r',
         [b.id, String(b.plan ?? ''), b.people == null ? null : whole(b.people), whole(b.months), num(b.amount), String(b.reference ?? '').slice(0, 120)]);
-      await mailTo(await contact(c.id), templates.paid({ order, company: c.name, link: billingLink }));
+      await mailTo(await contact(c.id), 'paid', { order, company: c.name, link: billingLink });
       return { order };
     },
     async paid(user, b) {
       if (!isUuid(b.orderId)) throw new HttpError(400, 'Bad request');
       const order = await asOwner(user, 'select public.platform_mark_paid($1, $2) as r', [b.orderId, String(b.reference ?? '').slice(0, 120)]);
       const c = await db.one('select c.name, p.email from public.orders o join public.companies c on c.id = o.company_id left join public.profiles p on p.id = o.created_by where o.id = $1', [order.id]);
-      await mailTo(c.email, templates.paid({ order, company: c.name, link: billingLink }));
+      await mailTo(c.email, 'paid', { order, company: c.name, link: billingLink });
       return { order };
     },
     async notes(_user, b) {
@@ -236,12 +237,12 @@ export function createClients({ db, cfg, auth, mail, sendInvite, askToJoin, stat
     /** Every hour: tells clients their plan ends soon, and pauses those that stayed unpaid (only if that is turned on). */
     async checkPayments() {
       for (const c of (await db.q('select * from app.ending_soon()')).rows) {
-        await mailTo(c.email, templates.ending({ company: c.name, endsAt: c.ends_at, trial: c.trial, link: billingLink }));
+        await mailTo(c.email, 'ending', { company: c.name, endsAt: c.ends_at, trial: c.trial, link: billingLink });
       }
       const paused = (await db.q('select * from app.pause_unpaid()')).rows;
       for (const c of paused) {
         log(`clients: paused ${c.company_id} (plan ended, not renewed)`);
-        await mailTo(c.email, templates.paused({ company: c.name, unpaid: true, link: billingLink }));
+        await mailTo(c.email, 'paused', { company: c.name, unpaid: true, link: billingLink });
       }
       return paused.length;
     },

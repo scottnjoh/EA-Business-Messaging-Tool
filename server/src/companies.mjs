@@ -4,12 +4,12 @@
 import crypto from 'node:crypto';
 import { cleanEmail, sha256, validEmail } from './auth.mjs';
 import { templates } from './mail.mjs';
-import { HttpError, isUuid, limiter, readJson } from './http.mjs';
+import { HttpError, langOf, isUuid, limiter, readJson } from './http.mjs';
 
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 
-export function createCompanies({ db, cfg, auth, mail, needUser, ipOf, log }) {
+export function createCompanies({ db, cfg, auth, mail, writeIn, needUser, ipOf, log }) {
   // Anyone on the internet can reach these, and each one sends an email.
   const codesPerAddress = limiter(20, HOUR); // an office shares one address
   const codesPerDay = limiter(100, DAY);
@@ -41,8 +41,8 @@ export function createCompanies({ db, cfg, auth, mail, needUser, ipOf, log }) {
       `insert into app.workspace_invites (token_hash, workspace_id, user_id, invited_by, expires_at) values ($1, $2, $3, $4, now() + interval '7 days')
        on conflict (workspace_id, user_id) do update set token_hash = excluded.token_hash, invited_by = excluded.invited_by, expires_at = excluded.expires_at`,
       [sha256(token), workspaceId, person.id, user.id]);
-    const n = await db.one('select (select name from public.workspaces where id = $1) as workspace, (select full_name from public.profiles where id = $2) as inviter', [workspaceId, user.id]);
-    await mail.send({ to: email, ...templates.join({ link: `${cfg.appUrl}/#/join?token=${encodeURIComponent(token)}`, ...n }) });
+    const n = await db.one('select (select name from public.workspaces where id = $1) as workspace, (select full_name from public.profiles where id = $2) as inviter, (select lang from app.users where id = $2) as lang', [workspaceId, user.id]);
+    await mail.send({ to: email, ...(await writeIn(email, n.lang)).join({ link: `${cfg.appUrl}/#/join?token=${encodeURIComponent(token)}`, ...n }) });
   }
   const findInvite = async (user, token) => {
     const r = await db.one(
@@ -78,7 +78,7 @@ export function createCompanies({ db, cfg, auth, mail, needUser, ipOf, log }) {
          on conflict (email) do update set code_hash = excluded.code_hash, attempts = 0, expires_at = excluded.expires_at`, [email, sha256(`${email}:${code}`)]);
       await db.q('delete from app.signup_codes where expires_at < now()');
       try {
-        await mail.send({ to: email, ...templates.signup({ code }) });
+        await mail.send({ to: email, ...templates(langOf(req)).signup({ code }) });
       } catch (e) {
         log('mail: sign-up code failed:', e.message);
         throw new HttpError(502, 'Could not send the email. Try again in a few minutes.');
@@ -125,9 +125,9 @@ export function createCompanies({ db, cfg, auth, mail, needUser, ipOf, log }) {
       const order = (await asUser(user, 'select public.place_order($1, $2, $3, $4) as r', [b.workspaceId, String(b.plan ?? ''), b.people ?? null, b.months])).r;
       const info = await orderEmails(order);
       if (mail.ready) {
-        const message = templates.order({ order, company: info.company, instructions: info.instructions, link: billingLink });
-        void sendQuietly({ to: user.email, ...message });
-        if (validEmail(info.contact) && info.contact !== user.email) void sendQuietly({ to: info.contact, ...message });
+        const values = { order, company: info.company, instructions: info.instructions, link: billingLink };
+        void sendQuietly({ to: user.email, ...(await writeIn(user.email)).order(values) });
+        if (validEmail(info.contact) && info.contact !== user.email) void sendQuietly({ to: info.contact, ...(await writeIn(info.contact)).order(values) });
       }
       return order;
     },
@@ -137,7 +137,7 @@ export function createCompanies({ db, cfg, auth, mail, needUser, ipOf, log }) {
       if (!isUuid(b.orderId)) throw new HttpError(400, 'Bad request');
       const order = (await asUser(user, 'select public.platform_mark_paid($1, $2) as r', [b.orderId, String(b.reference ?? '').slice(0, 120)])).r;
       const info = await orderEmails(order);
-      if (mail.ready && info.email) void sendQuietly({ to: info.email, ...templates.paid({ order, company: info.company, link: billingLink }) });
+      if (mail.ready && info.email) void sendQuietly({ to: info.email, ...(await writeIn(info.email)).paid({ order, company: info.company, link: billingLink }) });
       return order;
     },
   };

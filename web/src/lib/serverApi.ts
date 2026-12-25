@@ -1,3 +1,4 @@
+import { lang, said } from './i18n';
 /**
  * How the app talks to the EA Meet server: ordinary web requests for everything it reads
  * and changes, and one long-lived connection for live updates (new messages, who is
@@ -32,7 +33,7 @@ export type LiveEvent =
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
-    super(message);
+    super(said(message)); // the server writes English
     this.status = status;
   }
 }
@@ -92,7 +93,7 @@ export function createServerApi(baseUrl: string, guest?: ServerSession) {
     try {
       res = await fetch(base + path, {
         method,
-        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { 'Accept-Language': lang, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         body: body !== undefined ? JSON.stringify(body) : undefined,
       });
     } catch {
@@ -164,7 +165,7 @@ export function createServerApi(baseUrl: string, guest?: ServerSession) {
         if (Date.now() - lastHeard > 50_000) attempt.abort();
       }, 10_000);
       try {
-        const res = await fetch(`${base}/events`, { headers: { Authorization: `Bearer ${session.token}` }, signal: attempt.signal, cache: 'no-store' });
+        const res = await fetch(`${base}/events`, { headers: { 'Accept-Language': lang, Authorization: `Bearer ${session.token}` }, signal: attempt.signal, cache: 'no-store' });
         if (res.status === 401) {
           save(null);
           return;

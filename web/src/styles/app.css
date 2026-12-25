@@ -714,6 +714,8 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .rail .ws-btn .logo { margin-bottom: 0; }
 .rail .ws-btn:focus-visible { outline: 2px solid #FFA295; outline-offset: 3px; }
 .logo.ws-img { object-fit: cover; padding: 0; background: #fff; }
+.logo.ws-mark { background: none; box-shadow: none; border-radius: 0; }
+.ws-mark .mark { width: 78%; height: auto; }
 .logo.ws-mini { margin: 0; flex: none; border-radius: 10px; box-shadow: none; }
 .ws-pop { top: 14px; bottom: auto; width: 320px; }
 .ws-pop .np-item svg { color: var(--accent); flex: none; }

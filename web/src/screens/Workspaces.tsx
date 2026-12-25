@@ -5,6 +5,7 @@ import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
 import type { Workspace } from '../lib/types';
 import { Icon } from '../ui/Icon';
+import { BrandMark } from './BrandMark';
 import { Modal } from './chat/Groups';
 
 /**
@@ -15,10 +16,14 @@ import { Modal } from './chat/Groups';
 
 const MAX_NAME = 60;
 
-/** The workspace's picture, or its first letter on the design's gradient tile. */
-export function WorkspaceLogo({ ws, size = 42, className = 'logo' }: { ws: Pick<Workspace, 'name' | 'logoUrl'> | null; size?: number; className?: string }) {
+/**
+ * The workspace's picture. Without one: the red stripes for the company that runs EA Meet,
+ * the first letter on a tile for everyone else.
+ */
+export function WorkspaceLogo({ ws, size = 42, className = 'logo' }: { ws: Pick<Workspace, 'name' | 'logoUrl' | 'company'> | null; size?: number; className?: string }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.48) };
   if (ws?.logoUrl) return <img className={`${className} ws-img`} src={ws.logoUrl} alt="" style={style} />;
+  if (ws?.company?.house) return <span className={`${className} ws-mark`} style={style} aria-hidden="true"><BrandMark /></span>;
   return <span className={className} style={style} aria-hidden="true">{(ws?.name.trim()[0] ?? 'P').toUpperCase()}</span>;
 }
 

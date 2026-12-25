@@ -143,7 +143,7 @@ export function HomePage({ onOpenConversation, onTab, onNewGroup, onStartCall, o
   );
 }
 
-const KIND_ICON = { mention: 'at', missed: 'phoneoff', meeting: 'cal' } as const;
+const KIND_ICON = { mention: 'at', missed: 'phoneoff', meeting: 'cal', reminder: 'bookmark' } as const;
 
 /** NEW: the rail's bell. Mentions, missed calls and meetings about to start. */
 export function NotificationsPopover({ onClose, onOpenConversation, onTab }: { onClose(): void; onOpenConversation(id: string, messageId?: string): void; onTab(t: 'meet'): void }) {
@@ -184,7 +184,7 @@ export function NotificationsPopover({ onClose, onOpenConversation, onTab }: { o
               <span className="np-t">{i.kind === 'meeting' ? <Icon name="cal" size={14} /> : listTime(i.at)}</span>
             </button>
           );
-        }) : <p className="hempty" style={{ padding: 16 }}>Nothing new. Mentions, missed calls and meetings about to start show here.</p>}
+        }) : <p className="hempty" style={{ padding: 16 }}>Nothing new. Mentions, missed calls, reminders and meetings about to start show here.</p>}
       </div>
     </div>
   );

@@ -62,7 +62,7 @@ describe('demo meeting rules match the database rules', () => {
 
   it('knows when a meeting is on', () => {
     const now = Date.parse('2026-12-11T15:00:00Z');
-    const m = { id: 'x', conversationId: 'c', title: 't', agenda: '', createdBy: 'u', cancelledAt: null, durationMin: 30 };
+    const m = { id: 'x', conversationId: 'c', title: 't', agenda: '', createdBy: 'u', cancelledAt: null, seriesId: null, durationMin: 30 };
     expect(meetingIsOn({ ...m, startsAt: '2026-12-11T15:03:00Z' }, now)).toBe(true); // 5 minutes early counts
     expect(meetingIsOn({ ...m, startsAt: '2026-12-11T15:10:00Z' }, now)).toBe(false);
     expect(meetingIsOn({ ...m, startsAt: '2026-12-11T14:00:00Z' }, now)).toBe(false);

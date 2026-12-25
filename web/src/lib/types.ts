@@ -233,6 +233,8 @@ export interface Backend {
   calls(userId: string): CallApi;
   /** Scheduled meetings for the signed-in user. */
   meetings(userId: string): MeetingApi;
+  /** Messages you wrote to be sent later, and messages you saved, in all your workspaces. */
+  later(userId: string): LaterApi;
   /** Signs you out on every device and browser, not just this one. */
   signOutEverywhere(): Promise<void>;
   /** Workspace admins: make someone an admin or a member. The last admin can't step down. */
@@ -512,6 +514,8 @@ export interface Meeting {
   durationMin: number;
   createdBy: string;
   cancelledAt: string | null;
+  /** The same for every date of a repeating meeting; null when it happens once. */
+  seriesId: string | null;
 }
 
 export interface NewMeeting {
@@ -520,6 +524,8 @@ export interface NewMeeting {
   agenda: string;
   startsAt: string;
   durationMin: number;
+  /** A repeating meeting: every date, the first included, and how to say it ("Every week"). */
+  repeat?: { starts: string[]; label: string };
 }
 
 /** Meeting operations. Only members of the conversation see or schedule its meetings. */
@@ -528,7 +534,39 @@ export interface MeetingApi {
   list(): Promise<Meeting[]>;
   schedule(m: NewMeeting): Promise<string>;
   /** Organiser or conversation admin only. */
-  update(id: string, m: Omit<NewMeeting, 'conversationId'>): Promise<void>;
+  update(id: string, m: Omit<NewMeeting, 'conversationId' | 'repeat'>): Promise<void>;
   cancel(id: string): Promise<void>;
+  /** Cancels this date and every later one of its series. */
+  cancelSeries(id: string): Promise<void>;
+  subscribe(onChange: () => void): () => void;
+}
+
+// ---------------------------------------------------------------- Send later, saved messages
+
+/** A message waiting to be sent at its time. Only its writer sees it. */
+export interface ScheduledMessage {
+  id: string;
+  conversationId: string;
+  body: string;
+  sendAt: string;
+  /** Why it could not be sent; it then waits for its writer. */
+  error: string | null;
+}
+
+/** A message you kept for later, with an optional reminder. Only you see that you saved it. */
+export interface SavedMessage {
+  message: Message;
+  savedAt: string;
+  remindAt: string | null;
+}
+
+export interface LaterApi {
+  listScheduled(): Promise<ScheduledMessage[]>;
+  schedule(conversationId: string, body: string, sendAt: string): Promise<void>;
+  cancelScheduled(id: string): Promise<void>;
+  listSaved(): Promise<SavedMessage[]>;
+  /** Saves a message, or changes its reminder (null: none). */
+  save(messageId: string, remindAt: string | null): Promise<void>;
+  unsave(messageId: string): Promise<void>;
   subscribe(onChange: () => void): () => void;
 }

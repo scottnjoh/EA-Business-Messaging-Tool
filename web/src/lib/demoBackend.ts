@@ -1,5 +1,6 @@
 import { DEMO_WORKSPACE_ID, createDemoChat } from './demoChat';
 import { createDemoCalls } from './demoCalls';
+import { createDemoLater } from './demoLater';
 import { createDemoMeetings } from './demoMeetings';
 import { createDemoCompanies, HOUSE_ID } from './demoCompanies';
 import type { Backend, ChatApi, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace } from './types';
@@ -307,6 +308,9 @@ export function createDemoBackend(): Backend {
     },
     meetings(userId) {
       return createDemoMeetings(userId, chatFor(userId));
+    },
+    later(userId) {
+      return createDemoLater(userId, chatFor(userId));
     },
     async signOutEverywhere() {
       // Every tab shares localStorage here, so signing out signs out everywhere.

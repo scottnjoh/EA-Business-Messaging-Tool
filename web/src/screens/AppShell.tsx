@@ -18,6 +18,7 @@ import type { IconName } from '../ui/iconPaths';
 import { ProfilePanel } from './ProfilePanel';
 import { GetAppCard } from './GetApp';
 import { PlanNotice } from './Company';
+import { SavedRow } from './chat/Later';
 import { HomePage, NotificationsPopover } from './Home';
 import { MeetingsPage, MobileMeetings, ScheduleModal } from './Meetings';
 import { SettingsPage, type SettingsSection } from './Settings';
@@ -149,7 +150,7 @@ export function AppShell() {
           <button type="button" className="icon-btn" onClick={calls.clearError} aria-label="Dismiss"><Icon name="x" size={16} /></button>
         </div>
       ) : null}
-      <AlertsWatcher onOpenConversation={openConversation} />
+      <AlertsWatcher onOpenConversation={openAt} />
       {modal === 'call' ? <StartCallModal onClose={() => setModal(null)} /> : null}
       {modal === 'schedule' ? <ScheduleModal meeting={null} onClose={() => setModal(null)} /> : null}
       {meetings.error && modal !== 'schedule' ? (
@@ -187,6 +188,7 @@ export function AppShell() {
             <button type="button" onClick={() => setModal('group')}><Icon name="plus" />New group</button>
             <button type="button" onClick={() => setModal('call')}><Icon name="phone" />Start call</button>
           </div>
+          <SavedRow onOpenMessage={openAt} />
           <LiveBar onOpen={() => { setProfileId(null); setTab('calls'); }} />
           <div className="scroll">
             <nav className="sec" aria-label="Channels">
@@ -282,7 +284,7 @@ export function AppShell() {
         ) : tab === 'meet' ? (
           <MobileMeetings onStartInstant={() => setModal('call')} onOpenConversation={openConversation} />
         ) : tab === 'chat' ? (
-          <MobileHome onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} onSettings={() => { setSettingsAt((x) => ({ section: 'workspace', n: x.n + 1 })); setMobileSettings(true); setTab('me'); }} unread={unread} />
+          <MobileHome onOpenMessage={openAt} onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} onSettings={() => { setSettingsAt((x) => ({ section: 'workspace', n: x.n + 1 })); setMobileSettings(true); setTab('me'); }} unread={unread} />
         ) : (
           <Empty name={me.fullName} />
         )}

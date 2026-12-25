@@ -122,14 +122,34 @@ export async function saveWithDialog(url: string, name: string): Promise<boolean
   if (!inDesktopApp()) return false;
   try {
     const res = await fetch(url);
-    if (!res.ok) return false;
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    return res.ok && (await saveBytes(new Uint8Array(await res.arrayBuffer()), name));
+  } catch {
+    return false;
+  }
+}
+
+async function saveBytes(bytes: Uint8Array, name: string): Promise<boolean> {
+  if (!inDesktopApp()) return false;
+  try {
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke<string | null>('save_file', bytes, { headers: { 'x-file-name': encodeURIComponent(name) } });
     return true;
   } catch {
     return false;
   }
+}
+
+/** Saves a file the app made itself (a calendar file, recovery codes). */
+export async function saveText(text: string, name: string, mime: string): Promise<void> {
+  if (await saveBytes(new TextEncoder().encode(text), name)) return;
+  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 // ---------------------------------------------------------------- eameet:// links

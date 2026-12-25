@@ -1008,13 +1008,46 @@ html, body { overflow-x: hidden; }
 .hand i { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: var(--accent-deep); border-radius: 9px; padding: 2px 6px; margin-left: 2px; vertical-align: middle; }
 .ptile { position: relative; }
 .ptile .hand { font-size: 16px; }
-.react { position: absolute; left: 50%; bottom: 46%; transform: translateX(-50%); font-size: 44px; z-index: 3; line-height: 1; animation: react-up 4s ease-out forwards; pointer-events: none; }
-.ptile .react { font-size: 26px; bottom: 0; }
+.call-react { position: absolute; left: 50%; bottom: 46%; transform: translateX(-50%); font-size: 44px; z-index: 3; line-height: 1; animation: react-up 4s ease-out forwards; pointer-events: none; }
+.ptile .call-react { font-size: 26px; bottom: 0; }
 @keyframes react-up { 0% { opacity: 0; margin-bottom: -20px; } 10% { opacity: 1; margin-bottom: 0; } 80% { opacity: 1; } 100% { opacity: 0; margin-bottom: 36px; } }
-@media (prefers-reduced-motion: reduce) { .react { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .call-react { animation: none; } }
 .hands { position: relative; z-index: 1; text-align: center; color: #fff; font-size: 13.5px; margin: 0 0 6px; }
 .react-w { position: relative; display: flex; }
 .react-pop { position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; background: #2B2F36; border: 1px solid rgba(255,255,255,.16); border-radius: 14px; padding: 6px; z-index: 5; }
 .react-pop button, .mctrl .react-pop button { font-size: 24px; line-height: 1; width: 42px; height: 42px; border: 0; background: none; border-radius: 10px; cursor: pointer; }
 .react-pop button:hover, .react-pop button:focus-visible { background: rgba(255,255,255,.14); outline: 0; }
 @media (max-width: 1180px) { .controls { gap: 8px; } }
+
+/* Send later, saved messages and reminders */
+.when-modal { width: min(440px, 94vw); padding: 18px; }
+.when-modal .fwd-head { padding: 0; }
+.when-note { font-size: 13px; color: var(--muted); margin: 6px 0 12px; overflow-wrap: anywhere; }
+.when-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.when-quick button { text-align: left; border: 1px solid var(--line); background: var(--cream-2); border-radius: 12px; padding: 10px 12px; cursor: pointer; font: inherit; }
+.when-quick button:hover { border-color: var(--accent-deep); }
+.when-quick b, .when-quick small { display: block; font-size: 13.5px; }
+.when-quick small { font-size: 12px; color: var(--muted); }
+.when-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.waiting { margin: 0 20px 6px; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--cream-2); color: var(--brown); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.waiting.bad { color: var(--accent-deep); font-weight: 650; }
+.side .saved-row { width: calc(100% - 20px); margin: 0 10px 6px; }
+.saved-round { position: relative; }
+.saved-round .badge { position: absolute; top: -4px; right: -4px; }
+.saved-modal { width: min(520px, 94vw); }
+.saved-tabs { display: flex; gap: 6px; padding: 0 16px 10px; }
+.saved-tabs button { border: 1px solid var(--line); background: none; border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+.saved-tabs .on { background: var(--brown-2, #1F2228); color: #fff; border-color: transparent; }
+.saved-list { overflow: auto; padding: 0 8px 12px; }
+.saved-item { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--line); }
+.saved-open { flex: 1; min-width: 0; text-align: left; border: 0; background: none; font: inherit; font-size: 14px; padding: 4px; overflow-wrap: anywhere; }
+button.saved-open { cursor: pointer; }
+.saved-open small { display: block; font-size: 12px; color: var(--muted); }
+.saved-open .due { color: var(--accent-deep); font-weight: 650; }
+.md-series { font-size: 13px; display: flex; align-items: center; gap: 5px; }
+/* These windows can open from the dark sidebar: keep their own ink. */
+.saved-modal, .when-modal { color: var(--ink); text-align: left; }
+.saved-modal button:not(.on):not(.btn), .when-modal .when-quick button { color: var(--ink); }
+/* Beside an open details panel the meeting cards are narrow: the small labels give way. */
+.meetings-page .mcol { container-type: inline-size; }
+@container (max-width: 420px) { .meet .tags { display: none; } }

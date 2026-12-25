@@ -1,6 +1,7 @@
 import { createServerApi, ApiError, type ServerSession } from './serverApi';
 import { createServerChat } from './serverChat';
 import { createServerCalls } from './serverCalls';
+import { createServerLater } from './serverLater';
 import { createServerMeetings } from './serverMeetings';
 import { createServerCompanies } from './serverCompanies';
 import type { Backend, PresenceMap, PresenceStatus, Profile, ProfileUpdate, Session, Workspace, CompanyState } from './types';
@@ -210,6 +211,9 @@ export function createServerBackend(apiUrl: string): Backend {
     },
     meetings() {
       return createServerMeetings(api);
+    },
+    later() {
+      return createServerLater(api);
     },
     async signOutEverywhere() {
       await api.post('/auth/sign-out-everywhere');

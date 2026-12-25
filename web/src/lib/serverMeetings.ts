@@ -11,10 +11,11 @@ interface Row {
   duration_min: number;
   created_by: string;
   cancelled_at: string | null;
+  series_id?: string | null;
 }
 const toMeeting = (r: Row): Meeting => ({
   id: r.id, conversationId: r.conversation_id, title: r.title, agenda: r.agenda, startsAt: r.starts_at,
-  durationMin: r.duration_min, createdBy: r.created_by, cancelledAt: r.cancelled_at,
+  durationMin: r.duration_min, createdBy: r.created_by, cancelledAt: r.cancelled_at, seriesId: r.series_id ?? null,
 });
 
 export function createServerMeetings(api: ServerApi): MeetingApi {
@@ -24,12 +25,17 @@ export function createServerMeetings(api: ServerApi): MeetingApi {
       const since = new Date(Date.now() - 62 * 864e5).toISOString();
       return (await api.rpc<Row[]>('list_meetings', { since })).map(toMeeting);
     },
-    schedule: (m) => api.rpc<string>('schedule_meeting', { conv: m.conversationId, meeting_title: m.title, meeting_agenda: m.agenda, starts: m.startsAt, duration: m.durationMin }),
+    schedule: (m) => m.repeat
+      ? api.rpc<string>('schedule_meetings', { conv: m.conversationId, meeting_title: m.title, meeting_agenda: m.agenda, starts: m.repeat.starts, duration: m.durationMin })
+      : api.rpc<string>('schedule_meeting', { conv: m.conversationId, meeting_title: m.title, meeting_agenda: m.agenda, starts: m.startsAt, duration: m.durationMin }),
     async update(id, m) {
       await api.rpc('update_meeting', { m: id, meeting_title: m.title, meeting_agenda: m.agenda, starts: m.startsAt, duration: m.durationMin });
     },
     async cancel(id) {
       await api.rpc('cancel_meeting', { m: id });
+    },
+    async cancelSeries(id) {
+      await api.rpc('cancel_meeting_series', { m: id });
     },
     subscribe(onChange) {
       let t = 0;

@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { ChatProvider } from './lib/chat';
 import { CallsProvider } from './lib/calls';
 import { MeetingsProvider } from './lib/meetings';
+import { LaterProvider } from './lib/later';
 import { takePendingRoute } from './lib/authRedirect';
 import { runningAsApp } from './lib/install';
 import { DesktopSiteNotice } from './screens/DesktopSiteNotice';
@@ -94,7 +95,9 @@ function InWorkspace() {
     <ChatProvider key={workspace.id}>
       <CallsProvider>
         <MeetingsProvider>
-          <AppShell />
+          <LaterProvider>
+            <AppShell />
+          </LaterProvider>
         </MeetingsProvider>
       </CallsProvider>
     </ChatProvider>

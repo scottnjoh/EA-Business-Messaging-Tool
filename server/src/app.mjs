@@ -22,6 +22,7 @@ import { createCalls } from './calls.mjs';
 import { createConsole } from './console.mjs';
 import { createCompanies } from './companies.mjs';
 import { createClients, readVersion } from './clients.mjs';
+import { sendDue } from './later.mjs';
 import { loadFunctions, callFunction } from './rpc.mjs';
 import { HttpError, fromDatabase, isUuid, limiter, readJson } from './http.mjs';
 
@@ -85,6 +86,11 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const checkPayments = () => clients.checkPayments().catch((e) => void log('clients: could not check payments:', e.message));
   const hourly = setInterval(() => void checkPayments(), 3_600_000);
   hourly.unref();
+  // Messages written to be sent later: posted within 15 seconds of their time.
+  let sending = null;
+  const sendLater = () => (sending ??= sendDue(db, log).catch((e) => void log('later: could not check:', e.message)).finally(() => { sending = null; }));
+  const laterTimer = setInterval(() => void sendLater(), 15_000);
+  laterTimer.unref();
   setTimeout(() => void checkPayments(), 90_000).unref();
   const running = { ...readVersion(CODE_DIR), started_at: new Date().toISOString() };
 
@@ -302,6 +308,8 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     async stop() {
       clearInterval(tidy);
       clearInterval(hourly);
+      clearInterval(laterTimer);
+      await sending;
       listener.stop();
       hub.stop();
       const closed = new Promise((r) => server.close(r));

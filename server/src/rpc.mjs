@@ -6,7 +6,7 @@
 import { arrayLiteral } from './pg.mjs';
 import { HttpError } from './http.mjs';
 
-const SIMPLE = new Set(['uuid', 'text', 'boolean', 'integer', 'bigint', 'smallint', 'timestamp with time zone', 'jsonb', 'uuid[]', 'text[]']);
+const SIMPLE = new Set(['uuid', 'text', 'boolean', 'integer', 'bigint', 'smallint', 'timestamp with time zone', 'jsonb', 'uuid[]', 'text[]', 'timestamp with time zone[]']);
 
 export async function loadFunctions(db) {
   const row = await db.one(`

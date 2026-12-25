@@ -11,8 +11,10 @@ interface MeetingsState {
   clearError(): void;
   /** Schedules it and posts a note in the conversation. Returns the id, or null if it failed. */
   schedule(m: NewMeeting): Promise<string | null>;
-  update(id: string, m: Omit<NewMeeting, 'conversationId'>): Promise<boolean>;
+  update(id: string, m: Omit<NewMeeting, 'conversationId' | 'repeat'>): Promise<boolean>;
   cancel(id: string): Promise<boolean>;
+  /** This date and every later one of the series. */
+  cancelSeries(id: string): Promise<boolean>;
 }
 
 const Ctx = createContext<MeetingsState | null>(null);
@@ -20,6 +22,10 @@ const Ctx = createContext<MeetingsState | null>(null);
 /** "Thu 3 Dec, 3:00 PM" in the reader's own time zone. */
 export function meetingWhen(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+}
+/** "3 Dec 2026" */
+export function meetingDay(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 export function meetingEnd(m: Pick<Meeting, 'startsAt' | 'durationMin'>): number {
   return new Date(m.startsAt).getTime() + m.durationMin * 6e4;
@@ -79,7 +85,7 @@ export function MeetingsProvider({ children }: { children: ReactNode }) {
         const id = await api.schedule(m);
         reload();
         // Let the conversation know. If posting isn't allowed there, the meeting still stands.
-        chatApi?.sendMessage(m.conversationId, `📅 **Meeting scheduled: ${m.title.trim()}**\n${meetingWhen(m.startsAt)} · ${durationLabel(m.durationMin)}`).catch(() => {});
+        chatApi?.sendMessage(m.conversationId, `📅 **Meeting scheduled: ${m.title.trim()}**\n${meetingWhen(m.startsAt)} · ${durationLabel(m.durationMin)}${m.repeat ? ` · ${m.repeat.label}, until ${meetingDay(m.repeat.starts[m.repeat.starts.length - 1])}` : ''}`).catch(() => {});
         return id;
       } catch (e) {
         fail(e);
@@ -97,18 +103,20 @@ export function MeetingsProvider({ children }: { children: ReactNode }) {
         return false;
       }
     },
-    async cancel(id) {
-      if (!api) return false;
-      try {
-        await api.cancel(id);
-        reload();
-        return true;
-      } catch (e) {
-        fail(e);
-        return false;
-      }
-    },
+    cancel: (id) => stop((a) => a.cancel(id)),
+    cancelSeries: (id) => stop((a) => a.cancelSeries(id)),
   };
+  async function stop(how: (a: MeetingApi) => Promise<void>): Promise<boolean> {
+    if (!api) return false;
+    try {
+      await how(api);
+      reload();
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

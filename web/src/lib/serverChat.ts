@@ -5,7 +5,7 @@ import type { ServerApi } from './serverApi';
 
 /** Chat on the EA Meet server. The database's rules (server/db/migrations) enforce membership. */
 
-interface MessageRow {
+export interface MessageRow {
   id: string;
   conversation_id: string;
   author_id: string;
@@ -48,7 +48,7 @@ interface ConversationRow {
   conversation_members: { user_id: string; last_read_at: string; role: MemberRole; muted: boolean }[];
 }
 
-const toMessage = (r: MessageRow): Message => {
+export const toMessage = (r: MessageRow): Message => {
   const reactions: Record<string, string[]> = {};
   for (const x of r.reactions ?? []) (reactions[x.emoji] ??= []).push(x.user_id);
   return {

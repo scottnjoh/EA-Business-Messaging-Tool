@@ -62,7 +62,7 @@ function Signs({ id, hands, reaction }: { id: string; hands: string[]; reaction?
   return (
     <>
       {n >= 0 ? <span className="hand" aria-hidden="true">✋{hands.length > 1 ? <i>{n + 1}</i> : null}</span> : null}
-      {reaction ? <span className="react" aria-hidden="true">{reaction}</span> : null}
+      {reaction ? <span className="call-react" aria-hidden="true">{reaction}</span> : null}
     </>
   );
 }

@@ -65,14 +65,26 @@ describe('the public website', () => {
     expect(screen.getByRole('link', { name: 'Write to us' })).toHaveAttribute('href', 'mailto:contact@cm-ea.com');
   });
 
-  it('opens the app, not the website, for someone signed in; signing out goes to sign-in', async () => {
+  it('opens the app after signing in; signing out goes to sign-in', async () => {
     render(<App />);
     await signIn('amara@acme.com');
+    expect(window.location.hash).toBe('#/app');
     expect(screen.queryByRole('heading', { name: /Your client is in the call/ })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Platform' })).toBeNull();
     const { backend } = await import('../lib/backend');
     await backend.signOut();
     expect(await screen.findByRole('heading', { level: 2, name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('is what the address on its own shows, also when signed in, with the way into the app', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await signIn('amara@acme.com');
+    go('#/');
+    expect(await screen.findByRole('heading', { level: 1, name: /Your client is in the call/ })).toBeInTheDocument();
+    await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Open EA Meet' }));
+    expect(window.location.hash).toBe('#/app');
+    expect(screen.queryByRole('heading', { name: /Your client is in the call/ })).toBeNull();
   });
 
   it('skips the website inside an installed app', async () => {

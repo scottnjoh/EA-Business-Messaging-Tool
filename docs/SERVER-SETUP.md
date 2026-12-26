@@ -140,6 +140,14 @@ systemctl reload caddy
 
 Caddy gets the HTTPS certificate by itself within a minute, and renews it.
 
+**www as well:** in Cloudflare, add a record of type A for the same address with `www.` in front
+(proxy status *DNS only*), then run this on the server. The certificate comes by itself, and
+the www address leads to the normal one:
+
+```bash
+bash /opt/ea-meet/server/deploy/setup-www.sh
+```
+
 ## 9. Build and start
 
 ```bash

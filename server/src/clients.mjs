@@ -148,7 +148,7 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       }
     };
     await post(adminEmail, () => (made.admin.known
-      ? writeIn(adminEmail).then((t) => mail.send({ to: adminEmail, ...t.companyReady({ company: name, link: `${cfg.appUrl}/#/` }) }))
+      ? writeIn(adminEmail).then((t) => mail.send({ to: adminEmail, ...t.companyReady({ company: name, link: `${cfg.appUrl}/#/app` }) }))
       : sendInvite(made.admin.id, adminEmail, made.ws, user.id)));
     if (made.order) await mailTo(adminEmail, 'paid', { order: made.order, company: name, link: billingLink });
     for (const p of made.team) await post(p.email, () => (p.known ? askToJoin(user, made.ws, p, p.email) : sendInvite(p.id, p.email, made.ws, user.id)));
@@ -195,7 +195,7 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       await asOwner(user, 'select public.platform_company_action($1, $2) as r', [b.id, String(b.do ?? '')]);
       const to = await contact(c.id);
       if (b.do === 'pause') await mailTo(to, 'paused', { company: c.name, unpaid: false, link: billingLink });
-      if (b.do === 'resume') await mailTo(to, 'active', { company: c.name, link: `${cfg.appUrl}/#/` });
+      if (b.do === 'resume') await mailTo(to, 'active', { company: c.name, link: `${cfg.appUrl}/#/app` });
       return { ok: true };
     },
     async payment(user, b) {

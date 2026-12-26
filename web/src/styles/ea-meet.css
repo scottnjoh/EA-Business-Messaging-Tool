@@ -211,8 +211,8 @@ button{font:inherit;border:0;background:none;cursor:pointer;color:inherit}
 
 /* files */
 .ftabs{display:flex;gap:6px;padding:14px 24px 0}
-.ftabs a{padding:7px 14px;border-radius:999px;font-weight:600;font-size:13px;color:var(--brown-3);border:1px solid var(--line);background:#fff}
-.ftabs a.on{background:var(--brown);color:var(--cream);border-color:var(--brown)}
+.ftabs button{padding:7px 14px;border-radius:999px;font-weight:600;font-size:13px;color:var(--brown-3);border:1px solid var(--line);background:#fff}
+.ftabs button.on{background:var(--brown);color:var(--cream);border-color:var(--brown)}
 .drop{margin:16px 24px 0;border:2px dashed var(--accent-2);border-radius:18px;background:linear-gradient(135deg,var(--accent-tint),#FAF8F5);padding:18px 22px;display:flex;align-items:center;gap:20px}
 .drop .big{width:56px;height:56px;border-radius:16px;background:var(--grad);display:flex;align-items:center;justify-content:center;color:#fff;animation:float 3s ease-in-out infinite;box-shadow:0 12px 24px -10px rgba(217,89,76,.8)}
 .drop .big svg{width:26px;height:26px}

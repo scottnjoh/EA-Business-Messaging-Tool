@@ -57,7 +57,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
           <nav id="site-nav" className={menu ? 'open' : ''} aria-label="Main">
             <Link to="/pricing" aria-current={at.pathname === '/pricing' ? 'page' : undefined}>Prices</Link>
             <Link to="/download" aria-current={at.pathname === '/download' ? 'page' : undefined}>Get the app</Link>
-            {session ? <Link to="/" className="btn btn-primary">Open EA Meet</Link> : (
+            {session ? <Link to="/app" className="btn btn-primary">Open EA Meet</Link> : (
               <>
                 <Link to="/login">Sign in</Link>
                 <Link to="/signup" className="btn btn-primary">Register your company</Link>

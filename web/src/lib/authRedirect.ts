@@ -11,7 +11,7 @@ export function consumeAuthRedirect(loc: Pick<Location, 'hash'> = window.locatio
   if (!h.includes('access_token=') && !h.includes('error=')) return null;
   const params = new URLSearchParams(h);
   const type = params.get('type');
-  const route = params.get('error') ? '/login' : type === 'invite' ? '/accept-invite' : type === 'recovery' ? '/reset-password' : '/';
+  const route = params.get('error') ? '/login' : type === 'invite' ? '/accept-invite' : type === 'recovery' ? '/reset-password' : '/app';
   sessionStorage.setItem('parley.pendingRoute', route);
   return route;
 }

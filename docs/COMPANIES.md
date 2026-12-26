@@ -6,8 +6,9 @@ limits or bills.
 
 ## The website
 
-Someone who isn't signed in sees the home page at your address: what EA Meet does, the plans,
-**Sign in** and **Register your company**. Signed-in people go straight to the app. The desktop
+Everyone sees the home page at your address, signed in or not (signed-in people get an
+**Open EA Meet** button; the app itself is at `/#/app`): what EA Meet does, the plans,
+**Sign in** and **Register your company**. The desktop
 app and the app on a phone's home screen skip the website.
 
 ## How a company joins

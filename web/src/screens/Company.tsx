@@ -19,8 +19,8 @@ export function ManageLayout({ title, sub, children }: { title: string; sub?: Re
   return (
     <div className="site manage">
       <header className="site-top"><div className="site-in">
-        <Link to="/" className="site-brand" aria-label="Open EA Meet"><BrandMark />EA Meet</Link>
-        <Link to="/" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }}><Icon name="left" size={15} />Back to EA Meet</Link>
+        <Link to="/app" className="site-brand" aria-label="Open EA Meet"><BrandMark />EA Meet</Link>
+        <Link to="/app" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }}><Icon name="left" size={15} />Back to EA Meet</Link>
       </div></header>
       <main className="site-in"><h1>{title}</h1>{sub ? <p className="manage-sub">{sub}</p> : null}{children}</main>
     </div>

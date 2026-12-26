@@ -91,7 +91,8 @@ describe('phone alerts', () => {
   }, 15_000);
 
   it('a tapped alert opens its chat', async () => {
-    expect(chatFromHash('#/?ws=w1&chat=c1')).toEqual({ ws: 'w1', conv: 'c1' });
+    expect(chatFromHash('#/app?ws=w1&chat=c1')).toEqual({ ws: 'w1', conv: 'c1' });
+    expect(chatFromHash('#/?ws=w1&chat=c1')).toEqual({ ws: 'w1', conv: 'c1' }); // from an older sw.js
     expect(chatFromHash('#/login')).toBeNull();
     await signIn();
     act(() => openFromAlert({ ws: DEMO_WORKSPACE_ID, conv: 'd-dm' }));

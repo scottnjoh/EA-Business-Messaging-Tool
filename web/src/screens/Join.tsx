@@ -38,7 +38,7 @@ export function Join() {
       const id = await backend.companies.acceptInvite(token);
       await refreshWorkspaces();
       switchWorkspace(id);
-      nav('/', { replace: true });
+      nav('/app', { replace: true });
     } catch (e) {
       setErr(errText(e));
       setBusy(false);
@@ -50,7 +50,7 @@ export function Join() {
       {inv ? <p>{inv.inviter ?? 'An admin'} invited you. If you join, its members can see your name, email address and profile picture. Your other workspaces stay separate.</p> : null}
       {err ? <p className="form-err" role="alert">{err}</p> : null}
       {inv && !err ? <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={() => void accept()}>{busy ? 'Joining…' : `Join ${inv.workspace}`}</button> : null}
-      <Link to="/" className="btn btn-ghost btn-block" style={{ marginTop: 10 }}>{inv && !err ? 'Not now' : 'Open EA Meet'}</Link>
+      <Link to="/app" className="btn btn-ghost btn-block" style={{ marginTop: 10 }}>{inv && !err ? 'Not now' : 'Open EA Meet'}</Link>
     </AuthLayout>
   );
 }

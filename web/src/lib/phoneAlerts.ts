@@ -59,16 +59,16 @@ export interface ChatTarget { ws: string; conv: string }
 let target: ChatTarget | null = null;
 const waiting = new Set<() => void>();
 
-/** "#/?ws=...&chat=..." is how a tapped alert opens EA Meet when it was closed. */
+/** "#/app?ws=...&chat=..." is how a tapped alert opens EA Meet when it was closed ("#/?ws=..." from an older copy of sw.js). */
 export function chatFromHash(hash: string): ChatTarget | null {
-  const q = new URLSearchParams(/^#\/\?(.*)$/.exec(hash)?.[1] ?? '');
+  const q = new URLSearchParams(/^#\/(?:app)?\?(.*)$/.exec(hash)?.[1] ?? '');
   const ws = q.get('ws');
   const conv = q.get('chat');
   return ws && conv ? { ws, conv } : null;
 }
 if (typeof window !== 'undefined') {
   target = chatFromHash(window.location.hash);
-  if (target) history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/`);
+  if (target) history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/app`);
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker?.addEventListener?.('message', (e: MessageEvent<{ openChat?: ChatTarget }>) => {
       if (e.data?.openChat?.conv) openFromAlert(e.data.openChat);

@@ -567,8 +567,8 @@ export function CallsPage({ onStart }: { onStart(): void }) {
             </section>
           ) : null}
           <div className="ftabs" role="tablist" aria-label="Filter calls">
-            <a role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setFilter('all')}>All calls</a>
-            <a role="tab" aria-selected={filter === 'missed'} className={filter === 'missed' ? 'on' : ''} onClick={() => setFilter('missed')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setFilter('missed')}>Missed</a>
+            <button type="button" role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>All calls</button>
+            <button type="button" role="tab" aria-selected={filter === 'missed'} className={filter === 'missed' ? 'on' : ''} onClick={() => setFilter('missed')}>Missed</button>
             <span style={{ flex: 1 }} />
             {past.length ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => void clearAll(calls)}><Icon name="trash" size={14} />Clear history</button> : null}
           </div>

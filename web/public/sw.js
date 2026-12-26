@@ -31,6 +31,6 @@ self.addEventListener('notificationclick', (e) => {
       open.postMessage({ openChat: { ws, conv } });
       return open.focus();
     }
-    return self.clients.openWindow(conv ? `./#/?ws=${encodeURIComponent(ws)}&chat=${encodeURIComponent(conv)}` : './');
+    return self.clients.openWindow(conv ? `./#/app?ws=${encodeURIComponent(ws)}&chat=${encodeURIComponent(conv)}` : './#/app');
   })());
 });

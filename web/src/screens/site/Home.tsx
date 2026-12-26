@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../lib/auth';
 import { locale } from '../../lib/i18n';
 import { SizesAndMaker } from './Pricing';
 import { SiteLayout, useSite, useTitle } from './SiteLayout';
@@ -7,6 +8,7 @@ import { SiteLayout, useSite, useTitle } from './SiteLayout';
 export function Home() {
   useTitle('EA Meet: chat, calls and files for your company');
   const site = useSite();
+  const { session } = useAuth();
   const info = site && site !== 'error' ? site : null;
   return (
     <SiteLayout>
@@ -16,8 +18,8 @@ export function Home() {
             <h1>Send a link. Your client is in the call.</h1>
             <p className="lead">No account, nothing to install. EA Meet is chat, calls and files for your company, and your clients can join a call from any browser.</p>
             <div className="opening-b">
-              <Link to="/signup" className="btn btn-primary">Register your company</Link>
-              {info?.trialDays ? <span>{`${info.trialDays} days free for up to ${info.trialPeople} people. No payment details.`}</span> : null}
+              {session ? <Link to="/app" className="btn btn-primary">Open EA Meet</Link> : <Link to="/signup" className="btn btn-primary">Register your company</Link>}
+              {!session && info?.trialDays ? <span>{`${info.trialDays} days free for up to ${info.trialPeople} people. No payment details.`}</span> : null}
             </div>
           </div>
           <div className="bubble" aria-hidden="true">

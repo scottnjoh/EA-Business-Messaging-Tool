@@ -109,7 +109,7 @@ function AskToJoin({ token, onAsked }: { token: string; onAsked(v: GuestVisit): 
       <AuthLayout>
         <h2>{dead ? 'This link can’t be used' : 'Opening the call…'}</h2>
         {dead ? <p className="form-err" role="alert">{dead}</p> : null}
-        <Link to="/" className="btn btn-ghost btn-block" style={{ marginTop: 10 }}>Open EA Meet</Link>
+        <Link to="/app" className="btn btn-ghost btn-block" style={{ marginTop: 10 }}>Open EA Meet</Link>
       </AuthLayout>
     );
   }
@@ -124,7 +124,7 @@ function AskToJoin({ token, onAsked }: { token: string; onAsked(v: GuestVisit): 
       {look.live ? <p className="hint">Someone in the call will let you in. Your browser then asks to use your microphone.</p>
         : <p className="hint" role="status">The call hasn’t started. Keep this page open: the button works as soon as it does.</p>}
       <LegalLine />
-      <p className="hint guest-note">Already have an account with {look.workspace}? <Link to="/">Open EA Meet</Link> and join from there.</p>
+      <p className="hint guest-note">Already have an account with {look.workspace}? <Link to="/app">Open EA Meet</Link> and join from there.</p>
     </AuthLayout>
   );
 }

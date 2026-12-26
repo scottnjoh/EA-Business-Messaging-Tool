@@ -124,7 +124,7 @@ export function SetPassword({ mode }: { mode: 'reset' | 'invite' }) {
     try {
       await backend.setPassword(pw);
       if (mode === 'invite' && name.trim()) await updateProfile({ fullName: name.trim() });
-      nav('/', { replace: true });
+      nav('/app', { replace: true });
     } catch (err) {
       setErrs({ form: err instanceof Error ? err.message : 'Could not save. Try again.' });
     } finally {

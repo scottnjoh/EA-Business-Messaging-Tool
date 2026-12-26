@@ -189,7 +189,7 @@ function CompanyStep({ onCreated }: { onCreated(ws: { id: string; name: string }
     }
   };
   const open = async (id: string) => { await refreshWorkspaces(); switchWorkspace(id); };
-  const join = (id: string) => run(async () => { await open(await backend.companies.join(id)); nav('/'); });
+  const join = (id: string) => run(async () => { await open(await backend.companies.join(id)); nav('/app'); });
   const create = (e: FormEvent) => {
     e.preventDefault();
     if (name.trim().length < 2) return setErr('Enter your company’s name.');
@@ -236,7 +236,7 @@ function TeamStep({ ws }: { ws: { id: string; name: string } }) {
       <InvitePeople workspaceId={ws.id} />
       <DomainJoin workspaceId={ws.id} />
       <DownloadStep />
-      <Link to="/" className="btn btn-dark btn-block" style={{ marginTop: 18 }}>Open EA Meet</Link>
+      <Link to="/app" className="btn btn-dark btn-block" style={{ marginTop: 18 }}>Open EA Meet</Link>
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { ChatProvider } from './lib/chat';
@@ -49,6 +49,7 @@ export function App() {
           <Route path="/call/:token" element={<GuestPage />} />
           <Route path="/company" element={<SignedIn><CompanyPage /></SignedIn>} />
           <Route path="/platform" element={<SignedIn><PlatformPage /></SignedIn>} />
+          <Route path="/app" element={<SignedIn><InWorkspace /></SignedIn>} />
           <Route path="/" element={<Front />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>}
@@ -76,15 +77,11 @@ function Ready({ children }: { children: ReactNode }) {
 }
 
 /**
- * The address on its own: the app when you're signed in, the public home page when you're
- * not. The desktop and phone apps skip the website, and signing out goes to the sign-in screen.
+ * The address on its own is always the public website, also when you're signed in: its
+ * "Open EA Meet" button leads to the app at /app. The desktop and phone apps skip the website.
  */
 function Front() {
-  const { session } = useAuth();
-  const [wasIn, setWasIn] = useState(false);
-  useEffect(() => { if (session) setWasIn(true); }, [session]);
-  if (session === null && !wasIn && !runningAsApp()) return <Home />;
-  return <SignedIn><InWorkspace /></SignedIn>;
+  return runningAsApp() ? <Navigate to="/app" replace /> : <Home />;
 }
 
 function SignedIn({ children }: { children: ReactNode }) {
@@ -119,5 +116,5 @@ function SignedOut({ children }: { children: ReactNode }) {
   if (!session) return <>{children}</>;
   // Signed in to answer an invitation? Back to it.
   const invite = pendingInvite();
-  return <Navigate to={invite ? `/join?token=${encodeURIComponent(invite)}` : '/'} replace />;
+  return <Navigate to={invite ? `/join?token=${encodeURIComponent(invite)}` : '/app'} replace />;
 }

@@ -73,7 +73,7 @@ export function createServerBackend(apiUrl: string): Backend {
     const fragment = h.slice(h.lastIndexOf('#') + 1);
     if (!/(^|&)access_token=/.test(fragment)) return;
     const token = new URLSearchParams(fragment).get('access_token');
-    history.replaceState(null, '', window.location.pathname + window.location.search + '#/');
+    history.replaceState(null, '', window.location.pathname + window.location.search + '#/app');
     if (!token) return;
     try {
       accept(await api.post<SignInAnswer>('/auth/open-link', { token, type: 'signin', twoStep: true }, { anonymous: true }));

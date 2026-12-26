@@ -3,7 +3,10 @@
 # Installed as a timer by docs/SERVER-SETUP.md; can also be run by hand:  sudo /opt/ea-meet/server/deploy/backup.sh
 #
 # Backups are kept in /var/backups/ea-meet for 14 days. A backup on the same machine does not
-# help if the machine itself is lost, so also copy them somewhere else: set BACKUP_COPY in
+# help if the machine itself is lost. With a Wasabi bucket connected (deploy/setup-storage.sh),
+# the database and the pictures are also stored there each night, and shared files live there
+# already, so they are not copied a second time on this disk.
+# Another place, instead or as well: set BACKUP_COPY in
 # /etc/ea-meet/backup.conf to a command that receives the backup folder as its last argument,
 # for example:   BACKUP_COPY="rsync -a --delete -e ssh /var/backups/ea-meet/ backup@other-machine:ea-meet/"
 # How to restore: docs/BACKUPS.md
@@ -15,12 +18,17 @@ DATA=/var/lib/ea-meet
 KEEP_DAYS=14
 DB=ea_meet
 BACKUP_COPY=""
+APP="${EA_MEET_APP:-/opt/ea-meet}"
+ENV="${EA_MEET_ETC:-/etc/ea-meet}/env"
 CONF="${EA_MEET_BACKUP_CONF:-/etc/ea-meet/backup.conf}"
 [ -f "$CONF" ] && . "$CONF"
 
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo."; exit 1; }
 STAMP="$(date +%Y-%m-%d_%H%M%S)"
 mkdir -p "$DEST"
+BUCKET=""
+if [ -f "$ENV" ] && grep -qE '^WASABI_BUCKET=.' "$ENV"; then BUCKET=1; fi
+storage() { (cd "$APP/server" && runuser -u eameet -- "$(command -v node)" --env-file="$ENV" cli.mjs "$@"); }
 
 # 1. The database, as it is at one moment, in PostgreSQL's own compressed format.
 runuser -u postgres -- pg_dump --format=custom "$DB" > "$DEST/db-$STAMP.dump.part"
@@ -33,7 +41,12 @@ mv "$DEST/db-$STAMP.dump.part" "$DEST/db-$STAMP.dump"
 #    little extra room.
 LAST="$(ls -1d "$DEST"/files-2* 2>/dev/null | grep -v '\.part$' | tail -1 || true)"
 rm -rf "$DEST/files-$STAMP.part"
-for d in files public; do
+WHAT="files public"
+if [ -n "$BUCKET" ]; then
+  # Files shared in the last minute go to the bucket now. Any that can't are copied here as before.
+  if storage storage-sync; then WHAT="public"; else echo "Not every shared file is in the bucket yet, so the files are copied on this disk too."; fi
+fi
+for d in $WHAT; do
   [ -d "$DATA/$d" ] || continue
   mkdir -p "$DEST/files-$STAMP.part/$d"
   (cd "$DATA/$d" && find . -type d -print0) | while IFS= read -r -d '' dir; do mkdir -p "$DEST/files-$STAMP.part/$d/$dir"; done
@@ -54,6 +67,12 @@ find "$DEST" -maxdepth 1 -name 'db-*.dump' -mtime +"$KEEP_DAYS" ! -name "db-$STA
 find "$DEST" -maxdepth 1 -type d -name 'files-*' -mtime +"$KEEP_DAYS" ! -name "files-$STAMP" -exec rm -rf {} +
 
 # 4. A copy somewhere else, if set up.
+if [ -n "$BUCKET" ]; then
+  tar -czf "$DEST/pictures.part" -C "$DATA" public
+  { storage storage-backup "db-$STAMP.dump" < "$DEST/db-$STAMP.dump" && storage storage-backup "pictures-$STAMP.tar.gz" < "$DEST/pictures.part"; } \
+    || { rm -f "$DEST/pictures.part"; echo "Backup made on this server, but the copy in the bucket FAILED."; exit 2; }
+  rm -f "$DEST/pictures.part"
+fi
 if [ -n "$BACKUP_COPY" ]; then
   eval "$BACKUP_COPY" || { echo "Backup made, but the copy elsewhere FAILED."; exit 2; }
 fi

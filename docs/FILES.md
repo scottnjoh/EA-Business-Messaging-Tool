@@ -2,6 +2,38 @@
 
 Shared files are kept on your own server's disk, in `/var/lib/ea-meet/files`. There is
 nothing to set up: it works as soon as the server runs ([SERVER-SETUP.md](SERVER-SETUP.md)).
+Connect a Wasabi bucket and they are kept there, with no limit for paying clients.
+
+## Unlimited storage, with Wasabi
+
+1. In the Wasabi console, create a bucket. Choose the region yourself and keep it **private**.
+2. Create a user for EA Meet with an access key that may only use that bucket, not your own
+   account's key.
+3. On the server:
+
+   ```bash
+   bash /opt/ea-meet/server/deploy/setup-storage.sh
+   ```
+
+   It asks for the bucket, the region and the key, tries them, and only then saves them in
+   `/etc/ea-meet/env`. Type the key there only: never in a chat, an email or the repository.
+
+What changes then:
+
+- **Every shared file goes to the bucket** about a minute after it was sent, and the files you
+  already have follow. The files used last also stay on the server (up to 10 GB, `FILES_HERE_GB`),
+  so opening them stays quick. Others are fetched when somebody opens them.
+- **Paying clients have no storage limit,** and the website says so: the "Unlimited storage"
+  block, the price page and the order form. A free trial keeps its own limit. Without a bucket the
+  website never makes that promise, and each plan's own GB count.
+- **The nightly backup** is stored in the bucket too ([BACKUPS.md](BACKUPS.md)).
+- A deleted file can't be opened from that moment. It leaves the server a day later and the
+  bucket after 15 days.
+
+The console shows how much is in the bucket and warns you when files can't get there. If Wasabi
+doesn't answer, people can still send files and open recent ones; older ones say "try again in a
+minute". Don't change to another bucket later: the files would stay behind in the old one.
+`cli.mjs test-storage` tries the bucket, and `cli.mjs storage-sync` sends what is waiting.
 
 ## How it works
 
@@ -22,6 +54,8 @@ nothing to set up: it works as soon as the server runs ([SERVER-SETUP.md](SERVER
 - Only images and PDFs open inside the app. Everything else downloads as a plain file, so
   nothing uploaded can run as a web page in EA Meet. Word and Excel previews are drawn by
   the app itself from the downloaded file.
+- In the bucket, files have no public address. People always get them through your server, which
+  checks who they are first.
 - Deleting a message or a file makes it unreachable at once. Its bytes are removed from
   the server's disk a day later (so last night's backup still has it if it was a
   mistake). Uploads that were never sent are cleared the same way.

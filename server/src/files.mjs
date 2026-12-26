@@ -1,4 +1,8 @@
-// Files on the server's own disk.
+// Shared files and pictures.
+//
+// They arrive on the server's own disk. With a bucket at Wasabi (bucket.mjs, docs/FILES.md), each
+// shared file is copied there within a minute of being sent. The disk then only keeps the files
+// used most recently, and one that is no longer here is fetched back when somebody opens it.
 //
 //   <data folder>/files/<conversation id>/<file id>    shared files (private)
 //   <data folder>/public/avatars/<user id>/...         profile pictures (public)
@@ -17,6 +21,8 @@ import { HttpError, isUuid, readBody } from './http.mjs';
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_IMAGE = 2 * 1024 * 1024;
 const LINK_SECONDS = 300;
+/** A deleted file stays in the bucket this long, because the backups of the last 14 nights still list it. */
+const BUCKET_DAYS = 15;
 const INLINE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf']);
 const IMAGE_EXT = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' };
 const SAFE_PART = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
@@ -29,7 +35,7 @@ function sniffImage(b) {
   return null;
 }
 
-export function createFiles(db, cfg) {
+export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
   const filesDir = path.join(cfg.dataDir, 'files');
   const publicDir = path.join(cfg.dataDir, 'public');
   const tmpDir = path.join(cfg.dataDir, 'tmp');
@@ -42,6 +48,90 @@ export function createFiles(db, cfg) {
     if (parts.length !== 2 || !parts.every((p) => SAFE_PART.test(p))) throw new HttpError(400, 'Bad file');
     return path.join(filesDir, parts[0], parts[1]);
   };
+
+  const inBucket = (key) => {
+    diskPath(key); // refuses a key that isn't ours
+    return `files/${key}`;
+  };
+
+  /** Files being fetched from the bucket right now: ten people opening one file fetch it once. */
+  const fetching = new Map();
+  function fetchBack(id, key, size) {
+    if (!fetching.has(key)) {
+      fetching.set(key, (async () => {
+        const tmp = path.join(tmpDir, `${id}.${crypto.randomBytes(6).toString('hex')}`);
+        try {
+          await pipeline(await bucket.get(inBucket(key)), fs.createWriteStream(tmp, { mode: 0o640 }));
+          if (fs.statSync(tmp).size !== size) throw new Error('it arrived incomplete');
+          fs.mkdirSync(path.dirname(diskPath(key)), { recursive: true });
+          fs.renameSync(tmp, diskPath(key));
+          newHere += size;
+        } finally {
+          fs.rmSync(tmp, { force: true });
+        }
+      })().finally(() => fetching.delete(key)));
+    }
+    return fetching.get(key);
+  }
+  let newHere = 0; // bytes that came to this disk since room was last made
+  let moving = null;
+
+  /** Copies every sent file that isn't in the bucket yet. Returns how many were copied, and how many couldn't be. */
+  async function move() {
+    const done = { copied: 0, failed: 0 };
+    let after = '00000000-0000-0000-0000-000000000000';
+    for (;;) {
+      const { rows } = await db.q(`select id, storage_key, stored_size from public.files
+        where bucket_at is null and stored_size is not null and deleted_at is null and message_id is not null and id > $1 order by id limit 50`, [after]);
+      if (!rows.length) break;
+      for (const f of rows) {
+        after = f.id;
+        try {
+          const file = diskPath(f.storage_key);
+          // Not on this disk: after going back to an older backup, it can be in the bucket already.
+          const size = fs.existsSync(file) ? await bucket.put(inBucket(f.storage_key), () => fs.createReadStream(file)) : await bucket.size(inBucket(f.storage_key));
+          if (size !== Number(f.stored_size)) throw new Error(size === null ? 'it is not on this server and not in the bucket' : 'its size is not what it was when it was shared');
+          await db.q('update public.files set bucket_at = now() where id = $1', [f.id]);
+          newHere += size;
+          done.copied++;
+        } catch (e) {
+          if (!done.failed++) log(`files: ${f.id} was not copied to the bucket: ${e.message}`);
+          if (done.failed >= 5 && !done.copied) return done; // the bucket itself is the problem: try again in a minute
+        }
+      }
+    }
+    return done;
+  }
+
+  /** Keeps the disk from filling up: removes the files used longest ago, each only after the bucket has confirmed it holds it. */
+  async function makeRoom(most = cfg.bucket.keepHere) {
+    const here = [];
+    for (const conv of fs.readdirSync(filesDir)) {
+      const dir = path.join(filesDir, conv);
+      if (!SAFE_PART.test(conv) || !fs.statSync(dir).isDirectory()) continue;
+      for (const id of fs.readdirSync(dir)) {
+        const st = fs.statSync(path.join(dir, id));
+        here.push({ id, key: `${conv}/${id}`, size: st.size, used: Math.max(st.atimeMs, st.mtimeMs) });
+      }
+    }
+    newHere = 0;
+    let total = here.reduce((n, f) => n + f.size, 0);
+    let removed = 0;
+    for (const f of here.sort((a, b) => a.used - b.used)) {
+      if (total <= most) break;
+      const row = isUuid(f.id) ? await db.one('select id from public.files where id = $1 and storage_key = $2 and bucket_at is not null', [f.id, f.key]) : null;
+      if (!row) continue;
+      if ((await bucket.size(inBucket(f.key))) !== f.size) {
+        log(`files: ${f.id} is missing from the bucket, so it is copied again`);
+        await db.q('update public.files set bucket_at = null where id = $1', [f.id]);
+        continue;
+      }
+      fs.rmSync(diskPath(f.key), { force: true });
+      total -= f.size;
+      removed++;
+    }
+    return removed;
+  }
 
   async function saveImage(req, relDir) {
     const bytes = await readBody(req, MAX_IMAGE);
@@ -107,9 +197,17 @@ export function createFiles(db, cfg) {
       if (!want.length || given.length !== want.length || !crypto.timingSafeEqual(given, want) || exp < Date.now() / 1000) {
         throw new HttpError(403, 'This link has expired.');
       }
-      const f = await db.one('select name, mime, storage_key from public.files where id = $1 and deleted_at is null and stored_size is not null', [fileId]);
+      const f = await db.one('select name, mime, storage_key, stored_size, bucket_at from public.files where id = $1 and deleted_at is null and stored_size is not null', [fileId]);
       if (!f) throw new HttpError(404, 'That file isn’t available.');
       const file = diskPath(f.storage_key);
+      if (bucket && f.bucket_at && !fs.existsSync(file)) {
+        try {
+          await fetchBack(fileId, f.storage_key, Number(f.stored_size));
+        } catch (e) {
+          log(`files: ${fileId} could not be fetched from the bucket: ${e.message}`);
+          throw new HttpError(503, 'This file can’t be opened right now. Try again in a minute.');
+        }
+      }
       let stat;
       try {
         stat = fs.statSync(file);
@@ -184,13 +282,14 @@ export function createFiles(db, cfg) {
      *  - a day after a file is deleted (or its message is), its bytes are removed;
      *  - pictures that were replaced more than a day ago are removed.
      * The day's wait means last night's backup still holds anything deleted by mistake.
+     * In the bucket a deleted file stays for 15 days, for the same reason.
      */
     async tidy() {
       const done = { files: 0, pictures: 0, leftovers: 0 };
       await db.q(`update public.files set deleted_at = now()
         where message_id is null and deleted_at is null and created_at < now() - interval '1 day'`);
       const gone = await db.q(`select id, storage_key from public.files
-        where stored_size is not null and deleted_at < now() - interval '1 day' limit 5000`);
+        where stored_size is not null and bucket_at is null and deleted_at < now() - interval '1 day' limit 5000`);
       for (const f of gone.rows) {
         try {
           fs.rmSync(diskPath(f.storage_key), { force: true });
@@ -199,6 +298,25 @@ export function createFiles(db, cfg) {
         }
         await db.q('update public.files set stored_size = null where id = $1', [f.id]);
         done.files++;
+      }
+      if (bucket) {
+        const copied = await db.q(`select id, storage_key, deleted_at < now() - interval '${BUCKET_DAYS} days' as old from public.files
+          where stored_size is not null and bucket_at is not null and deleted_at < now() - interval '1 day'`);
+        for (const f of copied.rows) {
+          try {
+            if (fs.existsSync(diskPath(f.storage_key))) {
+              fs.rmSync(diskPath(f.storage_key), { force: true });
+              done.files++;
+            }
+            if (!f.old) continue;
+            await bucket.remove(inBucket(f.storage_key));
+          } catch (e) {
+            log(`files: ${f.id} was not removed from the bucket: ${e.message}`);
+            continue; // the next round tries again
+          }
+          await db.q('update public.files set stored_size = null, bucket_at = null where id = $1', [f.id]);
+        }
+        await makeRoom().catch((e) => log('files: could not make room:', e.message));
       }
       // Pictures: keep the ones a profile or workspace points at.
       const used = new Set((await db.q(`select avatar_url as u from public.profiles where avatar_url is not null
@@ -227,6 +345,18 @@ export function createFiles(db, cfg) {
       }
       return done;
     },
+    /** Every minute: what was shared since the last time goes to the bucket. One round at a time. */
+    toBucket() {
+      if (!bucket) return Promise.resolve({ copied: 0, failed: 0 });
+      moving ??= (async () => {
+        const done = await move();
+        // Not only a few times a day: a big batch of uploads could fill the disk before that.
+        if (newHere > cfg.bucket.keepHere / 10) await makeRoom();
+        return done;
+      })().finally(() => (moving = null));
+      return moving;
+    },
+    makeRoom,
     diskPath,
     dirs: { filesDir, publicDir, tmpDir },
   };

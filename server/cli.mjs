@@ -5,6 +5,11 @@
 //
 //   check                          are the settings, database, data folder and email all right?
 //   test-mail <email>              send a test email with the current email settings
+//   test-storage                   store something in the Wasabi bucket, read it back and remove it
+//   storage-sync                   copy every shared file that isn't in the bucket yet, now
+//   storage-backup <name>          store what comes in (< file) as backups/<name>, and remove backups older than 14 days
+//   storage-list                   the backups in the bucket
+//   storage-get <name>             write backups/<name> out (> file)
 //   test-relay                     ask your own call relay for a connection
 //   migrate                        bring the database up to date
 //   create-owner <email> [name]    make the first account (the owner) and print its set-password link
@@ -17,7 +22,10 @@
 //                                  (docs/MOVING-FROM-SUPABASE.md). --rehearse does everything, checks it, then undoes it.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import { createBucket, tryBucket } from './src/bucket.mjs';
 import { loadConfig } from './src/config.mjs';
+import { createFiles } from './src/files.mjs';
 import { createDb, migrate } from './src/db.mjs';
 import { createAuth, cleanEmail, validEmail } from './src/auth.mjs';
 import { createMailer } from './src/mail.mjs';
@@ -52,6 +60,12 @@ function testRelay() {
   const m = /^turn:([^:?]+)(?::(\d+))?/.exec(cfg.turn.urls.find((u) => u.startsWith('turn:')) ?? '');
   if (!m) throw new Error('TURN_URLS has no address that starts with "turn:".');
   return checkTurn({ host: m[1], port: Number(m[2] || 3478), ...relayLogin(cfg.turn.secret, 'check') });
+}
+
+const BACKUP_NAME = /^[a-z]+-[A-Za-z0-9._-]{1,80}$/;
+function needBucket() {
+  if (!cfg.bucket) fail('No Wasabi bucket is set. Set it up with deploy/setup-storage.sh');
+  return createBucket(cfg.bucket);
 }
 
 const commands = {
@@ -111,6 +125,14 @@ const commands = {
     } catch (e) {
       bad('data folder', e.message);
     }
+    if (cfg.bucket) {
+      try {
+        await tryBucket(createBucket(cfg.bucket));
+        ok('file storage', `Wasabi bucket "${cfg.bucket.name}" in ${cfg.bucket.region}, and it works`);
+      } catch (e) {
+        bad('file storage', `Wasabi bucket "${cfg.bucket.name}": ${e.message}`);
+      }
+    } else console.log('  note file storage: only this server’s disk. Clients have a storage limit, and there is no backup elsewhere (docs/FILES.md).');
     if (cfg.mail.mode === 'none') bad('email', 'not set up: set MAILERSEND_API_TOKEN, or SMTP_HOST, SMTP_USER and SMTP_PASS');
     else ok('email', `${cfg.mail.mode}, from ${cfg.mail.from || '(file only)'}`);
     if (cfg.turn.urls.length && cfg.turn.secret) {
@@ -122,6 +144,44 @@ const commands = {
       }
     } else if (cfg.turn.turnixToken) ok('call relay', 'Turnix');
     else console.log('  note call relay: none set. Calls between different networks may not connect (docs/CALLS.md).');
+  },
+
+  async 'test-storage'() {
+    await tryBucket(needBucket());
+    console.log(`The bucket "${cfg.bucket.name}" works: something was stored, read back and removed.`);
+  },
+
+  async 'storage-sync'() {
+    const done = await createFiles(db, cfg, { bucket: needBucket(), log: console.log }).toBucket();
+    console.log(`${done.copied} file(s) copied to the bucket.`);
+    if (done.failed) fail(`${done.failed} file(s) could not be copied.`);
+  },
+
+  async 'storage-backup'() {
+    if (!BACKUP_NAME.test(args[0] ?? '')) fail('Usage: storage-backup <name> < file');
+    const bucket = needBucket();
+    if (!fs.fstatSync(0).isFile()) fail('Give it a file:  storage-backup <name> < file');
+    const size = await bucket.put(`backups/${args[0]}`, () => fs.createReadStream('', { fd: 0, start: 0, autoClose: false }));
+    if ((await bucket.size(`backups/${args[0]}`)) !== size) fail('The copy in the bucket is not complete.');
+    // The date is in the name, so what is old doesn't depend on this server's or the bucket's clock settings.
+    const oldest = new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10);
+    const kind = args[0].split('-')[0];
+    for (const f of await bucket.list(`backups/${kind}-`)) {
+      const day = /-(\d{4}-\d\d-\d\d)_/.exec(f.key)?.[1];
+      if (day && day < oldest) await bucket.remove(f.key);
+    }
+    console.log(`Stored in the bucket: backups/${args[0]} (${(size / 1024 ** 2).toFixed(1)} MB)`);
+  },
+
+  async 'storage-list'() {
+    const all = await needBucket().list('backups/');
+    for (const f of all) console.log(`${f.key.slice(8)}  ${(f.size / 1024 ** 2).toFixed(1)} MB`);
+    if (!all.length) console.log('No backups in the bucket yet.');
+  },
+
+  async 'storage-get'() {
+    if (!BACKUP_NAME.test(args[0] ?? '')) fail('Usage: storage-get <name> > file     (names: storage-list)');
+    await pipeline(await needBucket().get(`backups/${args[0]}`), process.stdout);
   },
 
   async migrate() {

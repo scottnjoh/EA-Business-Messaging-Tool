@@ -61,11 +61,20 @@ export function loadConfig(env = process.env) {
       stagingUrl: trimUrl(env.STAGING_URL),
       productionUrl: trimUrl(env.PRODUCTION_URL) || appUrl,
     },
+    /** A bucket at Wasabi for shared files and backups (docs/FILES.md). Null = files stay on this server. */
+    bucket: env.WASABI_BUCKET ? {
+      name: String(env.WASABI_BUCKET).trim(), region: env.WASABI_REGION || '',
+      endpoint: trimUrl(env.WASABI_ENDPOINT) || `https://s3.${env.WASABI_REGION}.wasabisys.com`,
+      keyId: env.WASABI_KEY_ID || '', secret: env.WASABI_SECRET || '',
+      /** Files that are in the bucket also stay here, so that they open at once, up to this many bytes. */
+      keepHere: Number(env.FILES_HERE_GB || 10) * 1024 ** 3,
+    } : null,
     /** Written by deploy/backup.sh after each backup, so the console can show when the last one was. */
     backupStamp: env.BACKUP_STAMP || '/etc/ea-meet/last-backup',
     livekit: { url: env.LIVEKIT_URL || '', key: env.LIVEKIT_API_KEY || '', secret: env.LIVEKIT_API_SECRET || '' },
   };
   if (cfg.mail.mode !== 'none' && cfg.mail.mode !== 'file' && !cfg.mail.from) problems.push('MAIL_FROM is not set (the address emails are sent from)');
+  if (cfg.bucket && !(cfg.bucket.region && cfg.bucket.keyId && cfg.bucket.secret)) problems.push('WASABI_BUCKET is set, but not all of WASABI_REGION, WASABI_KEY_ID and WASABI_SECRET');
   if (problems.length) {
     const e = new Error(`The server's settings are incomplete:\n  - ${problems.join('\n  - ')}`);
     e.problems = problems;

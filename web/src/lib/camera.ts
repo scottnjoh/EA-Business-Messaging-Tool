@@ -15,9 +15,10 @@ export const canBlur = () =>
 
 const NO_BLUR = 'Background blur doesn’t work on this device, so your video is off. Turn blur off in Settings, then start your video again.';
 
-export async function openCamera(video: MediaTrackConstraints): Promise<Camera> {
+export async function openCamera(video: MediaTrackConstraints, onLost: () => void = () => {}): Promise<Camera> {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser can’t use a camera.');
   const raw = (await navigator.mediaDevices.getUserMedia({ video })).getVideoTracks()[0];
+  raw.addEventListener?.('ended', onLost); // unplugged, or taken by another app: not when we stop it
   let blurred: { track: MediaStreamTrack; stop(): void } | null = null;
   let stopped = false;
 

@@ -339,8 +339,8 @@ function AudioSettings() {
           </select>
         </div>
         <div className="set-test">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void testMic()}>{level === null ? 'Test microphone' : 'Stop test'}</button>
-          {level !== null ? <span className="meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${Math.round(level * 100)}%` }} /></span> : <span className="muted">Speak and watch the bar move.</span>}
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!!calls.media} onClick={() => void testMic()}>{level === null ? 'Test microphone' : 'Stop test'}</button>
+          {level !== null ? <span className="meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${Math.round(level * 100)}%` }} /></span> : <span className="muted">{calls.media ? 'Not during a call.' : 'Speak and watch the bar move.'}</span>}
         </div>
         {err ? <p className="form-err" role="alert">{err}</p> : null}
       </Card>

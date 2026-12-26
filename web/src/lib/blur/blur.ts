@@ -53,6 +53,10 @@ export async function blurTrack(camera: MediaStreamTrack): Promise<Blurred> {
   video.muted = true;
   video.playsInline = true;
   video.srcObject = new MediaStream([camera]);
+  // On the page but out of sight: iPhones may stop giving pictures to a video that isn't there.
+  video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  video.setAttribute('aria-hidden', 'true');
+  document.body.append(video);
   await video.play();
 
   const out = canvas(video.videoWidth || 640, video.videoHeight || 360);
@@ -145,6 +149,7 @@ export async function blurTrack(camera: MediaStreamTrack): Promise<Blurred> {
       track.stop();
       video.pause();
       video.srcObject = null;
+      video.remove();
     },
   };
 }

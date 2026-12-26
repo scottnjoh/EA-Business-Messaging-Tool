@@ -19,6 +19,21 @@ Open EA Meet in two browsers (or on your phone), signed in as two people.
 - Press **Share screen** to share a screen, window or tab (computers only; phones can
   watch). It is only offered where the group's or channel's "Screen sharing" setting is on.
 
+## iPhone, Android, Windows and Mac together
+
+- **Sound** is Opus on every device.
+- **Video** is VP8, which every browser that can make calls has. EA Meet asks for it first, because
+  left alone an iPhone may choose H.264, which some Android phones can't make. If a device
+  has a surprise in store, the browsers agree on another format they share.
+- **Interruptions:** if a phone call or another app takes the microphone, EA Meet opens it again, or
+  does so when you come back to EA Meet. If the camera is taken, press **Start video** again.
+- **Phones can't share their screen,** and iPhones don't let a website choose the loudspeaker.
+- **Shared files:** an iPhone's HEIC photos are sent as JPEG from the iPhone. An iPhone's HEVC videos
+  don't play in every Windows or Android browser: EA Meet says so, and the file can be downloaded.
+
+**Copy call details** shows the formats in use (for example "sending opus, VP8").
+For developers: `web/src/lib/codecs.ts` and `web/src/lib/photos.ts`.
+
 ## Background blur
 
 Press **Blur background** on your own picture in a call, or turn on **Blur my background in

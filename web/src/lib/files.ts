@@ -34,10 +34,10 @@ export function viewerKind(f: Pick<FileMeta, 'name' | 'mime'>): ViewerKind {
   const ext = extension(f.name);
   const m = f.mime || '';
   if (PREVIEW.has(m) && m.startsWith('image/')) return 'image';
-  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return 'image';
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif'].includes(ext)) return 'image';
   if (m === 'application/pdf' || ext === 'pdf') return 'pdf';
-  if (m.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'aac'].includes(ext)) return 'audio';
-  if (m.startsWith('video/') || ['mp4', 'webm', 'mov'].includes(ext)) return 'video';
+  if (m.startsWith('audio/') || ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'opus'].includes(ext)) return 'audio';
+  if (m.startsWith('video/') || ['mp4', 'm4v', 'webm', 'mov'].includes(ext)) return 'video';
   if (ext === 'docx') return 'docx';
   if (SHEET_EXT.has(ext)) return 'sheet';
   if (m.startsWith('text/') || TEXT_EXT.has(ext)) return ext === 'csv' ? 'sheet' : 'text';

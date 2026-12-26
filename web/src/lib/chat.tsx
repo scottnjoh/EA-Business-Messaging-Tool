@@ -1,3 +1,4 @@
+import { shareablePhoto } from './photos';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from './backend';
 import { useAuth } from './auth';
@@ -240,7 +241,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     async uploadFile(file, onProgress, conversationId) {
       const cid = conversationId ?? activeRef.current;
       if (!api || !cid) throw new Error('Open a conversation first.');
-      return api.uploadFile(cid, file, onProgress);
+      return api.uploadFile(cid, await shareablePhoto(file), onProgress);
     },
     async fileUrl(id, inline) {
       if (!api) throw new Error('Not signed in.');

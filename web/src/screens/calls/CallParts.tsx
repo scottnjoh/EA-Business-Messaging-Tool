@@ -111,12 +111,21 @@ function CopyDetails({ details }: { details(): string }) {
   );
 }
 
-/** Someone's camera, filling their tile. Your own is mirrored, like a mirror. */
-export function CamVideo({ stream, mirror, label }: { stream: MediaStream; mirror: boolean; label: string }) {
+/** Shows a stream. Phones pause videos when the app goes to the back or the screen locks, and iPhones don't start them again by themselves. */
+function usePlaying(stream: MediaStream) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = stream;
+    const again = () => { if (!document.hidden) void ref.current?.play()?.catch(() => {}); };
+    document.addEventListener('visibilitychange', again);
+    return () => document.removeEventListener('visibilitychange', again);
   }, [stream]);
+  return ref;
+}
+
+/** Someone's camera, filling their tile. Your own is mirrored, like a mirror. */
+export function CamVideo({ stream, mirror, label }: { stream: MediaStream; mirror: boolean; label: string }) {
+  const ref = usePlaying(stream);
   return <video ref={ref} className={`cam-video ${mirror ? 'mirror' : ''}`} autoPlay playsInline muted aria-label={label} />;
 }
 
@@ -135,10 +144,7 @@ export function BlurButton({ on, phone = false }: { on: MediaControls; phone?: b
 
 /** Plays a shared screen. */
 function ScreenVideo({ stream, label }: { stream: MediaStream; label: string }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream;
-  }, [stream]);
+  const ref = usePlaying(stream);
   return <video ref={ref} className="screen-video" autoPlay playsInline muted aria-label={label} />;
 }
 

@@ -2,6 +2,7 @@ import type { ConnectionQuality, LiveParticipant, MediaSession, MediaState, Scre
 import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare';
 import { openCamera, type Camera } from './camera';
 import { getPrefs } from './prefs';
+import { preferVp8, sending } from './codecs';
 
 /**
  * Direct calls: audio, video and screens go straight between the people in a call
@@ -75,7 +76,7 @@ interface Peer {
   queue: Promise<void>;
   audio: HTMLAudioElement;
   streams: Map<string, MediaStream>;
-  senders: { cam?: RTCRtpSender; screen?: RTCRtpSender };
+  senders: { mic?: RTCRtpSender; cam?: RTCRtpSender; screen?: RTCRtpSender };
   info: PeerInfo;
   reaction: string | null;
   reactionTimer: number;
@@ -107,15 +108,20 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
 
   let micError: string | null = null;
   let mic: MediaStream | null = null;
-  try {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('unsupported');
-    mic = await navigator.mediaDevices.getUserMedia({
-      audio: { deviceId: micId ? { ideal: micId } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-  } catch {
-    micError = 'Your microphone isn’t available, so others can’t hear you. Check your browser’s microphone permission.';
+  const openMic = () => navigator.mediaDevices.getUserMedia({
+    audio: { deviceId: micId ? { ideal: micId } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  if (!navigator.mediaDevices?.getUserMedia) {
+    // For example the small browser inside some phone apps.
+    micError = 'This browser can’t use a microphone, so others can’t hear you. Open EA Meet in Safari or Chrome instead.';
+  } else {
+    try {
+      mic = await openMic();
+    } catch {
+      micError = 'Your microphone isn’t available, so others can’t hear you. Check your browser’s microphone permission.';
+    }
   }
-  const micTrack = mic?.getAudioTracks()[0] ?? null;
+  let micTrack = mic?.getAudioTracks()[0] ?? null;
 
   let muted = false;
   let speaker = true;
@@ -238,7 +244,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     };
     peers.set(id, p);
 
-    if (micTrack && mic) pc.addTrack(micTrack, mic);
+    if (micTrack && mic) p.senders.mic = pc.addTrack(micTrack, mic);
     else pc.addTransceiver('audio', { direction: 'recvonly' }); // still hear the others
     if (camTrack) p.senders.cam = pc.addTrack(camTrack, camStream);
     if (screenTrack) p.senders.screen = pc.addTrack(screenTrack, screenStream);
@@ -246,6 +252,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     pc.onnegotiationneeded = async () => {
       try {
         p.makingOffer = true;
+        preferVp8(pc);
         await pc.setLocalDescription();
         const d = pc.localDescription;
         if (d) send({ kind: 'sdp', to: id, type: d.type, sdp: d.sdp });
@@ -326,6 +333,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
         if (p.ignoreOffer) return;
         await pc.setRemoteDescription({ type: m.type, sdp: m.sdp });
         if (m.type === 'offer') {
+          preferVp8(pc);
           await pc.setLocalDescription();
           const d = pc.localDescription;
           if (d) send({ kind: 'sdp', to: m.from, type: d.type, sdp: d.sdp });
@@ -343,12 +351,17 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
 
   // Your own speaking ring (and the others' through your state messages).
   let stopLevel = () => {};
-  if (mic) {
+  let wakeLevel = () => {}; // iPhones pause it during a phone call
+  const watchLevel = (heard: MediaStream) => {
+    stopLevel();
+    stopLevel = wakeLevel = () => {};
     try {
       const ctx = new AudioContext();
+      wakeLevel = () => void ctx.resume?.().catch(() => {});
+      wakeLevel();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 512;
-      ctx.createMediaStreamSource(mic).connect(analyser);
+      ctx.createMediaStreamSource(heard).connect(analyser);
       const buf = new Uint8Array(analyser.fftSize);
       let quietSince = 0;
       const t = window.setInterval(() => {
@@ -372,7 +385,42 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     } catch {
       /* no speaking ring, the call still works */
     }
+  };
+
+  // A phone call, or unplugged headphones, can end the microphone for good in the middle of a call.
+  // It is opened again at once, or when you come back to EA Meet.
+  let reopening = false;
+  async function micAgain() {
+    if (left || reopening || micTrack?.readyState !== 'ended') return;
+    reopening = true;
+    try {
+      const fresh = await openMic();
+      if (left) return fresh.getTracks().forEach((t) => t.stop());
+      mic = fresh;
+      micTrack = fresh.getAudioTracks()[0];
+      micTrack.enabled = !muted;
+      micTrack.addEventListener?.('ended', () => void micAgain());
+      micError = null;
+      for (const p of peers.values()) await p.senders.mic?.replaceTrack(micTrack).catch(() => {}); // they may just have left
+      watchLevel(fresh);
+    } catch {
+      micError = 'Your microphone stopped, so others can’t hear you. Close other apps that use it, then come back to EA Meet.';
+    } finally {
+      reopening = false;
+      if (!left) publish();
+    }
   }
+  if (mic) {
+    watchLevel(mic);
+    micTrack?.addEventListener?.('ended', () => void micAgain());
+  }
+  const back = () => {
+    if (document.hidden || left) return;
+    playAll();
+    if (micTrack?.readyState === 'ended') void micAgain();
+    else wakeLevel();
+  };
+  document.addEventListener('visibilitychange', back);
 
   await sig.join((ids, gone = []) => {
     gone.forEach(removePeer);
@@ -419,7 +467,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     publish();
   }
 
-  return {
+  const session: MediaSession = {
     state,
     onChange(cb) {
       subs.add(cb);
@@ -453,7 +501,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     async startScreenShare() {
       if (isPhoneBrowser()) throw new Error(PHONE_SHARE_MESSAGE);
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser can’t share screens. Try Chrome, Edge or Firefox on a computer.');
-      const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+      // A bigger picture than this is too heavy for many phones to watch.
+      const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15, width: { max: 1920 }, height: { max: 1080 } }, audio: false });
       const track = s.getVideoTracks()[0];
       track.contentHint = 'detail';
       // Also fires when you press the browser's own "Stop sharing" button.
@@ -470,7 +519,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     async setCamera(on) {
       if (on && !camTrack) {
         // 360p keeps a call with several cameras light on everyone's connection.
-        const opened = await openCamera({ deviceId: camId ? { ideal: camId } : undefined, facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } });
+        const opened = await openCamera({ deviceId: camId ? { ideal: camId } : undefined, facingMode: 'user', width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 24 } }, () => void session.setCamera(false));
         if (left || camera) return opened.stop(); // hung up, or pressed twice, while it was starting
         camera = opened;
         camTrack = camera.track;
@@ -503,7 +552,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       for (const [id, p] of peers) {
         lines.push(
           `peer ${id.slice(0, 8)}: ${p.pc.connectionState}/${p.pc.iceConnectionState}/${p.pc.signalingState}, ${Math.round((Date.now() - p.since) / 1000)}s, ` +
-            `mine ${JSON.stringify(p.localTypes)}, theirs ${p.remoteCands}, tracks ${p.streams.size}, audio ${p.audio.paused ? 'paused' : 'playing'}`,
+            `mine ${JSON.stringify(p.localTypes)}, theirs ${p.remoteCands}, tracks ${p.streams.size}, audio ${p.audio.paused ? 'paused' : 'playing'}, sending ${sending(p.pc)}`,
         );
         if (p.iceErrors.length) lines.push(`  ice errors: ${p.iceErrors.join(' | ')}`);
       }
@@ -511,6 +560,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     },
     disconnect() {
       left = true;
+      document.removeEventListener('visibilitychange', back);
       send({ kind: 'bye' });
       sig.leave();
       for (const id of [...peers.keys()]) removePeer(id);
@@ -523,4 +573,5 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       subs.clear();
     },
   };
+  return session;
 }

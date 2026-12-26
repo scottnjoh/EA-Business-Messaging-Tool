@@ -75,7 +75,7 @@ function Waiting({ c, o, onPaid }: { c: PlatformCompany; o: Order; onPaid(refere
 }
 
 function CompanyRow({ c, run }: { c: PlatformCompany; run(f: () => Promise<void>, done: string): Promise<void> }) {
-  const act = (action: 'pause' | 'resume' | 'extend_trial', done: string, ask?: string) => () => {
+  const act = (action: 'pause' | 'resume', done: string, ask?: string) => () => {
     if (!ask || window.confirm(ask)) void run(() => backend.companies.companyAction(c.id, action), done);
   };
   const until = c.state === 'active' ? c.paidUntil : c.trialEndsAt;
@@ -87,7 +87,6 @@ function CompanyRow({ c, run }: { c: PlatformCompany; run(f: () => Promise<void>
       <td>{formatBytes(c.storageUsed)}</td>
       <td>{until ? day(until) : ''}</td>
       <td className="acts">
-        {c.state === 'trial' || c.state === 'ended' ? <button type="button" className="btn btn-ghost btn-sm" onClick={act('extend_trial', `${c.name} has 14 more days.`)}>Add 14 days</button> : null}
         {c.state === 'suspended' ? <button type="button" className="btn btn-ghost btn-sm" onClick={act('resume', `${c.name} can use EA Meet again.`)}>Resume</button>
           : <button type="button" className="btn btn-ghost btn-sm" onClick={act('pause', `${c.name} is paused.`, `Pause ${c.name}? Its people can read, but not send messages, call or share files.`)}>Pause</button>}
       </td>

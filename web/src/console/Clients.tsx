@@ -120,7 +120,6 @@ export function ClientPage({ c, o, run, go }: { c: ConsoleClient; o: ConsoleOver
           {paying ? <PaymentForm c={c} plans={o.plans} currency={o.settings.currency} run={run} onClose={() => setPaying(false)} /> : (
             <div className="set-btns">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => setPaying(true)}>Record a payment</button>
-              {c.payment !== 'paid' ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => void run(() => clientsApi.act(c.id, 'extend_trial'), `${c.name} has 14 more free days.`)}>Give 14 free days</button> : null}
             </div>
           )}
         </section>

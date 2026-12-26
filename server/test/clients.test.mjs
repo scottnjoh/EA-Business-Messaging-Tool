@@ -34,7 +34,7 @@ const accept = async (email, password = 'Passw0rd') => {
   assert.equal((await s.call('POST', '/api/auth/password', { token: r.body.token, json: { password } })).status, 200);
   return { id: r.body.user.id, token: r.body.token, email };
 };
-const base = { name: 'Nova Ltd', country: 'Cameroon', size: '11-50', plan: 'business', trialDays: 30, admin: { name: 'Nina Nova', email: 'Nina@nova.com' }, colleagues: ['bob@nova.com', 'nina@nova.com', 'zed@other.com'], channels: ['general', 'sales', 'projects'] };
+const base = { name: 'Nova Ltd', country: 'Cameroon', size: '11-50', plan: 'business', trialDays: 15, admin: { name: 'Nina Nova', email: 'Nina@nova.com' }, colleagues: ['bob@nova.com', 'nina@nova.com', 'zed@other.com'], channels: ['general', 'sales', 'projects'] };
 let nova, nina;
 
 test('only the owner can do any of it', async () => {
@@ -76,7 +76,7 @@ test('onboarding refuses mistakes and leaves nothing behind', async () => {
   for (const [change, re] of [
     [{ name: 'nova ltd' }, /already a company/], [{ name: 'http://x.com' }, /name only/], [{ plan: 'nope' }, /Choose a (plan|server size)/], [{ admin: { name: 'A', email: 'nope' } }, /admin’s email/],
     [{ admin: { name: '', email: 'a@b.com' } }, /admin’s name/], [{ admin: { name: 'Me', email: 'OWNER@house.com' } }, /not yours/], [{ colleagues: ['x@y.com', 'bad address'] }, /not a valid email/],
-    [{ channels: ['Bad Name'] }, /Channel names/], [{ trialDays: 999 }, /0 to 365/], [{ trialDays: 'x' }, /numbers/], [{ colleagues: [{ a: 1 }] }, /Bad request/],
+    [{ channels: ['Bad Name'] }, /Channel names/], [{ trialDays: 16 }, /15 days at most/], [{ trialDays: 'x' }, /numbers/], [{ colleagues: [{ a: 1 }] }, /Bad request/],
     [{ payment: { people: 1, months: 2, amount: 5 } }, /1, 3, 6 or 12/],
     [{ plan: 'enterprise', payment: { people: 1, months: 1, amount: 5 }, colleagues: ['q1@new.com', 'q2@new.com'] }, /covers 1 people/],
     [{ plan: 'enterprise', payment: { months: 1, amount: 5 } }, /how many people/],

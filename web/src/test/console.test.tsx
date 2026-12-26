@@ -112,10 +112,10 @@ describe('console website', () => {
     expect(screen.getByRole('radio', { name: /^Business Up|^Business\s?Shared/ })).toBeChecked();
     expect(screen.getByRole('radio', { name: /^Team/ })).toBeDisabled();
     expect(screen.getByText(/places free/)).toBeInTheDocument();
-    await user.clear(screen.getByLabelText('Free trial, days'));
+    await user.clear(screen.getByLabelText('Free trial, days (15 at most)'));
     await next();
-    expect(screen.getByRole('alert')).toHaveTextContent('1 to 365');
-    await user.type(screen.getByLabelText('Free trial, days'), '14');
+    expect(screen.getByRole('alert')).toHaveTextContent('1 to 15');
+    await user.type(screen.getByLabelText('Free trial, days (15 at most)'), '14');
     await next();
     await user.type(screen.getByLabelText('Admin’s name'), 'Nina Nova');
     await user.type(screen.getByLabelText('Admin’s email'), 'nina@nova.com');

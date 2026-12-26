@@ -32,11 +32,11 @@ domain. People an admin removed can't come back this way.
 - **How to pay:** the text companies see on their order and in the email, for example your
   bank or mobile money details. Never put a password or PIN there.
 - **Contact email:** shown on the website; it also gets a copy of every order.
-- **Free trial:** its length, and the most people and GB it allows.
+- **Free trial:** its length (15 days at most), and the most people and GB it allows.
 - **New companies can register:** untick it to close registration.
 - **Payment received:** press it only when the money has arrived. The plan starts, or is
   extended from its current end date, and the company gets a receipt by email.
-- **Pause / Resume** a company, or add 14 days to a trial.
+- **Pause / Resume** a company. A trial can't be made longer than 15 days.
 
 The [console](CONSOLE.md) has all of this and more: bringing clients on board yourself, activity,
 and deactivating clients that don't pay, by hand or by itself.

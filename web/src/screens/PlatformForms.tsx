@@ -49,7 +49,7 @@ export function SettingsForm({ settings, onSave }: { settings: PlatformSettings;
     e.preventDefault();
     const [days, people, gb] = [Number(trial.days), Number(trial.people), Number(trial.gb)];
     if (!/^[a-z]{3}$/i.test(s.currency.trim())) return setErr('Enter the currency as three letters, for example USD or XAF.');
-    if (!(Number.isInteger(days) && days >= 0 && days <= 365)) return setErr('Enter the trial in days, 0 to 365.');
+    if (!(Number.isInteger(days) && days >= 0 && days <= 15)) return setErr('Enter the trial in days, 0 to 15.');
     if (!(Number.isInteger(people) && people > 0) || !(Number.isInteger(gb) && gb > 0)) return setErr('Enter the trial’s people and GB as whole numbers.');
     setErr(null);
     void onSave({ ...s, trialDays: days, trialPeople: people, trialGb: gb });
@@ -58,7 +58,7 @@ export function SettingsForm({ settings, onSave }: { settings: PlatformSettings;
     <form className="of" onSubmit={submit} noValidate>
       <div className="of-r">
         <label>Currency<input value={s.currency} maxLength={3} onChange={(e) => setS({ ...s, currency: e.target.value.toUpperCase() })} /></label>
-        <label>Free trial, days<input inputMode="numeric" value={trial.days} onChange={(e) => setTrial({ ...trial, days: e.target.value })} /></label>
+        <label>Free trial, days (15 at most)<input inputMode="numeric" value={trial.days} onChange={(e) => setTrial({ ...trial, days: e.target.value })} /></label>
         <label>Free trial, most people<input inputMode="numeric" value={trial.people} onChange={(e) => setTrial({ ...trial, people: e.target.value })} /></label>
         <label>Free trial, files (GB)<input inputMode="numeric" value={trial.gb} onChange={(e) => setTrial({ ...trial, gb: e.target.value })} /></label>
         <label className="wide-f">Contact email on the website<input type="email" value={s.contactEmail} onChange={(e) => setS({ ...s, contactEmail: e.target.value })} /></label>

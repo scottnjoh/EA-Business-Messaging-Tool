@@ -90,7 +90,7 @@ describe('companies', () => {
     const view = render(<App />);
     await register('nadia@northwind.com', 'Northwind');
     await user.click(screen.getAllByRole('link', { name: 'Open EA Meet' })[0]);
-    expect(await screen.findByText('Free trial: 30 days left')).toBeInTheDocument();
+    expect(await screen.findByText('Free trial: 15 days left')).toBeInTheDocument();
     go('#/company');
     expect(await screen.findByText(/isn’t published yet/)).toBeInTheDocument();
     go('#/platform');

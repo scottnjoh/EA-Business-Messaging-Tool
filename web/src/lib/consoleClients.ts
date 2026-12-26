@@ -174,7 +174,7 @@ function seed() {
   ];
   return {
     clients,
-    settings: { signupOpen: true, trialDays: 30, trialPeople: 25, trialGb: 1, currency: 'USD', paymentInstructions: '', contactEmail: '', autoPause: true, graceDays: 7, serverPeople: 250, serverGb: 80 } as ConsoleSettings,
+    settings: { signupOpen: true, trialDays: 15, trialPeople: 25, trialGb: 1, currency: 'USD', paymentInstructions: '', contactEmail: '', autoPause: true, graceDays: 7, serverPeople: 250, serverGb: 80 } as ConsoleSettings,
     plans: DEMO_PLANS(),
     orders: { kribi: [demoOrder(3, {})], mbalmayo: [demoOrder(2, { months: 6, amount: 300, paidUntil: at(5) })], savane: [demoOrder(1, { paidUntil: at(-4) })] } as Record<string, Order[]>,
     invited: {} as Record<string, string[]>,
@@ -240,7 +240,6 @@ export async function demoClientAction(action: string, b: Record<string, unknown
     case 'company': {
       const x = need();
       if (b.do === 'pause') Object.assign(x, { state: 'suspended', pauseReason: 'manual' });
-      if (b.do === 'extend_trial') Object.assign(x, { payment: 'trial', state: 'trial', pauseReason: null, endsAt: at(Math.max(0, x.endsAt ? (new Date(x.endsAt).getTime() - Date.now()) / DAY : 0) + 14) });
       if (b.do === 'resume') Object.assign(x, { state: x.payment === 'paid' ? 'active' : x.payment === 'trial' ? 'trial' : 'ended', pauseReason: null });
       return { ok: true };
     }

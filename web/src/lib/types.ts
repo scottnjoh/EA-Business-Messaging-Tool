@@ -159,7 +159,7 @@ export interface CompaniesApi {
   platform(): Promise<PlatformOverview>;
   savePlan(plan: Plan): Promise<void>;
   saveSettings(s: PlatformSettings): Promise<void>;
-  companyAction(companyId: string, action: 'pause' | 'resume' | 'extend_trial'): Promise<void>;
+  companyAction(companyId: string, action: 'pause' | 'resume'): Promise<void>;
   markPaid(orderId: string, reference: string): Promise<void>;
 }
 

@@ -50,7 +50,7 @@ describe('the French dictionary (docs/LANGUAGES.md)', () => {
 describe('messages from the server', () => {
   const root = path.resolve(import.meta.dirname, '../../server');
   /** What the owner's console and setting up the server say: never shown in the app. */
-  const INTERNAL = /^(console|clients|config|webpush|pg)\.mjs$|^(0000_base|0016_client_console|0017_server_sizes)\.sql$/;
+  const INTERNAL = /^(console|clients|config|webpush|pg)\.mjs$|^(0000_base|0016_client_console|0017_server_sizes|0025_trial_15_days)\.sql$/;
 
   it('are all known in French', async () => {
     const said = [];

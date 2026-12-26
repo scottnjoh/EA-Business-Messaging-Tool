@@ -49,7 +49,7 @@ export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onD
       if (!plan) return 'Choose a server size.';
       if (typeof payment === 'string') return payment;
       const d = Number(f.trialDays);
-      if (!f.paid && !(f.trialDays.trim() !== '' && Number.isInteger(d) && d >= 1 && d <= 365)) return 'Enter the free trial in days, 1 to 365.';
+      if (!f.paid && !(f.trialDays.trim() !== '' && Number.isInteger(d) && d >= 1 && d <= 15)) return 'Enter the free trial in days, 1 to 15.';
     }
     if (s === 2) {
       if (!f.adminName.trim()) return 'Enter the admin’s name.';
@@ -121,7 +121,7 @@ export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onD
             <label className="ck"><input type="radio" name="how" checked={f.paid} onChange={() => set({ paid: true })} />They have already paid</label>
             {f.paid ? <PaymentFields pickSize={false} f={{ ...f, plan: plan?.id ?? '' }} set={set} plans={o.plans} currency={o.settings.currency} /> : (
               <div className="of-r">
-                <label>Free trial, days<input inputMode="numeric" value={f.trialDays} onChange={(e) => set({ trialDays: e.target.value })} /></label>
+                <label>Free trial, days (15 at most)<input inputMode="numeric" value={f.trialDays} onChange={(e) => set({ trialDays: e.target.value })} /></label>
               </div>
             )}
             {!f.paid && plan ? <p className="set-p">The free trial covers up to {room} people. After it: {plan.name}, {plan.priceMonth === null ? 'no price set yet' : planPrice(plan, o.settings.currency).replace('Free', 'free')}.</p> : null}

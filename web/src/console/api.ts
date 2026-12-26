@@ -131,7 +131,7 @@ export const clientsApi = {
   onboard: (c: NewClient) => ask<Onboarded>('onboard', { ...c }),
   resend: (id: string, userId: string) => ask('resend', { id, userId }),
   /** pause = deactivate, resume = activate. */
-  act: (id: string, what: 'pause' | 'resume' | 'extend_trial') => ask('company', { id, do: what }),
+  act: (id: string, what: 'pause' | 'resume') => ask('company', { id, do: what }),
   payment: (id: string, p: { plan: string; people?: number; months: number; amount: number; reference: string }) => ask('payment', { id, ...p }),
   paid: (orderId: string, reference: string) => ask('paid', { orderId, reference }),
   notes: (id: string, notes: string) => ask('notes', { id, notes }),

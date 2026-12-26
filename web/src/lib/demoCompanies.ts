@@ -33,7 +33,7 @@ export const HOUSE_ID = 'co-house';
 const PUBLIC_MAIL = /^(gmail|yahoo|hotmail|outlook|live|icloud|proton|protonmail|aol|gmx)\./;
 
 const seed = (houseName: string): Store => ({
-  settings: { signupOpen: true, trialDays: 30, trialPeople: 25, trialGb: 1, currency: 'USD', paymentInstructions: '', contactEmail: '' },
+  settings: { signupOpen: true, trialDays: 15, trialPeople: 25, trialGb: 1, currency: 'USD', paymentInstructions: '', contactEmail: '' },
   plans: DEMO_PLANS(),
   companies: [{ id: HOUSE_ID, name: houseName, country: '', size: '', house: true, planId: null, seats: null, trialEndsAt: null, paidUntil: null, suspended: false, domain: null, createdBy: null, createdAt: '2026-01-05T09:00:00Z', orders: [] }],
 });
@@ -188,8 +188,7 @@ export function createDemoCompanies(host: DemoHost) {
       ownerOnly();
       change((s) => {
         const c = must(s.companies.find((x) => x.id === companyId && !x.house));
-        if (action === 'extend_trial') c.trialEndsAt = inDays(14, c.trialEndsAt);
-        else c.suspended = action === 'pause';
+        c.suspended = action === 'pause';
       });
     },
     async markPaid(orderId, reference) {

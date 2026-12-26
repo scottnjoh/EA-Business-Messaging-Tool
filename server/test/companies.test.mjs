@@ -53,7 +53,8 @@ test('registering makes a company with its own workspace, #general and a trial',
   assert.deepEqual([w.company.house, w.company.state], [false, 'trial']);
   const c = await s.rpc(acme.token, 'company_overview', { ws: acme.ws });
   assert.deepEqual([c.people, c.people_limit, c.plan_id], [1, 10, 'starter']);
-  assert.ok(new Date(c.trial_ends_at) > Date.now() + 29 * 86400_000);
+  assert.ok(new Date(c.trial_ends_at) > Date.now() + 14 * 86400_000);
+  assert.ok(new Date(c.trial_ends_at) < Date.now() + 15.1 * 86400_000, 'a free trial is 15 days at most');
   assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'ann@acme.com', password: 'Passw0rd' } })).status, 200);
   assert.equal((await s.rpc(acme.token, 'my_profile')).role, 'member', 'a client never becomes the platform owner');
   for (const bad of ['', 'x', 'Visit http://evil.example', 'www.evil.com', '<b>x</b>']) await refused(s.rpc(acme.token, 'create_company', { company_name: bad, country: '', size: '', plan: 'starter' }));
@@ -185,6 +186,7 @@ test('client admins add workspaces to their own company only', async () => {
 test('ordering and paying: prices from the owner, plan starts when paid, limits follow', async () => {
   await refused(s.rpc(acme.token, 'place_order', { ws: acme.ws, plan: 'starter', people: 3, months: 1 }), /price for Starter isn’t set/);
   await s.rpc(owner.token, 'platform_save_plan', { plan: { id: 'starter', name: 'Starter', summary: 'Small', price_month: '7.50', max_people: '3', storage_gb: 1, listed: true } });
+  await refused(s.rpc(owner.token, 'platform_save_settings', { settings: { signup_open: true, trial_days: 16, trial_people: 25, trial_gb: 1, currency: 'xaf', payment_instructions: 'Pay by bank transfer.', contact_email: 'billing@house.com' } }), /15 days at most/);
   await s.rpc(owner.token, 'platform_save_settings', { settings: { signup_open: true, trial_days: 14, trial_people: 25, trial_gb: 1, currency: 'xaf', payment_instructions: 'Pay by bank transfer.', contact_email: 'billing@house.com' } });
   const order = (json, who = acme) => s.call('POST', '/api/billing/order', { token: who.token, json: { workspaceId: who.ws, plan: 'starter', people: 3, months: 6, ...json } });
   assert.equal((await order({ people: undefined })).body.people, 3, 'the size says how many places');
@@ -232,7 +234,8 @@ test('after the trial: reading and chatting go on, growing doesn’t; a paused c
   await s.rpc(globex.token, 'post_message', { conv: chat, body: 'still here' });
   await refused(upload(), /plan has ended/);
   assert.match((await s.call('POST', '/api/invite', { token: globex.token, json: { email: 'new@globex.com', workspaceId: globex.ws } })).body.error, /plan has ended/);
-  await s.rpc(owner.token, 'platform_company_action', { co, action: 'extend_trial' });
+  await refused(s.rpc(owner.token, 'platform_company_action', { co, action: 'extend_trial' }), /15 days at most/);
+  await s.app.db.q(`update public.companies set trial_ends_at = now() + interval '5 days' where id = $1`, [co]);
   await upload();
   await s.rpc(owner.token, 'platform_company_action', { co, action: 'pause' });
   await refused(s.rpc(globex.token, 'post_message', { conv: chat, body: 'x' }), /paused/);

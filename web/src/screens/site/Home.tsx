@@ -3,8 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { money } from '../../lib/format';
 import { lang, locale } from '../../lib/i18n';
-import { planFiles } from '../../lib/plans';
-import type { Plan, SiteInfo } from '../../lib/types';
+import type { SiteInfo } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/iconPaths';
 import { BrandMark } from '../BrandMark';
@@ -64,18 +63,16 @@ export function Home() {
 
       <section className="part glow" data-part="plans">
         <div className="site-in">
-          <Head over="Plans">Find the right size for your company</Head>
+          <Head over="Prices">One price per person</Head>
           <div className="wide-c">
             <div>
               <h3>For small and medium companies</h3>
-              <p>One price for the whole company, by the number of people. Every feature is in every plan, and you pay by bank or mobile money.</p>
-              <Link to="/pricing" className="btn btn-primary">See plans and prices</Link>
+              {info ? <OnePrice info={info} /> : null}
+              <p>Every feature is in the price, and you pay by bank or mobile money.</p>
+              <Link to="/pricing" className="btn btn-primary">See the prices</Link>
             </div>
             <img src="./site/team.webp" alt="" width="800" height="600" loading="lazy" />
           </div>
-          {site === 'error' ? <p>The plans can’t be shown right now. Reload the page to try again.</p>
-            : !info ? <p role="status">Loading plans…</p>
-              : <div className="cards of-plans">{info.plans.map((p) => <PlanCard key={p.id} plan={p} info={info} />)}</div>}
         </div>
       </section>
 
@@ -120,12 +117,12 @@ function Step({ icon, title, to, go, children }: { icon: IconName; title: string
 
 /** The two things a buyer asks first, as soon as they are true. */
 function HeroPoints({ info }: { info: SiteInfo }) {
-  const p = info.plans.find((x) => x.priceMonth);
+  const p = info.plans.find((x) => x.prices);
   if (!p && !info.unlimitedFiles) return null;
   return (
     <ul className="hero-p">
       {info.unlimitedFiles ? <li><Icon name="check" size={18} />Unlimited storage for your files</li> : null}
-      {p ? <li><Icon name="check" size={18} />{p.basePeople ? `${money(p.priceMonth!, info.currency)} a month for up to ${p.basePeople} people` : `From ${money(p.priceMonth!, info.currency)} a month`}</li> : null}
+      {p ? <li><Icon name="check" size={18} />{p.minPeople ? `From ${money(p.prices![12], info.currency)} per person a month` : `From ${money(p.prices![12], info.currency)} a month`}</li> : null}
     </ul>
   );
 }
@@ -150,18 +147,11 @@ function NoLimit({ info }: { info: SiteInfo }) {
   );
 }
 
-function PlanCard({ plan: p, info }: { plan: Plan; info: SiteInfo }) {
-  const { currency, unlimitedFiles } = info;
-  const own = p.server === 'own';
-  return (
-    <Link to="/pricing" className="card">
-      <span className="card-i"><Icon name="users" size={20} /></span>
-      <h3>{p.name}</h3>
-      <p>{own ? 'More people, on a server of your own.' : p.maxPeople === null ? `For any number of people, with ${planFiles(p, unlimitedFiles)}.` : `For up to ${p.maxPeople} people, with ${planFiles(p, unlimitedFiles)}.`}</p>
-      {p.priceMonth ? <p className="card-p"><b>{money(p.priceMonth, currency)}</b> a month{p.basePeople ? <small>{`for up to ${p.basePeople} people, then ${money(p.extraMonth ?? 0, currency)} for each extra person`}</small> : null}</p> : null}
-      <Go>Learn more</Go>
-    </Link>
-  );
+/** What a person costs, once the owner has set it. */
+function OnePrice({ info }: { info: SiteInfo }) {
+  const p = info.plans.find((x) => x.prices && x.minPeople);
+  if (!p) return null;
+  return <p className="card-p">From <b>{money(p.prices![12], info.currency)}</b> per person a month<small>{p.maxPeople ? `For at least ${p.minPeople} people. More than ${p.maxPeople} get a server of their own.` : `For at least ${p.minPeople} people.`}</small></p>;
 }
 
 type Tab = { id: string; name: string; img: string; alt: string; items: [string, string][] };

@@ -88,7 +88,7 @@ test('companies can’t see or touch each other', async () => {
     await refused(s.rpc(other.token, 'open_dm', { ws: acme.ws, other: acme.id }));
     await refused(s.rpc(other.token, 'company_overview', { ws: acme.ws }), /Only company admins/);
     await refused(s.rpc(other.token, 'set_domain_join', { ws: acme.ws, allow: true }));
-    await refused(s.rpc(other.token, 'place_order', { ws: acme.ws, plan: 'company', people: 5, months: 1 }));
+    await refused(s.rpc(other.token, 'place_order', { ws: acme.ws, plan: 'company', people: 5, months: 3 }));
     await refused(s.rpc(other.token, 'create_workspace', { ws_name: 'Sneaky', beside: acme.ws }));
     assert.equal((await s.call('POST', '/api/invite', { token: other.token, json: { email: 'x@y.com', workspaceId: acme.ws } })).status, 403);
   }
@@ -184,9 +184,9 @@ test('client admins add workspaces to their own company only', async () => {
 });
 
 test('ordering and paying: prices from the owner, plan starts when paid, limits follow', async () => {
-  await refused(s.rpc(acme.token, 'place_order', { ws: acme.ws, plan: 'company', people: 3, months: 1 }), /price for Company isn’t set/);
-  await refused(s.rpc(acme.token, 'place_order', { ws: acme.ws, plan: 'starter', people: 3, months: 1 }), /Choose a plan/); // no longer sold
-  await s.rpc(owner.token, 'platform_save_plan', { plan: { id: 'starter', name: 'Starter', summary: 'Small', price_month: '7.50', max_people: '3', storage_gb: 1, listed: true } });
+  await refused(s.rpc(acme.token, 'place_order', { ws: acme.ws, plan: 'company', people: 3, months: 3 }), /price for Company isn’t set/);
+  await refused(s.rpc(acme.token, 'place_order', { ws: acme.ws, plan: 'starter', people: 3, months: 3 }), /Choose a plan/); // no longer sold
+  await s.rpc(owner.token, 'platform_save_plan', { plan: { id: 'starter', name: 'Starter', summary: 'Small', prices: { 1: '7.50' }, max_people: '3', storage_gb: 1, listed: true } });
   await refused(s.rpc(owner.token, 'platform_save_settings', { settings: { signup_open: true, trial_days: 16, trial_people: 25, trial_gb: 1, currency: 'xaf', payment_instructions: 'Pay by bank transfer.', contact_email: 'billing@house.com' } }), /15 days at most/);
   await s.rpc(owner.token, 'platform_save_settings', { settings: { signup_open: true, trial_days: 14, trial_people: 25, trial_gb: 1, currency: 'xaf', payment_instructions: 'Pay by bank transfer.', contact_email: 'billing@house.com' } });
   const order = (json, who = acme) => s.call('POST', '/api/billing/order', { token: who.token, json: { workspaceId: who.ws, plan: 'starter', people: 3, months: 6, ...json } });
@@ -258,20 +258,20 @@ test('file storage stops at the plan’s size, and a trial is smaller than its p
   await refused(s.rpc(globex.token, 'begin_upload', { conv: chat, file_name: 'a.txt', file_mime: 'text/plain', file_size: 26214400 }), /used its 1 GB/);
 });
 
-test('a year paid at once can cost less than twelve months, never more', async () => {
-  const save = (x) => s.rpc(owner.token, 'platform_save_plan', { plan: { id: 'business', name: 'Business', summary: 'B', price_month: 1000, max_people: 50, storage_gb: 10, listed: true, ...x } });
+test('a longer commitment can cost less a month, never more', async () => {
+  const save = (prices) => s.rpc(owner.token, 'platform_save_plan', { plan: { id: 'business', name: 'Business', summary: 'B', prices, max_people: 50, storage_gb: 10, listed: true } });
   const site = async () => (await s.call('GET', '/api/site')).body.plans.find((p) => p.id === 'business');
-  const year = async (months) => { const o = (await s.call('POST', '/api/billing/order', { token: globex.token, json: { workspaceId: globex.ws, plan: 'business', people: 1, months } })).body; return [o.amount, o.unit_price]; };
-  await save({});
-  assert.deepEqual([(await site()).price_year, await year(12)], [12000, [12000, 1000]], 'no yearly price: twelve months');
-  await save({ price_year: 9000 });
-  assert.equal((await site()).price_year, 9000);
-  assert.deepEqual([await year(12), await year(6)], [[9000, 750], [6000, 1000]]);
-  await refused(save({ price_year: 12001 }), /can’t cost more than twelve months/);
-  await save({ price_month: 500 }); // an older app: it doesn't know the yearly price
-  assert.deepEqual([(await site()).price_year, await year(12)], [6000, [6000, 500]], 'a year never costs more than twelve months');
-  await save({ price_month: '', price_year: '' });
-  assert.equal((await site()).price_year, null);
+  const cost = async (months) => { const o = (await s.call('POST', '/api/billing/order', { token: globex.token, json: { workspaceId: globex.ws, plan: 'business', people: 1, months } })).body; return [o.amount, o.unit_price]; };
+  await save({ 1: 1000 });
+  assert.deepEqual([(await site()).prices, await cost(12)], [{ 1: 1000, 3: 1000, 6: 1000, 12: 1000 }, [12000, 1000]], 'left empty: the same as for the shorter time');
+  await save({ 1: 1000, 3: '', 6: 900, 12: 750 });
+  assert.deepEqual([await cost(1), await cost(3), await cost(6), await cost(12)], [[1000, 1000], [3000, 1000], [5400, 900], [9000, 750]]);
+  await refused(save({ 1: 1000, 12: 1001 }), /longer commitment can’t cost more/);
+  await refused(save({ 12: 750 }), /price for 1 month too/);
+  await save(undefined); // an app from before doesn't know these prices: they stay
+  assert.deepEqual(await cost(6), [5400, 900]);
+  await save(null);
+  assert.equal((await site()).prices, null);
 });
 
 test('the owner sees companies and orders, not their messages; registration can be closed', async () => {

@@ -36,15 +36,19 @@ async function register(email: string, company: string) {
   await user.type(screen.getByLabelText('Confirm password'), 'Passw0rd');
   await user.click(screen.getByRole('button', { name: 'Continue' }));
   await user.type(await screen.findByLabelText('Company name'), company);
-  await user.click(screen.getByRole('button', { name: 'Create company' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('how many people');
-  // The number of people picks the plan; one that is too small can't be chosen.
-  await user.type(screen.getByLabelText('How many people will use EA Meet?'), '150');
-  expect(screen.getByRole('radio', { name: /^Enterprise/ })).toBeChecked();
-  expect(screen.getByRole('radio', { name: /^Company/ })).toBeDisabled();
-  await user.clear(screen.getByLabelText('How many people will use EA Meet?'));
-  await user.type(screen.getByLabelText('How many people will use EA Meet?'), '8');
-  expect(screen.getByRole('radio', { name: /^Company/ })).toBeChecked();
+  // The number of people starts at the fewest that are paid for, and never goes below.
+  const how = screen.getByLabelText('How many people will use EA Meet?');
+  expect(how).toHaveValue('4');
+  expect(screen.getByRole('button', { name: 'One person fewer' })).toBeDisabled();
+  await user.clear(how);
+  await user.type(how, '150');
+  expect(screen.getByText(/We contact you about setting up your own/)).toBeInTheDocument();
+  await user.clear(how);
+  await user.type(how, '2');
+  await user.tab();
+  expect(how).toHaveValue('4');
+  for (let i = 0; i < 4; i++) await user.click(screen.getByRole('button', { name: 'One person more' }));
+  expect(how).toHaveValue('8');
   await user.click(screen.getByRole('button', { name: 'Create company' }));
   await screen.findByRole('heading', { name: `${company} is ready` });
 }
@@ -58,7 +62,9 @@ describe('the public website', () => {
     expect(within(nav).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '#/login');
     expect(within(nav).getByRole('link', { name: 'Try for free' })).toHaveAttribute('href', '#/signup');
     expect(within(nav).getByRole('link', { name: 'Get the app' })).toHaveAttribute('href', '#/download');
-    expect(await screen.findByRole('link', { name: /^Company For up to 100 people, with unlimited storage for files/ })).toHaveAttribute('href', '#/pricing');
+    expect(await screen.findByRole('heading', { name: 'One price per person' })).toBeInTheDocument();
+    expect(screen.queryByText(/per person a month/)).toBeNull(); // not before the owner sets it
+    expect(screen.getByRole('link', { name: 'See the prices' })).toHaveAttribute('href', '#/pricing');
     // No price is made up: until the owner sets one, there is an address to write to.
     await user.click(within(nav).getByRole('link', { name: 'Plans and prices' }));
     expect(await screen.findByText(/^More than 100 people\?/)).toBeInTheDocument();
@@ -142,15 +148,13 @@ describe('companies', () => {
     const form = await screen.findByRole('form', { name: 'Company plan' });
     const type = async (label: string | RegExp, text: string) => { const f = within(form).getByLabelText(label); await user.clear(f); await user.type(f, text); };
     const save = () => user.click(within(form).getByRole('button', { name: 'Save Company' }));
-    await type(/^Price a month/, '7000');
+    await type(/^A month, by the month/, '2200');
+    await type(/^A month, for 3 months/, '2201');
     await save();
-    expect(within(form).getByRole('alert')).toHaveTextContent('both prices');
-    await type(/^Each extra person, a month/, '2000');
-    await type(/^Price a year/, '84001');
-    await save();
-    expect(within(form).getByRole('alert')).toHaveTextContent('can’t cost more than twelve months');
-    await type(/^Price a year/, '78750');
-    await type(/^Each extra person, a year/, '22500');
+    expect(within(form).getByRole('alert')).toHaveTextContent('longer commitment can’t cost more');
+    await type(/^A month, for 3 months/, '2150');
+    await type(/^A month, for 6 months/, '2100');
+    await type(/^A month, for a year/, '2080');
     await save();
     expect(await screen.findByText('Company saved.')).toBeInTheDocument();
     owner.unmount();
@@ -160,23 +164,30 @@ describe('companies', () => {
     const set = (x: Partial<PlatformSettings>) => backend.companies.platform().then((d) => backend.companies.saveSettings({ ...d.settings, ...x }));
     await set({ currency: 'XAF', vatRate: 19.25, seller: { name: 'Elite Advisors SARL', niu: 'M01', mtn: '677 00 00 00', mtnName: 'ELITE ADVISORS' } });
 
-    // The website: the price for the visitor's own number of people, by the month or by the year.
+    // The website: the price for the visitor's own number of people, for each length of time.
     await backend.signOut();
     go('#/pricing');
     const visitor = render(<App />);
     const how = await screen.findByLabelText('How many people?');
     const out = screen.getByRole('status');
-    expect(out).toHaveTextContent('FCFA 19,000 a month'); // 10 people
-    await user.click(screen.getByRole('button', { name: '4' }));
-    expect(out).toHaveTextContent('FCFA 7,000 a month');
+    expect(how).toHaveValue('4');
+    expect(out).toHaveTextContent('FCFA 99,840 for 1 year');
+    await user.click(screen.getByRole('button', { name: 'One person more' }));
+    expect(out).toHaveTextContent('FCFA 124,800 for 1 year');
+    await user.click(screen.getByRole('button', { name: '10' }));
+    expect(out).toHaveTextContent('FCFA 249,600 for 1 year');
+    await user.click(screen.getByRole('button', { name: /^3 months/ }));
+    expect(out).toHaveTextContent('FCFA 64,500 for 3 months');
+    await user.click(screen.getByRole('button', { name: /^1 month/ }));
+    expect(out).toHaveTextContent('FCFA 22,000 for 1 month');
     await user.clear(how);
     await user.type(how, '101');
     expect(within(out).getByRole('link', { name: 'Ask us for a price' })).toBeInTheDocument();
     await user.clear(how);
     await user.type(how, '8');
-    await user.click(screen.getByRole('button', { name: 'Yearly, 6% cheaper' }));
-    expect(out).toHaveTextContent('FCFA 168,750 a year');
-    expect(screen.getByText('Then FCFA 22,500 a year for each extra person.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^1 year/ }));
+    expect(out).toHaveTextContent('FCFA 199,680 for 1 year');
+    expect(screen.getByText('per person a month')).toBeInTheDocument();
     expect(screen.getByText('Prices are before VAT (19.25%).')).toBeInTheDocument();
     visitor.unmount();
 
@@ -184,18 +195,18 @@ describe('companies', () => {
     await asUser('nadia@northwind.com');
     const admin = render(<App />);
     go('#/company?people=8');
-    await screen.findByLabelText('Pay for');
-    expect(screen.getByLabelText('How many people?')).toHaveValue(8);
-    expect(screen.getByText('FCFA 201,234')).toBeInTheDocument(); // 168,750 and 19.25% VAT
-    expect(screen.getByText(/You save FCFA 11,250/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText('Pay for'), '1');
-    expect(screen.getByText('FCFA 17,888')).toBeInTheDocument();
+    await screen.findByLabelText('Company’s legal name');
+    expect(screen.getByLabelText('How many people?')).toHaveValue('8');
+    expect(screen.getByText('FCFA 238,118')).toBeInTheDocument(); // 199,680 and 19.25% VAT
+    expect(screen.getByText(/You save FCFA 11,520/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Pay for'), '3');
+    expect(screen.getByText('FCFA 61,533')).toBeInTheDocument();
     const legal = screen.getByLabelText('Company’s legal name');
     await user.clear(legal);
     await user.type(legal, 'Northwind SARL');
     await user.click(screen.getByRole('button', { name: 'Get my invoice' }));
     const paper = await screen.findByRole('article', { name: /^Pro forma invoice EAM-/ });
-    for (const x of ['Elite Advisors SARL', 'Northwind SARL', 'FCFA 15,000', 'FCFA 2,888', 'FCFA 17,888']) expect(within(paper).getByText(x)).toBeInTheDocument();
+    for (const x of ['Elite Advisors SARL', 'Northwind SARL', 'FCFA 51,600', 'FCFA 9,933', 'FCFA 61,533']) expect(within(paper).getByText(x)).toBeInTheDocument();
     expect(screen.getByText('677 00 00 00')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'I have paid' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Enter the reference');
@@ -225,7 +236,7 @@ describe('companies', () => {
     expect(await screen.findByText('1 of 8')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.getByText('0 B, no limit')).toBeInTheDocument();
-    expect(await screen.findByLabelText('How many people?')).toHaveValue(8); // renewing keeps the places they paid for
+    expect(await screen.findByLabelText('How many people?')).toHaveValue('8'); // renewing keeps the places they paid for
     await user.click(screen.getByRole('link', { name: /^EA-\d{4}-0001$/ }));
     expect(await screen.findByRole('article', { name: /^Invoice EA-\d{4}-0001$/ })).toHaveTextContent('reference MP2612.A1');
   }, 40_000);

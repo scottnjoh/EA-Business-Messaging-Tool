@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ClientDetail, ConsoleClient, ConsoleOverview } from '../lib/consoleClients';
 import { formatBytes } from '../lib/files';
 import { day, errText, money, plural } from '../lib/format';
-import { due, placesFor, priceFor, vatOn } from '../lib/plans';
+import { TERMS, due, placesFor, priceFor, vatOn } from '../lib/plans';
 import type { Order, Plan } from '../lib/types';
 import { InvoicePaper } from '../screens/InvoicePaper';
 import { Icon } from '../ui/Icon';
@@ -198,7 +198,7 @@ export function OpenOrder({ o, name, run }: { o: Order; name: string; run: Run }
 export function readPayment(f: { people: string; months: string; amount: string }, atLeast: number, plan: Plan | undefined): string | { people: number; months: number; amount: number } {
   // A plan with one fixed price opens all its places; the others need the number of people.
   const asked = Number(f.people);
-  const fixed = plan && !plan.basePeople && plan.maxPeople !== null;
+  const fixed = plan && !plan.minPeople && plan.maxPeople !== null;
   const [people, months, amount] = [fixed ? plan.maxPeople! : plan && asked >= 1 ? placesFor({ ...plan, maxPeople: null }, asked) : asked, Number(f.months), Number(f.amount.replace(/[\s,]/g, ''))];
   if (!Number.isInteger(people) || people < 1) return 'Enter how many people they paid for.';
   if (people < atLeast) return `They have ${plural(atLeast, 'person', 'people')} already. ${fixed ? `${plan.name} is for up to ${plan.maxPeople}: choose a bigger plan.` : 'Enter at least that many.'}`;
@@ -210,12 +210,12 @@ export function readPayment(f: { people: string; months: string; amount: string 
 export function PaymentFields({ f, set, plans, currency, vatRate = 0, pickSize = true }: { pickSize?: boolean; vatRate?: number; f: { plan: string; people: string; months: string; amount: string; reference: string }; set(x: Partial<typeof f>): void; plans: Plan[]; currency: string }) {
   const plan = plans.find((p) => p.id === f.plan);
   const [n, m] = [Number(f.people), Number(f.months)];
-  const net = plan && (n >= 1 || !plan.basePeople) ? (m === 12 ? priceFor(plan, n, true) : priceFor(plan, n) === null ? null : priceFor(plan, n)! * m) : null;
+  const net = plan && (n >= 1 || !plan.minPeople) ? priceFor(plan, n, m) : null;
   return (
     <><div className="of-r">
       {pickSize ? <label>Plan<select value={f.plan} onChange={(e) => set({ plan: e.target.value })}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.maxPeople ? `up to ${p.maxPeople}` : 'no limit'})</option>)}</select></label> : null}
-      {plan && (plan.maxPeople === null || plan.basePeople) ? <label>People<input inputMode="numeric" value={f.people} onChange={(e) => set({ people: e.target.value })} /></label> : null}
-      <label>For<select value={f.months} onChange={(e) => set({ months: e.target.value })}>{[1, 3, 6, 12].map((m) => <option key={m} value={m}>{plural(m, 'month')}</option>)}</select></label>
+      {plan && (plan.maxPeople === null || plan.minPeople) ? <label>People<input inputMode="numeric" value={f.people} onChange={(e) => set({ people: e.target.value })} /></label> : null}
+      <label>For<select value={f.months} onChange={(e) => set({ months: e.target.value })}>{TERMS.map((m) => <option key={m} value={m}>{plural(m, 'month')}</option>)}</select></label>
       <label>Amount received ({currency})<input inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value })} /></label>
       <label>Payment reference<input maxLength={120} placeholder="Optional" value={f.reference} onChange={(e) => set({ reference: e.target.value })} /></label>
     </div>

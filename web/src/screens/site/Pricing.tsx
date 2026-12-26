@@ -1,46 +1,47 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { decimal, money } from '../../lib/format';
-import { priceFor, yearSaves } from '../../lib/plans';
+import { TERMS, eachFor, priceFor, saves, termName } from '../../lib/plans';
 import type { Plan, SiteInfo } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
+import { PeopleStepper } from '../../ui/PeopleStepper';
 import { SiteLayout, useContact, useSite, useTitle } from './SiteLayout';
 
-/** Some numbers of people to compare, from what the price covers to the most the plan takes. */
-const examples = (p: Plan) => [p.basePeople!, 10, 25, 50, p.maxPeople ?? 100].filter((n, i, l) => n >= p.basePeople! && n <= (p.maxPeople ?? Infinity) && l.indexOf(n) === i);
+/** Some numbers of people to compare, from the fewest that are paid for to the most the plan takes. */
+const examples = (p: Plan) => [p.minPeople!, 10, 25, 50, p.maxPeople ?? 100].filter((n, i, l) => n >= p.minPeople! && n <= (p.maxPeople ?? Infinity) && l.indexOf(n) === i);
 
 /** The price for the visitor's own number of people. Prices appear once the owner has set them. */
 function Prices({ site }: { site: SiteInfo | null | 'error' }) {
   const contact = useContact();
-  const [yearly, setYearly] = useState(false);
-  const [people, setPeople] = useState('10');
+  const [months, setMonths] = useState(12);
+  const [people, setPeople] = useState<string | null>(null);
   if (site === 'error') return <p>The plans can’t be shown right now. Reload the page to try again.</p>;
   if (!site) return <p role="status">Loading plans…</p>;
   const { currency } = site;
   const main = site.plans.find((p) => p.server !== 'own');
   const most = main?.maxPeople ?? null;
-  const saves = main ? yearSaves(main) : 0;
-  const n = Math.max(0, Math.floor(Number(people)) || 0);
-  const mine = main && n && (most === null || n <= most) ? priceFor(main, n, yearly) : null;
+  const least = main?.minPeople ?? 1;
+  const shown = people ?? String(least); // starts at the fewest people
+  const n = Math.floor(Number(shown)) || 0;
+  const mine = main && n && (most === null || n <= most) ? priceFor(main, n, months) : null;
   const included = [
     ...(site.unlimitedFiles ? ['Unlimited storage for your files'] : main ? [`${main.storageGb} GB for your files`] : []),
     'Chat, channels, calls, meetings and screen sharing', 'Clients join calls from a link, without an account', 'Apps for Windows, Android and iPhone',
   ];
   return (
     <>
-      {main && main.priceMonth !== null ? (
+      {main && main.prices ? (
         <>
-          <p className="price-l"><b>{money(yearly ? priceFor(main, 1, true)! : main.priceMonth, currency)}</b> <span>{main.basePeople ? (yearly ? `a year for up to ${main.basePeople} people` : `a month for up to ${main.basePeople} people`) : yearly ? 'a year' : 'a month'}</span></p>
-          {main.basePeople ? <p className="price-x">{yearly ? `Then ${money(priceFor(main, main.basePeople + 1, true)! - priceFor(main, 1, true)!, currency)} a year for each extra person.` : `Then ${money(main.extraMonth ?? 0, currency)} a month for each extra person.`}</p> : null}
-          <div className="pay-sw" role="group" aria-label="How you pay">
-            <button type="button" aria-pressed={!yearly} onClick={() => setYearly(false)}>Monthly</button>
-            <button type="button" aria-pressed={yearly} onClick={() => setYearly(true)}>{saves ? `Yearly, ${saves}% cheaper` : 'Yearly'}</button>
+          <p className="price-l"><b>{money(eachFor(main, months)!, currency)}</b> <span>{main.minPeople ? 'per person a month' : 'a month'}</span></p>
+          {main.minPeople ? <p className="price-x">{`For at least ${main.minPeople} people.`}</p> : null}
+          <div className="terms" role="group" aria-label="Pay for">
+            {TERMS.map((m) => <button key={m} type="button" aria-pressed={m === months} onClick={() => setMonths(m)}><b>{termName(m)}</b><span>{saves(main, m) ? `${saves(main, m)}% cheaper` : 'Month by month'}</span></button>)}
           </div>
-          {main.basePeople ? (
+          {main.minPeople ? (
             <div className="calc">
               <label htmlFor="calc-n">How many people?</label>
-              <input id="calc-n" inputMode="numeric" value={people} onChange={(e) => setPeople(e.target.value.replace(/\D/g, '').slice(0, 5))} />
-              <output htmlFor="calc-n">{mine !== null ? <><b>{money(mine, currency)}</b> {yearly ? 'a year' : 'a month'}</> : n ? <a className="site-a" href={`mailto:${contact}`}>Ask us for a price</a> : null}</output>
+              <PeopleStepper id="calc-n" min={least} value={shown} onChange={setPeople} />
+              <output htmlFor="calc-n">{mine !== null ? <><b>{money(mine, currency)}</b> {`for ${termName(months)}`}</> : n ? <a className="site-a" href={`mailto:${contact}`}>Ask us for a price</a> : null}</output>
               <p>{examples(main).map((x) => <button key={x} type="button" aria-pressed={x === n} onClick={() => setPeople(String(x))}>{x}</button>)}</p>
             </div>
           ) : null}
@@ -59,7 +60,7 @@ function PriceAndMaker({ site }: { site: SiteInfo | null | 'error' }) {
   return (
     <section className="sizes-b named">
       <div>
-        <h2>One price for the whole company</h2>
+        <h2>One price per person</h2>
         <Prices site={site} />
         <Link to="/signup" className="btn btn-primary">Register your company</Link>
       </div>
@@ -91,7 +92,7 @@ export function Pricing() {
             <div><dt>What is a shared server?</dt><dd>Your company gets its own space, on a server we run for several companies. Nobody outside your company can see what is in it. For more than 100 people we set up a server of your own.</dd></div>
             {info?.unlimitedFiles ? <div><dt>Is storage really unlimited?</dt><dd>Yes, with a paid plan: there is no limit on how many files your company keeps in EA Meet, and no extra charge. One file can be up to 25 MB. It is meant for your team’s own work, not as a backup for other computers or systems.</dd></div> : null}
             {info?.unlimitedFiles ? <div><dt>Are our files kept apart?</dt><dd>Yes. Each company’s files are kept in a storage space of its own, separate from every other company’s.</dd></div> : null}
-            <div><dt>How do we pay?</dt><dd>By the month or by the year, by mobile money or bank. An admin chooses the number of people under Company and billing and gets the invoice at once. You pay it and enter the reference of the payment. Your plan starts when we have found the money.</dd></div>
+            <div><dt>How do we pay?</dt><dd>For 1, 3, 6 or 12 months at a time, by mobile money or bank. The longer you pay for, the less a month costs. An admin chooses the number of people under Company and billing and gets the invoice at once. You pay it and enter the reference of the payment. Your plan starts when we have found the money.</dd></div>
             <div><dt>What if a plan ends?</dt><dd>Nothing is deleted. Your team can still read and send messages, but nobody can add people or new files until a plan is active.</dd></div>
             <div><dt>Can we add people later?</dt><dd>Yes. When your team grows, order more people. What you already paid is counted at the new price, so you lose nothing.</dd></div>
           </dl>

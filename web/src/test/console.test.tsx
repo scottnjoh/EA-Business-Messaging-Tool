@@ -151,12 +151,12 @@ describe('console website', () => {
     let o = (await demoClientAction('overview', {})) as ConsoleOverview;
     expect(o.room.people).toBe(80);
     expect(attention(o, null).some((a) => a.text.startsWith('The shared server is full'))).toBe(true);
-    expect(o.plans.every((p) => p.priceMonth === null)).toBe(true);
+    expect(o.plans.every((p) => p.prices === null)).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Use these prices' }));
     expect(await screen.findByText(/Prices saved/)).toBeInTheDocument();
     o = (await demoClientAction('overview', {})) as ConsoleOverview;
-    expect(o.plans.map((p) => p.priceMonth)).toEqual([7000, null]);
-    expect(o.plans[0]).toMatchObject({ basePeople: 4, priceYear: 78750, extraMonth: 2000, extraYear: 22500 });
+    expect(o.plans.map((p) => p.prices)).toEqual([{ 1: 2200, 3: 2150, 6: 2100, 12: 2080 }, null]);
+    expect(o.plans[0]).toMatchObject({ minPeople: 4 });
     expect(o.settings.currency).toBe('XAF');
     expect(screen.queryByRole('button', { name: 'Use these prices' })).toBeNull();
   });

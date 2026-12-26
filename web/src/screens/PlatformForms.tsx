@@ -1,44 +1,39 @@
 import { useState, type FormEvent } from 'react';
 import type { Plan, PlatformSettings, Seller } from '../lib/types';
 
+const str = (n?: number) => (n === undefined ? '' : String(n));
+
 /** Prices, trial and payment details: on the Platform page in the app, and in the console. */
 
 export function PlanForm({ plan, currency, onSave }: { plan: Plan; currency: string; onSave(p: Plan): Promise<void> }) {
-  const [f, setF] = useState({ name: plan.name, summary: plan.summary, price: plan.priceMonth === null ? '' : String(plan.priceMonth), year: plan.priceYear == null ? '' : String(plan.priceYear), base: plan.basePeople ? String(plan.basePeople) : '', more: plan.extraMonth == null ? '' : String(plan.extraMonth), moreYear: plan.extraYear == null ? '' : String(plan.extraYear), people: plan.maxPeople === null ? '' : String(plan.maxPeople), storage: String(plan.storageGb), listed: plan.listed !== false });
+  const [f, setF] = useState({ name: plan.name, summary: plan.summary, m1: str(plan.prices?.[1]), m3: str(plan.prices?.[3]), m6: str(plan.prices?.[6]), m12: str(plan.prices?.[12]), least: plan.minPeople ? String(plan.minPeople) : '', people: plan.maxPeople === null ? '' : String(plan.maxPeople), storage: String(plan.storageGb), listed: plan.listed !== false });
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setErr(null); setF({ ...f, [k]: e.target.value }); };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const price = f.price.trim() === '' ? null : Number(f.price);
-    const year = f.year.trim() === '' ? null : Number(f.year);
-    const num = (s: string) => (s.trim() === '' ? null : Number(s));
-    const [base, more, moreYear] = [num(f.base), num(f.more), num(f.moreYear)];
+    const [m1, m3, m6, m12] = [f.m1, f.m3, f.m6, f.m12].map((x) => (x.trim() === '' ? null : Number(x)));
+    const month = [m1, m3 ?? m1, m6 ?? m3 ?? m1, m12 ?? m6 ?? m3 ?? m1]; // left empty: the same as for the shorter time
+    const least = f.least.trim() === '' ? null : Number(f.least);
     const people = f.people.trim() === '' ? null : Number(f.people);
     const storage = Number(f.storage);
     if (!f.name.trim()) return setErr('Give the plan a name.');
-    if (price !== null && !(price >= 0)) return setErr('Enter the price as a number, or leave it empty.');
-    if (year !== null && !(year >= 0)) return setErr('Enter the price a year as a number, or leave it empty.');
-    if (year !== null && price === null) return setErr('Enter the price a month too.');
-    if (year !== null && price !== null && year > price * 12) return setErr('A year can’t cost more than twelve months.');
-    if (base !== null && !(Number.isInteger(base) && base > 0)) return setErr('Enter how many people the price covers as a whole number, or leave it empty.');
-    if ((more !== null && !(more >= 0)) || (moreYear !== null && !(moreYear >= 0))) return setErr('Enter the price for each extra person as a number.');
-    if (base !== null && (price === null) !== (more === null)) return setErr('Enter both prices: for the first people, and for each extra person.');
-    if (moreYear !== null && more !== null && moreYear > more * 12) return setErr('A year can’t cost more than twelve months.');
+    if (month.some((x) => x !== null && !(x >= 0))) return setErr('Enter the price as a number, or leave it empty.');
+    if (m1 === null && month[3] !== null) return setErr('Enter the price for 1 month too.');
+    if (month.some((x, k) => k > 0 && x! > month[k - 1]!)) return setErr('A longer commitment can’t cost more a month than a shorter one.');
+    if (least !== null && !(Number.isInteger(least) && least > 0)) return setErr('Enter the fewest people as a whole number, or leave it empty.');
     if (people !== null && !(Number.isInteger(people) && people > 0)) return setErr('Enter the most people as a whole number, or leave it empty for no limit.');
     if (!(Number.isInteger(storage) && storage > 0)) return setErr('Enter the storage in whole GB.');
-    void onSave({ ...plan, id: plan.id, name: f.name.trim(), summary: f.summary.trim(), priceMonth: price, priceYear: year, basePeople: base, extraMonth: base === null ? null : more, extraYear: base === null ? null : moreYear, maxPeople: people, storageGb: storage, listed: f.listed });
+    void onSave({ ...plan, id: plan.id, name: f.name.trim(), summary: f.summary.trim(), prices: m1 === null ? null : { 1: m1, 3: month[1]!, 6: month[2]!, 12: month[3]! }, minPeople: least, maxPeople: people, storageGb: storage, listed: f.listed });
   };
   return (
     <form className="of planf" onSubmit={submit} noValidate aria-label={`${plan.name} plan`}>
       <div className="of-r">
         <label>Name<input value={f.name} maxLength={40} onChange={set('name')} /></label>
-        <label>Price covers (people)<input inputMode="numeric" placeholder="Everyone" value={f.base} onChange={set('base')} /></label>
-        <label>Price a month ({currency})<input inputMode="decimal" placeholder="Not set" value={f.price} onChange={set('price')} /></label>
-        <label>Price a year, paid at once ({currency})<input inputMode="decimal" placeholder="12 × the month" value={f.year} onChange={set('year')} /></label>
-        {f.base.trim() ? <>
-          <label>Each extra person, a month ({currency})<input inputMode="decimal" placeholder="Not set" value={f.more} onChange={set('more')} /></label>
-          <label>Each extra person, a year ({currency})<input inputMode="decimal" placeholder="12 × the month" value={f.moreYear} onChange={set('moreYear')} /></label>
-        </> : null}
+        <label>Fewest people paid for<input inputMode="numeric" placeholder="One price for all" value={f.least} onChange={set('least')} /></label>
+        <label>A month, by the month ({currency})<input inputMode="decimal" placeholder="Not set" value={f.m1} onChange={set('m1')} /></label>
+        <label>A month, for 3 months ({currency})<input inputMode="decimal" placeholder="The same" value={f.m3} onChange={set('m3')} /></label>
+        <label>A month, for 6 months ({currency})<input inputMode="decimal" placeholder="The same" value={f.m6} onChange={set('m6')} /></label>
+        <label>A month, for a year ({currency})<input inputMode="decimal" placeholder="The same" value={f.m12} onChange={set('m12')} /></label>
         <label>Most people<input inputMode="numeric" placeholder="No limit" value={f.people} onChange={set('people')} /></label>
         <label>Files (GB)<input inputMode="numeric" value={f.storage} onChange={set('storage')} /></label>
       </div>
@@ -118,7 +113,7 @@ export function SellerForm({ settings, onSave }: { settings: PlatformSettings; o
         <label>Name on the Orange account<input {...field('orangeName')} /></label>
       </div>
       <label>Bank account (optional)<textarea className="area" rows={2} {...field('bank', 300)} /></label>
-      <p className="set-p">Never put a password or PIN here: clients see all of this. Ask your accountant which VAT rate applies to you.</p>
+      <p className="set-p">Never put a password or PIN here: clients see all of this. Leave VAT at 0 as long as your company can’t collect it.</p>
       {err ? <p className="form-err" role="alert">{err}</p> : null}
       <button type="submit" className="btn btn-primary btn-sm">Save invoice details</button>
     </form>

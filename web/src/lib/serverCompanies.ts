@@ -12,8 +12,8 @@ export function camel<T>(v: unknown): T {
 }
 
 export const planRow = (p: Plan) => ({
-  id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, price_year: p.priceYear ?? null, base_people: p.basePeople ?? null,
-  extra_month: p.extraMonth ?? null, extra_year: p.extraYear ?? null, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true,
+  id: p.id, name: p.name, summary: p.summary, prices: p.prices, min_people: p.minPeople ?? null,
+  max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true,
 });
 
 export function createServerCompanies(api: ServerApi, accept: (a: SignInAnswer) => void): CompaniesApi {

@@ -147,11 +147,12 @@ export function createDemoCompanies(host: DemoHost) {
       await host.wait();
       return change((s) => {
         const c = mine(s, workspaceId);
+        if (![1, 3, 6, 12].includes(o.months)) throw new Error('Choose 1, 3, 6 or 12 months.');
         const p = must(s.plans.find((x) => x.id === o.plan), 'Choose a plan.');
         const places = placesFor(p, must(o.people, 'Enter how many people will use EA Meet.'));
         if (places < peopleIn(c.id).size) throw new Error(`You already have ${peopleIn(c.id).size} people. Order at least that many.`);
         if (p.maxPeople !== null && places > p.maxPeople) throw new Error(`${p.name} covers up to ${p.maxPeople} people. Choose a bigger plan.`);
-        const amount = o.months === 12 ? priceFor(p, places, true) : p.priceMonth === null ? null : priceFor(p, places)! * o.months;
+        const amount = priceFor(p, places, o.months);
         if (amount === null) throw new Error(`The price for ${p.name} isn’t set yet. Contact EA Meet for a quote.`);
         if (c.orders.some((x) => x.status === 'open' && x.clientReference)) throw new Error('We are checking your last payment. You can order again when that is done.');
         if (o.billing) c.billing = o.billing;

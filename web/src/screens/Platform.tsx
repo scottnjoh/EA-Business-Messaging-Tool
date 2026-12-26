@@ -29,7 +29,7 @@ export function PlatformPage() {
   if (!d) return <ManageLayout title="Platform">{err ? <p className="form-err" role="alert">{err}</p> : <p role="status">Loading…</p>}</ManageLayout>;
   const waiting = d.companies.flatMap((c) => c.orders.filter((o) => o.status === 'open').map((o) => ({ c, o })));
   const clients = d.companies.filter((c) => !c.house);
-  const unpriced = d.plans.filter((p) => p.listed && p.priceMonth === null).length;
+  const unpriced = d.plans.filter((p) => p.listed && p.prices === null).length;
 
   return (
     <ManageLayout title="Platform" sub="Only you can open this page. You see each company’s numbers and orders, never its messages or files.">

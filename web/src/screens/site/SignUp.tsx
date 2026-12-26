@@ -1,16 +1,16 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { backend } from '../../lib/backend';
 import { DEMO_SIGN_IN_CODE } from '../../lib/demoBackend';
 import { errText, plural } from '../../lib/format';
-import { placesFor, planPrice } from '../../lib/plans';
+import { fewest, fitPlan, placesFor, planPrice } from '../../lib/plans';
 import { validateEmail, validateName, validateNewPassword } from '../../lib/validation';
+import { PeopleStepper } from '../../ui/PeopleStepper';
 import { Icon } from '../../ui/Icon';
 import { Field } from '../AuthLayout';
 import { DownloadStep } from '../GetApp';
 import { InvitePeople } from '../InvitePeople';
-import { SizePicker, sizeFor } from '../SizePicker';
 import { LegalLine } from './Legal';
 import { SiteLayout, useContact, useSite, useTitle } from './SiteLayout';
 
@@ -167,15 +167,16 @@ function CompanyStep({ onCreated }: { onCreated(ws: Made): void }) {
   const site = useSite();
   const plans = site && site !== 'error' ? site.plans : [];
   const currency = site && site !== 'error' ? site.currency : 'USD';
+  const least = fewest(plans);
   const trialDays = site && site !== 'error' ? site.trialDays : 0;
-  const [params] = useSearchParams();
   const [found, setFound] = useState<{ id: string; name: string }[]>([]);
   const [name, setName] = useState('');
   const [country, setCountry] = useState('');
-  const [size, setSize] = useState('');
-  const [chosen, setChosen] = useState(params.get('plan') ?? '');
+  const [asked, setSize] = useState<string | null>(null);
+  const size = asked ?? String(least); // starts at the fewest people
   const people = Number(size) || 1;
-  const plan = sizeFor(plans, people, chosen)?.id ?? '';
+  const fit = fitPlan(plans, people);
+  const plan = fit?.id ?? '';
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { void backend.companies.joinable().then(setFound, () => {}); }, []);
@@ -219,9 +220,12 @@ function CompanyStep({ onCreated }: { onCreated(ws: Made): void }) {
       <form onSubmit={create} noValidate>
         <Field id="su-co" label="Company name" icon="home" autoComplete="organization" value={name} onChange={(v) => { setName(v.slice(0, 60)); setErr(null); }} />
         <Field id="su-country" label="Country" icon="globe" autoComplete="country-name" value={country} onChange={(v) => setCountry(v.slice(0, 60))} />
-        <Field id="su-size" label="How many people will use EA Meet?" icon="users" inputMode="numeric" value={size} onChange={(v) => { setSize(v.replace(/\D/g, '').slice(0, 5)); setErr(null); }} />
-        <SizePicker plans={plans} people={people} value={plan} currency={currency} unlimited={site && site !== 'error' ? site.unlimitedFiles : false} name="su-plan" onPick={setChosen} />
-        {plans.find((p) => p.id === plan)?.server === 'own' ? <p className="hint">Your trial runs on the shared server. We contact you about setting up your own.</p> : null}
+        <div className="field">
+          <label htmlFor="su-size">How many people will use EA Meet?</label>
+          <PeopleStepper id="su-size" min={least} value={size} onChange={(v) => { setSize(v); setErr(null); }} />
+          {fit?.prices ? <p className="hint" role="status">{`After the trial: ${planPrice(fit, currency, people)}.`}</p> : null}
+        </div>
+        {fit?.server === 'own' ? <p className="hint">Your trial runs on the shared server. We contact you about setting up your own.</p> : null}
         {trialDays ? <p className="hint">Your {trialDays}-day free trial starts now, for up to {site && site !== 'error' ? site.trialPeople : 0} people. You pay nothing now, and your quote comes next.</p> : null}
         {err ? <p className="form-err" role="alert">{err}</p> : null}
         <button type="submit" className="btn btn-primary btn-block" disabled={busy || !plans.length}>{busy ? 'One moment…' : 'Create company'}</button>
@@ -238,7 +242,7 @@ function TeamStep({ ws }: { ws: Made }) {
     <>
       <h1>{ws.name} is ready</h1>
       <p>Invite your colleagues now, or do it later under Company and billing.</p>
-      {info && plan && plan.priceMonth ? (
+      {info && plan && plan.prices ? (
         <div className="quote">
           <h2>Your quote</h2>
           <p><b>{planPrice(plan, info.currency, ws.people)}</b><span>{`for ${plural(placesFor(plan, ws.people), 'person', 'people')}${info.unlimitedFiles ? ', with unlimited storage' : ''}`}{info.vatRate ? <> (before VAT)</> : null}</span></p>

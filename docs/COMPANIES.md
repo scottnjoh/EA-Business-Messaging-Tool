@@ -33,8 +33,8 @@ domain. People an admin removed can't come back this way.
 
 *Settings → Workspace → Platform*, or `https://your-address/#/platform`:
 
-- **Plans and prices:** the *Company* plan has a price for the first people (4) and a price for
-  each extra person, up to 100, by the month and, if you like, cheaper for a year paid at once.
+- **Plans and prices:** one price per person a month, which can be lower for clients that pay for
+  3, 6 or 12 months at once. At least 4 people are paid for, and up to 100 fit on the shared server.
   Larger companies ask you. A plan without a price can't be ordered. The
   [console](CONSOLE.md) offers starting prices in FCFA; one button puts them on the website.
 - **How to pay:** the text companies see on their order as long as your invoice details aren't
@@ -76,5 +76,5 @@ Every company shares the one server. With Wasabi its disk no longer sets the lim
 ([FILES.md](FILES.md)). Without one, files and backups share the disk, so add up the storage you
 sell before you sell it: [SERVER-SETUP.md](SERVER-SETUP.md), "How big a server".
 
-The rules are in `server/db/migrations/0015_companies.sql` and `0027_price_per_person_and_invoices.sql`, the emails and registration in
+The rules are in `server/db/migrations/0015_companies.sql` and `0027_price_per_person_and_invoices.sql` and `0029_price_per_person_by_commitment.sql`, the emails and registration in
 `server/src/companies.mjs`, and the tests in `server/test/companies.test.mjs`.

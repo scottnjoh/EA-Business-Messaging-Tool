@@ -10,8 +10,9 @@ import { Icon } from '../ui/Icon';
 import { HowToPay, ReportPayment } from './InvoicePaper';
 import { InvitePeople } from './InvitePeople';
 import { DomainJoin } from './site/SignUp';
-import { due, placesFor, priceFor, vatOn, yearSaves } from '../lib/plans';
-import { SizePicker, sizeFor } from './SizePicker';
+import { TERMS, due, eachFor, fewest, placesFor, priceFor, saves, termName, vatOn } from '../lib/plans';
+import { PeopleStepper } from '../ui/PeopleStepper';
+import { sizeFor } from './SizePicker';
 import { useSite, useTitle } from './site/SiteLayout';
 
 /** The plain frame of the two management pages (Company and billing, Platform). */
@@ -108,18 +109,19 @@ function OrderForm({ c, wsId, onDone }: { c: CompanyOverview; wsId: string; onDo
   const site = useSite();
   const info = site && site !== 'error' ? site : null;
   const plans = info?.plans ?? [];
-  const [planId, setPlanId] = useState(c.planId ?? '');
   const nav = useNavigate();
   const [asked] = useSearchParams(); // the number from the registration
   // Renewing starts from the number they paid for last, so that nobody loses places without noticing.
-  const [people, setPeople] = useState(String(Math.max(c.people, Number(asked.get('people')) || (c.orders.find((o) => o.status === 'paid')?.people ?? 0))));
+  const least = Math.max(fewest(plans), c.people);
+  const [typed, setPeople] = useState<string | null>(null);
+  const people = typed ?? String(Math.max(least, Number(asked.get('people')) || (c.orders.find((o) => o.status === 'paid')?.people ?? 0)));
   const [bill, setBill] = useState<Billing>({ name: c.billing?.name ?? c.name, address: c.billing?.address ?? '', niu: c.billing?.niu ?? '', rccm: c.billing?.rccm ?? '' });
   const [months, setMonths] = useState(12);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const n = Number(people);
   const valid = Number.isInteger(n) && n > 0;
-  const plan = sizeFor(plans, Math.max(valid ? n : 1, c.people), planId) ?? plans[0];
+  const plan = sizeFor(plans, Math.max(valid ? n : 1, c.people), c.planId ?? '') ?? plans[0];
   if (!plan || !info) return <p role="status">Loading…</p>;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -137,22 +139,20 @@ function OrderForm({ c, wsId, onDone }: { c: CompanyOverview; wsId: string; onDo
     }
   };
   const places = placesFor(plan, valid ? n : 1);
-  const month = priceFor(plan, places);
-  const net = month === null ? null : months === 12 ? priceFor(plan, places, true)! : month * months;
+  const net = priceFor(plan, places, months);
+  const saved = net === null ? 0 : priceFor(plan, places, 1)! * months - net; // against paying every month
   const vat = net === null ? 0 : vatOn(net, info.vatRate, info.currency);
   const field = (k: keyof Billing) => ({ value: bill[k] ?? '', onChange: (e: { target: { value: string } }) => setBill({ ...bill, [k]: e.target.value }) });
   return (
     <form onSubmit={submit} noValidate className="of">
       <div className="of-r">
-        <label>How many people?<input type="number" min={1} max={100000} value={people} onChange={(e) => { setPeople(e.target.value); setErr(null); }} /></label>
-        <label>Pay for<select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{[1, 3, 6].map((m) => <option key={m} value={m}>{plural(m, 'month')}</option>)}<option value={12}>{yearSaves(plan) ? `1 year, ${yearSaves(plan)}% cheaper` : '1 year'}</option></select></label>
+        <div className="of-n"><label htmlFor="of-people">How many people?</label><PeopleStepper id="of-people" min={least} value={people} onChange={(v) => { setPeople(v); setErr(null); }} /></div>
+        <label>Pay for<select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{TERMS.map((m) => <option key={m} value={m}>{saves(plan, m) ? `${termName(m)}, ${saves(plan, m)}% cheaper` : termName(m)}</option>)}</select></label>
       </div>
-      <SizePicker plans={plans} people={Math.max(valid ? n : 1, c.people)} value={plan.id} currency={info.currency} unlimited={info.unlimitedFiles} name="of-plan" yearly={months === 12} onPick={(id) => { setPlanId(id); setErr(null); }} />
-      {net === null || month === null ? (
+      {net === null ? (
         <p className="set-p">{info.contactEmail ? <>Write to <a className="link" href={`mailto:${info.contactEmail}`}>{info.contactEmail}</a> for the price of {plan.name}.</> : `The price of ${plan.name} isn’t published yet. Your trial works meanwhile.`}</p>
       ) : (
         <>
-          {plan.basePeople && n < plan.basePeople ? <p className="set-p">{`The price covers up to ${plan.basePeople} people.`}</p> : null}
           {c.invoicing ? (
             <fieldset className="bill">
               <legend>On the invoice</legend>
@@ -165,11 +165,11 @@ function OrderForm({ c, wsId, onDone }: { c: CompanyOverview; wsId: string; onDo
             </fieldset>
           ) : null}
           <dl className="of-sum">
-            <div><dt>{months === 12 ? `${plural(places, 'person', 'people')}, 1 year` : `${plural(places, 'person', 'people')}: ${money(month, info.currency)} × ${plural(months, 'month')}`}</dt><dd>{money(net, info.currency)}</dd></div>
+            <div><dt>{plan.minPeople ? `${plural(places, 'person', 'people')} × ${money(eachFor(plan, months)!, info.currency)} × ${plural(months, 'month')}` : `${plural(places, 'person', 'people')}, ${termName(months)}`}</dt><dd>{money(net, info.currency)}</dd></div>
             {vat ? <div><dt>{`VAT ${decimal(info.vatRate!)}%`}</dt><dd>{money(vat, info.currency)}</dd></div> : null}
             <div className="of-due"><dt>To pay</dt><dd>{money(net + vat, info.currency)}</dd></div>
           </dl>
-          {months === 12 && month * 12 > net ? <p className="set-p">You save {money(month * 12 - net, info.currency)} compared with twelve monthly payments.</p> : null}
+          {saved > 0 ? <p className="set-p">You save {money(saved, info.currency)} compared with paying every month.</p> : null}
           {err ? <p className="form-err" role="alert">{err}</p> : null}
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'One moment…' : c.invoicing ? 'Get my invoice' : 'Place order'}</button>
           <p className="hint" style={{ margin: '10px 0 0' }}>You see how to pay next, by mobile money or bank. Nothing is charged automatically.</p>

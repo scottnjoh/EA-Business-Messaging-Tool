@@ -14,7 +14,8 @@ show the "How to pay" text instead.
 
 Ask your accountant two things first:
 
-- **Which VAT rate you charge** (0 or 19.25 in December 2026). Prices are without VAT; the rate is
+- **Which VAT rate you charge** (0 or 19.25 in December 2026). Leave it at 0 as long as your company
+  can't collect VAT: then no page, order or invoice mentions it. Prices are without VAT; the rate is
   added on the invoice, and the price page says so.
 - **Whether your invoices must also go through the tax office's own invoicing system.** The tax
   office says a client can only deduct VAT with an invoice from that system. EA Meet isn't
@@ -23,7 +24,7 @@ Ask your accountant two things first:
 ## What happens
 
 1. The client registers. The last step shows their quote; the trial starts anyway.
-2. Under *Company and billing* they choose the number of people and months, fill in what must be on
+2. Under *Company and billing* they choose the number of people (from 4) and 1, 3, 6 or 12 months, fill in what must be on
    the invoice, and press **Get my invoice**. That is a **pro forma invoice** (`EAM-1001`), on the
    screen and by email, with how to pay.
 3. They pay by mobile money or bank, and enter the **reference** from the message on the invoice

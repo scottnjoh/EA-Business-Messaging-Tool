@@ -41,7 +41,7 @@ test('only the owner can do any of it', async () => {
   for (const a of ['overview', 'instances', 'client', 'onboard', 'resend', 'company', 'payment', 'paid', 'notes', 'rule', 'plan', 'settings']) assert.equal((await con(a, { id: owner.id }, zed)).status, 403, a);
   assert.equal((await con('constructor')).status, 400);
   await assert.rejects(s.rpc(zed.token, 'platform_set_auto_pause', { on_: true, days: 1 }), /Only the platform owner/);
-  await assert.rejects(s.rpc(zed.token, 'platform_record_payment', { co: owner.id, plan: 'company', people: 1, months: 1, amount: 0, reference: '' }), /not available/);
+  await assert.rejects(s.rpc(zed.token, 'platform_record_payment', { co: owner.id, plan: 'company', people: 1, months: 3, amount: 0, reference: '' }), /not available/);
 });
 
 test('onboarding makes the whole client in one go, works while registration is closed, and keeps the owner out', async () => {
@@ -78,8 +78,8 @@ test('onboarding refuses mistakes and leaves nothing behind', async () => {
     [{ admin: { name: '', email: 'a@b.com' } }, /admin’s name/], [{ admin: { name: 'Me', email: 'OWNER@house.com' } }, /not yours/], [{ colleagues: ['x@y.com', 'bad address'] }, /not a valid email/],
     [{ channels: ['Bad Name'] }, /Channel names/], [{ trialDays: 16 }, /15 days at most/], [{ trialDays: 'x' }, /numbers/], [{ colleagues: [{ a: 1 }] }, /Bad request/],
     [{ payment: { people: 1, months: 2, amount: 5 } }, /1, 3, 6 or 12/],
-    [{ plan: 'enterprise', payment: { people: 1, months: 1, amount: 5 }, colleagues: ['q1@new.com', 'q2@new.com'] }, /covers 1 people/],
-    [{ plan: 'enterprise', payment: { months: 1, amount: 5 } }, /how many people/],
+    [{ plan: 'enterprise', payment: { people: 1, months: 3, amount: 5 }, colleagues: ['q1@new.com', 'q2@new.com'] }, /covers 1 people/],
+    [{ plan: 'enterprise', payment: { months: 3, amount: 5 } }, /how many people/],
   ]) {
     const r = await con('onboard', { ...base, name: 'Fresh Co', admin: { name: 'New', email: 'new@new.com' }, ...change });
     assert.equal(r.status, 400, JSON.stringify(change));
@@ -122,14 +122,14 @@ test('activating and deactivating by hand', async () => {
   assert.match(mails('nina@nova.com').at(-1).subject, /is paused/);
   assert.equal((await client(nova)).pause_reason, 'manual');
   // A payment does not undo a pause made by hand.
-  await ok('payment', { id: nova, plan: 'business', people: 10, months: 1, amount: 50, reference: '' });
+  await ok('payment', { id: nova, plan: 'business', people: 10, months: 3, amount: 50, reference: '' });
   assert.equal((await client(nova)).state, 'suspended');
   await ok('company', { id: nova, do: 'resume' });
   assert.equal((await client(nova)).state, 'active');
   await s.rpc(nina.token, 'post_message', { conv: nina.chat, body: 'back' });
   const house = (await ok('overview')).clients.find((c) => c.house);
   assert.equal((await con('company', { id: house.id, do: 'pause' })).status, 400);
-  assert.equal((await con('payment', { id: house.id, plan: 'starter', people: 5, months: 1, amount: 5 })).status, 400);
+  assert.equal((await con('payment', { id: house.id, plan: 'starter', people: 5, months: 3, amount: 5 })).status, 400);
 });
 
 test('unpaid clients are paused by themselves only when that is on, after the agreed days, and paying brings them back', async () => {
@@ -159,7 +159,7 @@ test('unpaid clients are paused by themselves only when that is on, after the ag
   assert.equal((await client(nova)).state, 'ended');
   await late(6);
   await check();
-  await ok('payment', { id: nova, plan: 'business', people: 10, months: 1, amount: 50, reference: 'BANK 1' });
+  await ok('payment', { id: nova, plan: 'business', people: 10, months: 3, amount: 50, reference: 'BANK 1' });
   c = await client(nova);
   assert.deepEqual([c.state, c.payment, c.pause_reason], ['active', 'paid', null], 'paying activates them at once');
   await s.rpc(nina.token, 'post_message', { conv: nina.chat, body: 'thanks' });
@@ -199,10 +199,10 @@ test('numbers for the overview, the server and the three instances', async () =>
 
 test('plans and settings can be changed from the console', async () => {
   const o = await ok('overview');
-  await ok('plan', { plan: { ...o.plans[0], price_month: 4, extra_month: 1 } });
+  await ok('plan', { plan: { ...o.plans[0], prices: { 1: 4 } } });
   await ok('settings', { settings: { ...o.settings, currency: 'XAF', server_people: undefined, server_gb: 200 } });
   const after = await ok('overview');
-  assert.deepEqual([after.plans[0].price_month, after.settings.currency, after.settings.auto_pause], [4, 'XAF', true]);
+  assert.deepEqual([after.plans[0].prices[1], after.settings.currency, after.settings.auto_pause], [4, 'XAF', true]);
   assert.deepEqual([after.room.people, after.room.gb], [50, 200], 'what isn’t sent stays');
 });
 

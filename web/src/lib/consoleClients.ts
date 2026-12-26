@@ -167,7 +167,7 @@ const base = (id: string, name: string, x: Partial<ConsoleClient>): ConsoleClien
   planId: 'company', plan: 'Company', people: 14, peopleLimit: 20, storageUsed: 1.4e9, storageGb: null, contact: `admin@${id}.example`, contactName: 'Company admin', lastDay: dayAt(0),
   active7: 11, active30: 13, messages7: 420, messages30: 1730, calls30: 38, minutes30: 910, openOrder: null, setup: { ...allDone }, ...x,
 });
-const demoOrder = (n: number, x: Partial<Order>): Order => ({ id: `o${n}`, number: `EA-${1000 + n}`, plan: 'Company', people: 20, months: 3, unitPrice: 39000, currency: 'XAF', amount: 117000, status: 'paid', reference: 'Bank transfer', createdAt: at(-20), paidAt: at(-19), paidUntil: at(70), ...x });
+const demoOrder = (n: number, x: Partial<Order>): Order => ({ id: `o${n}`, number: `EA-${1000 + n}`, plan: 'Company', people: 20, months: 3, unitPrice: 43000, currency: 'XAF', amount: 129000, status: 'paid', reference: 'Bank transfer', createdAt: at(-20), paidAt: at(-19), paidUntil: at(70), ...x });
 
 function seed() {
   const clients: ConsoleClient[] = [
@@ -176,14 +176,14 @@ function seed() {
     base('mbalmayo', 'Mbalmayo Clinic', { contactName: 'Dr Ruth Ngo', size: '51-200', people: 41, peopleLimit: 45, active7: 33, active30: 39, messages7: 960, messages30: 3900, calls30: 71, minutes30: 1480, endsAt: at(5) }),
     base('savane', 'Savane Foods', { contactName: 'Ibrahim Sali', state: 'ended', payment: 'overdue', endsAt: at(-4), people: 9, active7: 6, active30: 8, messages7: 80, messages30: 510, calls30: 9, minutes30: 120 }),
     base('atlas', 'Atlas Studio', { contactName: 'Lea Mbarga', size: '1-10', createdAt: at(-9), state: 'trial', payment: 'trial', endsAt: at(21), people: 4, peopleLimit: 10, storageGb: 1, storageUsed: 6e7, active7: 3, active30: 3, messages7: 46, messages30: 46, calls30: 0, minutes30: 0,
-      openOrder: demoOrder(7, { plan: 'Company', people: 10, months: 1, amount: 19000, unitPrice: 19000, clientReference: 'MP261226.0912.A48213', clientPaidFrom: '677 00 00 00', clientSaidAt: at(-0.1), status: 'open', reference: null, paidAt: null, paidUntil: null, createdAt: at(-1) }), setup: { ...allDone, call: false, paid: false } }),
+      openOrder: demoOrder(7, { plan: 'Company', people: 10, months: 3, amount: 64500, unitPrice: 21500, clientReference: 'MP261226.0912.A48213', clientPaidFrom: '677 00 00 00', clientSaidAt: at(-0.1), status: 'open', reference: null, paidAt: null, paidUntil: null, createdAt: at(-1) }), setup: { ...allDone, call: false, paid: false } }),
     base('douala', 'Douala Print', { contactName: 'Eric Fotso', state: 'suspended', payment: 'overdue', pauseReason: 'unpaid', endsAt: at(-18), people: 7, active7: 0, active30: 4, messages7: 0, messages30: 60, calls30: 1, minutes30: 12, lastDay: dayAt(-11) }),
   ];
   return {
     clients,
     settings: { signupOpen: true, trialDays: 15, trialPeople: 25, trialGb: 1, currency: 'XAF', paymentInstructions: '', contactEmail: '', autoPause: true, graceDays: 7, serverPeople: 250, serverGb: 80 } as ConsoleSettings,
     plans: DEMO_PLANS(),
-    orders: { kribi: [demoOrder(3, {})], mbalmayo: [demoOrder(2, { people: 45, months: 6, amount: 534000, paidUntil: at(5) })], savane: [demoOrder(1, { paidUntil: at(-4) })] } as Record<string, Order[]>,
+    orders: { kribi: [demoOrder(3, {})], mbalmayo: [demoOrder(2, { people: 45, months: 6, amount: 567000, unitPrice: 94500, paidUntil: at(5) })], savane: [demoOrder(1, { paidUntil: at(-4) })] } as Record<string, Order[]>,
     invited: {} as Record<string, string[]>,
   };
 }
@@ -267,7 +267,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
     case 'notes': if (c) c.notes = String(b.notes); return { ok: true };
     case 'resend': return { ok: true };
     case 'rule': Object.assign(store.settings, { autoPause: b.on, graceDays: b.days }); return { ok: true };
-    case 'plan': { const p = b.plan as Record<string, unknown>; Object.assign(plan(p.id), { name: p.name, summary: p.summary, priceMonth: p.price_month, priceYear: p.price_year, basePeople: p.base_people, extraMonth: p.extra_month, extraYear: p.extra_year, maxPeople: p.max_people, storageGb: p.storage_gb, listed: p.listed }); return { ok: true }; }
+    case 'plan': { const p = b.plan as Record<string, unknown>; Object.assign(plan(p.id), { name: p.name, summary: p.summary, prices: p.prices, minPeople: p.min_people, maxPeople: p.max_people, storageGb: p.storage_gb, listed: p.listed }); return { ok: true }; }
     case 'settings': { const s = b.settings as Record<string, unknown>; Object.assign(store.settings, { signupOpen: s.signup_open, trialDays: s.trial_days, trialPeople: s.trial_people, trialGb: s.trial_gb, currency: s.currency, paymentInstructions: s.payment_instructions, contactEmail: s.contact_email, serverPeople: s.server_people, serverGb: s.server_gb }); return { ok: true }; }
     default: throw new Error('Unknown action');
   }

@@ -33,18 +33,15 @@ export interface Workspace {
 /** trial and active: everything works. ended: no new people or files. suspended: read only. */
 export type CompanyState = 'active' | 'trial' | 'ended' | 'suspended';
 
-/** A plan companies can choose. Price per company per month; null = not decided yet ("ask us"). */
+/** What companies pay for. */
 export interface Plan {
   id: string;
   name: string;
   summary: string;
-  priceMonth: number | null;
-  /** For a year paid at once; empty = twelve times the monthly price. */
-  priceYear?: number | null;
-  /** The price covers this many people; each one more costs extraMonth or extraYear. Null = one price whatever the number. */
-  basePeople?: number | null;
-  extraMonth?: number | null;
-  extraYear?: number | null;
+  /** The price of one month when 1, 3, 6 or 12 months are paid at once; per person when minPeople is set. Null = not decided yet ("ask us"). */
+  prices: Record<number, number> | null;
+  /** At least this many people are paid for. Null = one price for the whole company (the fixed sizes from before). */
+  minPeople?: number | null;
   maxPeople: number | null;
   storageGb: number;
   /** A place on the shared server, or a server of their own (by agreement). */

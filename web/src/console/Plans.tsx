@@ -13,7 +13,7 @@ export function PlansPage({ o, run }: { o: ConsoleOverview; run: Run }) {
   const [old, setOld] = useState(false);
   const waiting = o.clients.filter((c) => c.openOrder);
   const save = (f: () => Promise<unknown>, done: string) => run(f, done).then(() => undefined);
-  const unpriced = o.plans.filter((p) => p.listed && p.priceMonth === null).length;
+  const unpriced = o.plans.filter((p) => p.listed && p.prices === null).length;
   return (
     <>
       <div className="con-title"><h1>Plans and payments</h1></div>
@@ -23,10 +23,10 @@ export function PlansPage({ o, run }: { o: ConsoleOverview; run: Run }) {
       <Rule on={o.settings.autoPause} days={o.settings.graceDays} run={run} />
       <Room o={o} run={run} />
       <section className="panel" aria-label="Prices"><h2>Prices</h2>
-        <p className="set-p">The price covers the first few people, and each extra person adds a little. Prices are before VAT. A year paid at once can be cheaper.</p>
+        <p className="set-p">One price per person, for at least so many people. No VAT is added while the VAT rate is 0. A longer commitment can cost less a month.</p>
         {unpriced ? <p className="set-p">{plural(unpriced, 'plan')} without a price {unpriced === 1 ? 'shows' : 'show'} “Ask for a price” on the website.</p> : null}
         <Suggested o={o} run={run} />
-        {[...o.plans].sort((a, b) => Number(b.listed !== false) - Number(a.listed !== false)).filter((p) => p.listed !== false || old).map((p) => <PlanForm key={`${p.id}-${p.priceMonth}-${p.priceYear}-${p.extraMonth}-${p.extraYear}`} plan={p} currency={o.settings.currency} onSave={(x) => save(() => clientsApi.savePlan(x), `${x.name} saved.`)} />)}
+        {[...o.plans].sort((a, b) => Number(b.listed !== false) - Number(a.listed !== false)).filter((p) => p.listed !== false || old).map((p) => <PlanForm key={`${p.id}-${JSON.stringify(p.prices)}-${p.minPeople}`} plan={p} currency={o.settings.currency} onSave={(x) => save(() => clientsApi.savePlan(x), `${x.name} saved.`)} />)}
         {o.plans.some((p) => p.listed === false) ? <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 14 }} onClick={() => setOld(!old)}>{old ? 'Hide plans you no longer sell' : 'Show plans you no longer sell'}</button> : null}
       </section>
       <section className="panel" aria-label="Invoices"><h2>Your details on invoices</h2>
@@ -101,14 +101,14 @@ export function Given({ label, given, of, unit }: { label: string; given: number
 /** Starting prices, shown until any price is set. Nothing is saved before the button is pressed. */
 function Suggested({ o, run }: { o: ConsoleOverview; run: Run }) {
   const list = o.plans.filter((p) => p.id in SUGGESTED_XAF);
-  if (!list.length || o.plans.some((p) => p.priceMonth !== null)) return null;
+  if (!list.length || o.plans.some((p) => p.prices !== null)) return null;
   const save = async () => {
     await clientsApi.saveSettings({ ...o.settings, currency: 'XAF' }); // first, so no price ever shows in another currency
     for (const p of list) await clientsApi.savePlan({ ...p, ...SUGGESTED_XAF[p.id] });
   };
   return (
     <div className="set-row con-sugg">
-      <span><b>Suggested starting prices</b><small>{list.map((p) => { const x = SUGGESTED_XAF[p.id]; return `${money(x.priceMonth!, 'XAF')} a month for up to ${p.basePeople} people, then ${money(x.extraMonth!, 'XAF')} for each extra person. By the year: ${money(x.priceYear!, 'XAF')}, then ${money(x.extraYear!, 'XAF')}`; }).join('. ')}. Before VAT.</small></span>
+      <span><b>Suggested starting prices</b><small>{list.map((p) => { const x = SUGGESTED_XAF[p.id].prices!; return `Per person a month: ${money(x[1], 'XAF')} by the month, ${money(x[3], 'XAF')} for 3 months, ${money(x[6], 'XAF')} for 6 months, ${money(x[12], 'XAF')} for a year. At least ${p.minPeople} people`; }).join('. ')}.</small></span>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Show these prices on the website now, in FCFA? You can change them any time.')) void run(save, 'Prices saved. They are on the website now.'); }}>Use these prices</button>
     </div>
   );

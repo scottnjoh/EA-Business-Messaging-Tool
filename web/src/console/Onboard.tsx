@@ -126,7 +126,7 @@ export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onD
                 <label>Free trial, days (15 at most)<input inputMode="numeric" value={f.trialDays} onChange={(e) => set({ trialDays: e.target.value })} /></label>
               </div>
             )}
-            {!f.paid && plan ? <p className="set-p">The free trial covers up to {room} people. After it: {plan.name}, {plan.priceMonth === null ? 'no price set yet' : planPrice(plan, o.settings.currency, users).replace('Free', 'free')}.</p> : null}
+            {!f.paid && plan ? <p className="set-p">The free trial covers up to {room} people. After it: {plan.name}, {plan.prices === null ? 'no price set yet' : planPrice(plan, o.settings.currency, users).replace('Free', 'free')}.</p> : null}
           </> : null}
           {step === 2 ? <>
             <div className="of-r">

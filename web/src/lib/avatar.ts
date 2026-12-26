@@ -3,14 +3,14 @@
  * in the same order, so the demo people look exactly as designed.
  */
 export const AVATAR_COLORS: ReadonlyArray<readonly [string, string]> = [
-  ['#F26B4A', '#FF9270'],
+  ['#D9594C', '#E8877C'],
   ['#B5677D', '#D98FA3'],
   ['#5B8BA8', '#86B1CA'],
   ['#E9A23B', '#F5C371'],
   ['#7A9E7E', '#9FC2A2'],
   ['#8E6BB0', '#B497D1'],
-  ['#4E413B', '#7C6A61'],
-  ['#C25B3F', '#E38463'],
+  ['#2B2F36', '#5C6370'],
+  ['#A8483D', '#CF7F75'],
   ['#3F8F8A', '#6DB8B2'],
 ];
 

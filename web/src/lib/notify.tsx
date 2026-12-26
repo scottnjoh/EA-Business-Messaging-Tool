@@ -7,13 +7,15 @@ import { useAuth } from './auth';
 import { useCalls } from './calls';
 import { useChat } from './chat';
 import { conversationTitle, messagePreview } from './chatRules';
+import { appInFront, incomingCallAttention, showDesktopAlert } from './desktop';
+import { useLater } from './later';
 import { meetingIsOn, useMeetings } from './meetings';
 import { getPrefs } from './prefs';
 import type { Conversation, Message, Profile } from './types';
 
 export interface FeedItem {
   id: string;
-  kind: 'mention' | 'missed' | 'meeting';
+  kind: 'mention' | 'missed' | 'meeting' | 'reminder';
   at: string;
   title: string;
   body: string;
@@ -47,6 +49,7 @@ export function useNotificationFeed() {
   const chat = useChat();
   const calls = useCalls();
   const { meetings } = useMeetings();
+  const { saved } = useLater();
   const meId = me?.id ?? '';
   const seenKey = `parley.notif.seen.${meId}`;
   const [seenAt, setSeenAt] = useState(() => localStorage.getItem(seenKey) ?? '');
@@ -93,8 +96,13 @@ export function useNotificationFeed() {
         body: `${mins > 0 ? `Starts in ${mins} min` : 'Happening now'} · ${title(m.conversationId)}`, conversationId: m.conversationId, personId: null, meetingId: m.id,
       });
     }
+    for (const { message: m, remindAt } of saved) {
+      const at = remindAt ? new Date(remindAt).getTime() : Infinity;
+      if (!remindAt || at > now || now - at > WEEK || !title(m.conversationId)) continue;
+      out.push({ id: `r:${m.id}:${remindAt}`, kind: 'reminder', at: remindAt, title: `Reminder: message from ${m.authorId === meId ? 'you' : name(m.authorId)}`, body: messagePreview(m), conversationId: m.conversationId, personId: null, messageId: m.id });
+    }
     return out.sort((a, b) => b.at.localeCompare(a.at));
-  }, [me, meId, people, chat.messages, chat.conversations, calls.calls, meetings, now]);
+  }, [me, meId, people, chat.messages, chat.conversations, calls.calls, meetings, saved, now]);
 
   const unseen = items.filter((i) => i.at > seenAt).length;
   const markSeen = () => {
@@ -129,6 +137,8 @@ export function chime() {
 }
 
 function desktopAlert(title: string, body: string, tag: string, onClick: () => void) {
+  // The desktop app shows a Windows alert; a browser uses its own alerts, as before.
+  if (showDesktopAlert(title, body, onClick)) return;
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   try {
     const n = new Notification(title, { body, tag, icon: './icons/icon-192.png' });
@@ -143,11 +153,12 @@ function desktopAlert(title: string, body: string, tag: string, onClick: () => v
 }
 
 /** Watches for new messages, calls and meetings and alerts you as Settings says. Renders nothing. */
-export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: string): void }) {
+export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: string, messageId?: string): void }) {
   const { me, people } = useAuth();
   const chat = useChat();
   const calls = useCalls();
   const { meetings } = useMeetings();
+  const { saved } = useLater();
   const seen = useRef<Set<string> | null>(null);
   const openRef = useRef(onOpenConversation);
   openRef.current = onOpenConversation;
@@ -167,10 +178,10 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
       seen.current.add(m.id);
       const c = chat.conversations.find((x) => x.id === m.conversationId);
       if (!c || !shouldAlert(m, c, me, prefs.notify)) continue;
-      const looking = document.visibilityState === 'visible' && chat.activeId === c.id;
+      const looking = appInFront() && chat.activeId === c.id;
       if (looking) continue;
       sound = true;
-      if (document.visibilityState !== 'visible') {
+      if (!appInFront()) {
         const who = people.find((p) => p.id === m.authorId)?.fullName ?? 'Someone';
         const where = c.kind === 'dm' ? who : `${who} in ${c.kind === 'channel' ? '#' : ''}${conversationTitle(c, me.id, people)}`;
         desktopAlert(where, messagePreview(m), `msg-${c.id}`, () => openRef.current(c.id));
@@ -185,10 +196,24 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
     const call = calls.incoming;
     if (!call || !me || rung.current === call.id) return;
     rung.current = call.id;
-    if (document.visibilityState === 'visible' || getPrefs().notify === 'none') return;
+    if (appInFront()) return;
+    // Desktop app: bring the window back from the tray so the ringing call can be answered.
+    incomingCallAttention();
+    if (getPrefs().notify === 'none') return;
     const who = people.find((p) => p.id === call.startedBy)?.fullName ?? 'Someone';
     desktopAlert(`${who} is calling`, 'Open EA Meet to answer.', `call-${call.id}`, () => {});
   }, [calls.incoming, me, people]);
+
+  // A guest asks to join the call you're in.
+  const asked = useRef<Set<string>>(new Set());
+  const waiting = calls.currentCall?.guests?.filter((g) => g.state === 'waiting');
+  useEffect(() => {
+    const fresh = (waiting ?? []).filter((g) => !asked.current.has(g.id));
+    if (!fresh.length) return;
+    fresh.forEach((g) => asked.current.add(g.id));
+    if (getPrefs().sounds) chime();
+    if (!appInFront()) desktopAlert(`${fresh[0].name} wants to join the call`, 'Open EA Meet to let them in.', `guest-${fresh[0].id}`, () => {});
+  }, [waiting]);
 
   // Meeting reminders, five minutes before.
   useEffect(() => {
@@ -209,6 +234,28 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
     const t = window.setInterval(check, 30_000);
     return () => window.clearInterval(t);
   }, [meetings, me]);
+
+  // Reminders on saved messages.
+  useEffect(() => {
+    if (!me) return;
+    const check = () => {
+      const now = Date.now();
+      for (const { message: m, remindAt } of saved) {
+        const at = remindAt ? new Date(remindAt).getTime() : Infinity;
+        const key = `parley.reminded.${m.id}.${remindAt}`;
+        // Late by up to a day still counts: the app may have been closed at the time.
+        if (at > now || now - at > 864e5 || localStorage.getItem(key)) continue;
+        localStorage.setItem(key, '1');
+        if (getPrefs().notify === 'none') continue;
+        if (getPrefs().sounds) chime();
+        const who = m.authorId === me.id ? 'you' : people.find((p) => p.id === m.authorId)?.fullName ?? 'someone';
+        desktopAlert(`Reminder: message from ${who}`, messagePreview(m), `remind-${m.id}`, () => openRef.current(m.conversationId, m.id));
+      }
+    };
+    check();
+    const t = window.setInterval(check, 15_000);
+    return () => window.clearInterval(t);
+  }, [saved, me, people]);
 
   return null;
 }

@@ -8,6 +8,7 @@ import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
 import { Attachments } from './Files';
 import { Composer } from './Composer';
+import { RemindModal } from './Later';
 import { ForwardModal, MoreMenu, useFlash, useMessageActions } from './MessageActions';
 
 /** One message in the design's ".msg" style, with hover actions (react, reply, edit, delete). */
@@ -31,6 +32,7 @@ export function MessageItem({
   const [picker, setPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [forwarding, setForwarding] = useState(false);
+  const [reminding, setReminding] = useState(false);
   const { flash, node: flashNode } = useFlash();
   const author = people.find((p) => p.id === m.authorId);
   const mine = m.authorId === me?.id;
@@ -44,6 +46,7 @@ export function MessageItem({
     onEdit: mine ? () => setEditing(true) : undefined,
     onDelete: () => setConfirmDelete(true),
     onForward: () => setForwarding(true),
+    onRemind: () => setReminding(true),
     onDone: flash,
   });
 
@@ -131,6 +134,7 @@ export function MessageItem({
         ) : null}
       </div>
       {forwarding ? <ForwardModal m={m} onClose={() => setForwarding(false)} onDone={flash} /> : null}
+      {reminding ? <RemindModal m={m} onClose={() => setReminding(false)} onDone={flash} /> : null}
       {flashNode}
     </article>
   );

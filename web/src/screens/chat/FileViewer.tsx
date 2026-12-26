@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
-import { viewerKind, type ViewerKind } from '../../lib/files';
+import { extension, viewerKind, type ViewerKind } from '../../lib/files';
 import type { FileMeta } from '../../lib/types';
 
 /**
@@ -32,9 +32,9 @@ export function FileViewer({ f, url }: { f: FileMeta; url: string }) {
   if (failed) return <NoPreview text="Couldn’t load this file. Try again, or download it." />;
   if (!blob) return <p className="muted">Loading…</p>;
   switch (kind) {
-    case 'image': return <ObjectUrl blob={blob}>{(u) => <img src={u} alt={f.name} />}</ObjectUrl>;
-    case 'audio': return <ObjectUrl blob={blob}>{(u) => <audio src={u} controls className="pv-audio" />}</ObjectUrl>;
-    case 'video': return <ObjectUrl blob={blob}>{(u) => <video src={u} controls playsInline className="pv-video" />}</ObjectUrl>;
+    case 'image': return <ObjectUrl blob={blob}>{(u) => <Media kind="image" src={u} name={f.name} />}</ObjectUrl>;
+    case 'audio': return <ObjectUrl blob={blob}>{(u) => <Media kind="audio" src={u} name={f.name} />}</ObjectUrl>;
+    case 'video': return <ObjectUrl blob={blob}>{(u) => <Media kind="video" src={u} name={f.name} />}</ObjectUrl>;
     case 'pdf': return <PdfView blob={blob} />;
     case 'text': return <TextView blob={blob} />;
     case 'docx': return <DocxView blob={blob} />;
@@ -42,9 +42,27 @@ export function FileViewer({ f, url }: { f: FileMeta; url: string }) {
   }
 }
 
+const TYPES: Record<string, string> = { mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', heic: 'image/heic', heif: 'image/heif' };
 function realType(f: FileMeta, kind: ViewerKind): string {
   if (f.mime && f.mime !== 'application/octet-stream') return f.mime;
+  const known = TYPES[extension(f.name)]; // iPhones only play what says what it is
+  if (known) return known;
   return kind === 'pdf' ? 'application/pdf' : kind === 'text' ? 'text/plain' : 'application/octet-stream';
+}
+
+/** Not every device knows every format (an iPhone video on Windows, for example): say so, instead of an empty black box. */
+function Media({ kind, src, name }: { kind: 'image' | 'audio' | 'video'; src: string; name: string }) {
+  const [bad, setBad] = useState(false);
+  const [noPicture, setNoPicture] = useState(false);
+  if (bad) return <NoPreview text="This device can’t open this format here. Download it to open it with another app." />;
+  if (kind === 'image') return <img src={src} alt={name} onError={() => setBad(true)} />;
+  if (kind === 'audio') return <audio src={src} controls className="pv-audio" aria-label={name} onError={() => setBad(true)} />;
+  return (
+    <>
+      <video src={src} controls playsInline className="pv-video" aria-label={name} onError={() => setBad(true)} onLoadedMetadata={(e) => setNoPicture(!e.currentTarget.videoWidth)} />
+      {noPicture ? <NoPreview text="Only the sound plays on this device. Download the video to see the picture." /> : null}
+    </>
+  );
 }
 
 function NoPreview({ text }: { text: string }) {

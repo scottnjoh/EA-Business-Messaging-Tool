@@ -10,7 +10,7 @@ import { messagePreview } from '../lib/chatRules';
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  window.location.hash = '';
+  window.location.hash = '#/login';
 });
 afterEach(cleanup);
 

@@ -1,4 +1,5 @@
 import type { Conversation, Message, Profile } from './types';
+import { count, locale, tr } from './i18n';
 
 /** Same limit as the database check constraint. */
 export const MAX_MESSAGE_LENGTH = 4000;
@@ -49,33 +50,38 @@ export function threadIndex(messages: Message[]): Map<string, Message[]> {
   return map;
 }
 
+/** 0 today, 1 yesterday… by the calendar. */
+export function daysAgo(iso: string, now = new Date()): number {
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  return Math.round((start(now) - start(new Date(iso))) / 864e5);
+}
+
 /** "Today", "Yesterday" or "Monday 7 December" for day dividers. */
 export function dayLabel(iso: string, now = new Date()): string {
   const d = new Date(iso);
-  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = Math.round((start(now) - start(d)) / 864e5);
+  const diff = daysAgo(iso, now);
   if (diff === 0) return 'Today';
   if (diff === 1) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  return d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
 export function timeLabel(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return new Date(iso).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 }
 
 /** Short time for lists: "9:12" today, "Wed" this week, else "7 Dec". */
 export function listTime(iso: string, now = new Date()): string {
   const d = new Date(iso);
   const days = (now.getTime() - d.getTime()) / 864e5;
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  if (days < 6) return d.toLocaleDateString(undefined, { weekday: 'short' });
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+  if (days < 6) return d.toLocaleDateString(locale, { weekday: 'short' });
+  return d.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
 }
 
 /** "2 min ago", "3 h ago". */
 export function relative(iso: string, now = Date.now()): string {
   const s = Math.max(0, (now - new Date(iso).getTime()) / 1000);
-  if (s < 60) return 'just now';
+  if (s < 60) return tr('just now');
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   return `${Math.floor(s / 86400)} d ago`;
@@ -88,8 +94,7 @@ export function preview(body: string): string {
 
 /** "1 member", "3 members" ("person" becomes "people"). */
 export function plural(n: number, word: string): string {
-  if (n !== 1 && word === 'person') return `${n} people`;
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
+  return count(n, word, word === 'person' ? 'people' : `${word}s`);
 }
 
 /** One-line summary of a message for lists: its text, or its files when it has no text. */

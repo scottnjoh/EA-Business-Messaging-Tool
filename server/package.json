@@ -1,0 +1,14 @@
+{
+  "name": "ea-meet-server",
+  "private": true,
+  "version": "0.1.0",
+  "description": "EA Meet's own backend: accounts, chat, calls signalling, files and email, on plain PostgreSQL.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/main.mjs",
+    "migrate": "node cli.mjs migrate",
+    "check": "node cli.mjs check",
+    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\""
+  }
+}

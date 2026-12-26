@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
+import { useLater } from '../../lib/later';
 import { conversationTitle } from '../../lib/chatRules';
 import type { Conversation, Message } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
@@ -35,10 +36,11 @@ export type MessageAction = { id: string; label: string; icon: IconName; danger?
 
 /**
  * NEW (asked for): the message "⋯" menu items: copy message, copy link (when there is one),
- * forward, edit (yours), delete (yours, or anyone's if you're an admin of the group or channel).
+ * forward, save for later, remind me, edit (yours), delete (yours, or anyone's if you're an admin of the group or channel).
  */
-export function useMessageActions(m: Message, c: Conversation | undefined, opts: { onEdit?(): void; onDelete(): void; onForward(): void; onDone?(msg: string): void }) {
+export function useMessageActions(m: Message, c: Conversation | undefined, opts: { onEdit?(): void; onDelete(): void; onForward(): void; onRemind(): void; onDone?(msg: string): void }) {
   const { me } = useAuth();
+  const later = useLater();
   const mine = m.authorId === me?.id;
   const admin = !!c && !!me && c.kind !== 'dm' && (c.roles[me.id] === 'admin' || me.role === 'admin');
   const link = firstLink(m.body);
@@ -46,6 +48,10 @@ export function useMessageActions(m: Message, c: Conversation | undefined, opts:
   if (m.body) list.push({ id: 'copy', label: 'Copy message', icon: 'copy', run: () => void copyText(m.body).then((ok) => opts.onDone?.(ok ? 'Message copied' : 'Couldn’t copy')) });
   if (link) list.push({ id: 'link', label: 'Copy link', icon: 'link', run: () => void copyText(link).then((ok) => opts.onDone?.(ok ? 'Link copied' : 'Couldn’t copy')) });
   list.push({ id: 'forward', label: 'Forward', icon: 'forward', run: opts.onForward });
+  const kept = later.saved.find((x) => x.message.id === m.id);
+  if (kept) list.push({ id: 'unsave', label: 'Remove from saved', icon: 'bookmark', run: () => void later.unsave(m.id).then((ok) => ok && opts.onDone?.('Removed from saved')) });
+  else list.push({ id: 'save', label: 'Save for later', icon: 'bookmark', run: () => void later.save(m.id, null).then((ok) => ok && opts.onDone?.('Saved')) });
+  list.push({ id: 'remind', label: kept?.remindAt ? 'Change reminder' : 'Remind me', icon: 'clock', run: opts.onRemind });
   if (mine && opts.onEdit && m.body) list.push({ id: 'edit', label: 'Edit', icon: 'pen', run: opts.onEdit });
   if (mine || admin) list.push({ id: 'delete', label: mine ? 'Delete' : 'Delete (admin)', icon: 'trash', danger: true, run: opts.onDelete });
   return list;

@@ -7,7 +7,9 @@ import type { Conversation, Message } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { Composer } from './Composer';
+import { useFlash } from './MessageActions';
 import { MessageItem } from './MessageItem';
+import { WaitingHere } from './Later';
 import { useIsAdmin } from './Groups';
 import { useCalls } from '../../lib/calls';
 
@@ -15,6 +17,7 @@ import { useCalls } from '../../lib/calls';
 export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation; detailsOpen: boolean; onToggleDetails(): void }) {
   const { me, people, presence } = useAuth();
   const chat = useChat();
+  const { flash, node: flashNode } = useFlash();
   const list = useMemo(() => chat.messages[c.id] ?? [], [chat.messages, c.id]);
   const top = useMemo(() => list.filter((m) => !m.parentId), [list]);
   const threads = useMemo(() => threadIndex(list), [list]);
@@ -109,11 +112,13 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
           </>
         ) : null}
       </div>
+      <WaitingHere conversationId={c.id} />
       {locked ? (
         <p className="composer-locked" role="note"><Icon name="lock" size={16} />Only admins can post here. You can still react and reply in threads.</p>
       ) : (
-        <Composer key={c.id} conversationId={c.id} allowFiles={c.allowFiles} placeholder={`Message ${c.kind === 'channel' ? `#${title}` : title}`} onSend={(t, ids) => chat.send(t, null, ids)} onTyping={chat.notifyTyping} />
+        <Composer key={c.id} conversationId={c.id} allowFiles={c.allowFiles} placeholder={`Message ${c.kind === 'channel' ? `#${title}` : title}`} onSend={(t, ids) => chat.send(t, null, ids)} onTyping={chat.notifyTyping} onDone={flash} />
       )}
+      {flashNode}
     </main>
   );
 }

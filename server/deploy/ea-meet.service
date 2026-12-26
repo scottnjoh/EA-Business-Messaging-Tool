@@ -1,0 +1,29 @@
+# /etc/systemd/system/ea-meet.service
+# Runs the EA Meet server, starts it when the machine starts, and restarts it if it stops.
+[Unit]
+Description=EA Meet server
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=eameet
+Group=eameet
+EnvironmentFile=/etc/ea-meet/env
+WorkingDirectory=/opt/ea-meet/server
+ExecStart=/usr/bin/node src/main.mjs
+Restart=always
+RestartSec=3
+# Keep it small and boxed in: it may write only to its data folder.
+MemoryMax=600M
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/ea-meet
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

@@ -6,6 +6,7 @@ import type { Conversation, Profile, PublicConversation } from '../../lib/types'
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/iconPaths';
+import { tr } from '../../lib/i18n';
 
 export const GROUP_NAME_MAX = 40;
 const CHANNEL_NAME = /^[a-z0-9][a-z0-9_-]{0,79}$/;
@@ -257,7 +258,7 @@ export function ConversationAdmin({ c, onClose }: { c: Conversation; onClose(): 
   const [openMember, setOpenMember] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const isGeneral = c.kind === 'channel' && c.name === 'general';
-  const noun = c.kind === 'group' ? 'group' : 'channel';
+  const noun = c.kind === 'group' ? tr('group') : tr('channel');
 
   const members = useMemo(
     () =>

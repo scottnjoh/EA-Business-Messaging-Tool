@@ -2,9 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
+import { appLinkFor, inDesktopApp } from '../lib/desktop';
+import { detectPlatform } from '../lib/install';
 import { validateEmail, validateName, validateNewPassword } from '../lib/validation';
 import { Icon } from '../ui/Icon';
 import { AuthLayout, Field, SecureNote } from './AuthLayout';
+import { LegalLine } from './site/Legal';
 
 /** NEW SCREEN (not in the design): ask for a reset link. Same card as sign-in. */
 export function ForgotPassword() {
@@ -85,6 +88,12 @@ export function SetPassword({ mode }: { mode: 'reset' | 'invite' }) {
         <button type="button" className="btn btn-primary btn-block" onClick={() => void open()} disabled={busy}>
           {busy ? 'Opening…' : mode === 'invite' ? 'Set up my account' : 'Choose a new password'}
         </button>
+        {/* On a Windows computer the same link can be finished in the desktop app instead. */}
+        {!inDesktopApp() && detectPlatform() === 'windows' ? (
+          <p className="hint" style={{ textAlign: 'center', marginTop: 12 }}>
+            Have EA Meet for Windows? <a className="link" href={appLinkFor(mode === 'invite' ? '/accept-invite' : '/reset-password', tokenHash)}>Open this in the app</a>
+          </p>
+        ) : null}
         <SecureNote />
       </AuthLayout>
     );
@@ -115,7 +124,7 @@ export function SetPassword({ mode }: { mode: 'reset' | 'invite' }) {
     try {
       await backend.setPassword(pw);
       if (mode === 'invite' && name.trim()) await updateProfile({ fullName: name.trim() });
-      nav('/', { replace: true });
+      nav('/app', { replace: true });
     } catch (err) {
       setErrs({ form: err instanceof Error ? err.message : 'Could not save. Try again.' });
     } finally {
@@ -137,6 +146,7 @@ export function SetPassword({ mode }: { mode: 'reset' | 'invite' }) {
         {errs.form ? <p className="form-err" role="alert">{errs.form}</p> : null}
         <button className="btn btn-primary btn-block" type="submit" disabled={busy}>{busy ? 'Saving…' : mode === 'invite' ? 'Finish and sign in' : 'Save password'}</button>
       </form>
+      {mode === 'invite' ? <LegalLine /> : null}
       <SecureNote />
     </AuthLayout>
   );

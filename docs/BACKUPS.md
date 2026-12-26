@@ -1,76 +1,86 @@
 # Backups and restore
 
-Supabase's Free plan does not back up anything. EA Meet makes its own backup every
-night with a GitHub Action ([db-backup.yml](../.github/workflows/db-backup.yml)).
-It's free and needs no card.
+Your server makes its own backup every night. Set-up is step 11 of
+[SERVER-SETUP.md](SERVER-SETUP.md).
 
-- **What's saved:** the whole database (accounts, profiles, messages, groups, calls,
-  meetings, notes) and every stored file (profile photos and shared files).
-- **When:** every day at 02:00 UTC (03:00 in Douala). You can also run it any time from
-  GitHub → *Actions* → *Database backup* → *Run workflow*.
-- **Where:** on GitHub, attached to each run (open the run → *Artifacts*), named like
-  `ea-meet-backup-2026-12-17T0200Z.tar.gz.gpg`. The repository is private.
-- **Encrypted:** with your `BACKUP_PASSPHRASE` (AES-256). **If you lose the passphrase,
-  the backups can't be opened.** Keep it in your password manager.
-- **Kept for:** 30 days (`RETENTION_DAYS` in the workflow). GitHub's free plan has 500 MB
-  of space for these; if the backups ever grow past that, add Cloudflare R2 (below).
-- **If a backup fails:** GitHub emails you, and the run shows red under *Actions*.
+- **What's saved:** the whole database (accounts, messages, groups, calls, meetings,
+  notes) and every shared file and picture.
+- **When:** every night at 02:17, server time. By hand at any time:
+  `sudo /opt/ea-meet/server/deploy/backup.sh`
+- **Where:** `/var/backups/ea-meet` on the server. `db-DATE.dump` is the database;
+  `files-DATE/` is the files as they were that night.
+- **Kept for:** 14 days. A file that didn't change is stored only once across all the
+  nights, so the file backups take little more room than the files themselves.
+- **Deleted by mistake?** A file deleted in the app stays on the server's disk for a day
+  and in the backups for 14 days.
+- **Did it run?** `systemctl list-timers ea-meet-backup.timer` shows the last and next
+  run; `journalctl -u ea-meet-backup -n 20` shows what it said.
 
-## One-time setup (about 10 minutes)
+## Keep a copy somewhere else (important)
 
-1. **Database address.** In Supabase press **Connect** (top of the project) → *Session
-   pooler* and copy the connection string. Replace `[YOUR-PASSWORD]` with your database
-   password. (Forgot it? *Project Settings → Database → Reset database password*.)
-2. **Server key.** In Supabase go to *Project Settings → API Keys* and copy the
-   **secret** key (or the legacy `service_role` key).
-3. **Passphrase.** Make up a long passphrase and save it in your password manager.
-4. **GitHub secrets.** In the repository go to *Settings → Secrets and variables →
-   Actions → New repository secret* and add each of these. Type them only there, never
-   in chat or in the code.
+A backup on the same server does not help if the server itself is lost or deleted.
+Choose at least one:
 
-   | Secret | Value |
-   |---|---|
-   | `SUPABASE_DB_URL` | the connection string from step 1 |
-   | `BACKUP_PASSPHRASE` | the passphrase from step 3 |
-   | `SUPABASE_URL` | `https://<your project>.supabase.co` |
-   | `SUPABASE_SERVICE_ROLE_KEY` | the key from step 2 (also used for #ea-meet-updates) |
+0. **Wasabi** (recommended): run
+   `bash /opt/ea-meet/server/deploy/setup-storage.sh` ([FILES.md](FILES.md)). Each night the
+   database and the pictures are stored in a bucket of their own (`…-backups`), for 14 days. Shared files
+   are already there, each company's in its own bucket. If the copy fails, the console shows an old "last backup".
 
-5. Go to *Actions → Database backup → Run workflow*. After a green tick, the run page
-   shows the backup under *Artifacts*.
+1. **Vultr automatic backups** (paid: about 20% of the server's price, so about $2 a month
+   on the $10 plan). One switch in the Vultr panel: *Server → Backups → Enable*. Vultr
+   then keeps whole-server copies outside the server. Simplest.
+2. **Copy the backup folder to another machine you own** each night. Create
+   `/etc/ea-meet/backup.conf` with one line; the backup runs it after each backup:
 
-**Optional extra copy in Cloudflare R2** (R2 asks for a card): add `R2_ACCOUNT_ID`,
-`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and `R2_BACKUP_BUCKET`, and each backup is also
-copied there.
+   ```
+   BACKUP_COPY="rsync -a --delete -e ssh /var/backups/ea-meet/ backup@other-machine:ea-meet/"
+   ```
 
-**Opening a backup on your own computer:** download it from the run's *Artifacts*, unzip,
-then `gpg --decrypt ea-meet-backup-....tar.gz.gpg | tar -xz` (gpg comes with Git for
-Windows). You get `roles.sql`, `schema.sql`, `data.sql` and a `storage` folder.
+   (Needs `apt-get install -y rsync` and an SSH key from the server to that machine.)
+3. **Download it to your own computer** now and then:
+   `scp -r root@meet.example.com:/var/backups/ea-meet ./ea-meet-backup`
 
-## Restoring
+The backups are not encrypted: they hold everyone's messages and files. Keep copies only
+where you would keep the server's own password.
 
-A restore puts the data back as it was **when that backup was made**. Anything
-created after it is lost, so choose the most recent good backup.
+## Restore
 
-EA Meet restores into a **new, empty Supabase project**, which is the safe route Supabase
-documents. Your broken project stays untouched until you've checked the restored one.
+Restoring replaces what is on the server with the night you choose. Anything written
+after that night is lost, so first make a backup of how things are now
+(`sudo /opt/ea-meet/server/deploy/backup.sh`).
 
-1. In Supabase, create a new project (free).
-2. Copy its *Session pooler* connection string and save it as the GitHub secret
-   `RESTORE_DB_URL`.
-3. Go to GitHub → *Actions* → *Database restore* → *Run workflow*.
-   - **backup:** leave `latest`, or give the number at the end of an older backup run's
-     page address to go back further.
-   - **confirm:** type `RESTORE`.
-4. Wait for the green tick, usually a minute or two. The restore runs as one
-   transaction, so if anything fails, nothing is half-written.
-5. Point the app at the new project: update `VITE_SUPABASE_URL` and
-   `VITE_SUPABASE_ANON_KEY` in Cloudflare Pages and redeploy. In the new project, set the
-   same Auth settings as before (sign-ups off, site URL). Everyone is signed out, and
-   they sign back in with their existing passwords.
-6. Upload the files from the backup's `storage` folder into the new project's buckets
-   (same bucket names and folders).
-7. Change `SUPABASE_DB_URL`, `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the new
-   project, so nightly backups follow it.
+```bash
+ls /var/backups/ea-meet                       # choose a night, e.g. 2026-12-24_021700
+NIGHT=2026-12-24_021700
 
-**Test a restore once after setup**, and again every few months. A backup you've never
-restored isn't proven.
+systemctl stop ea-meet
+sudo -u postgres psql -c "drop database ea_meet"
+sudo -u postgres psql -c "create database ea_meet owner ea_meet encoding 'UTF8' template template0" -c "revoke all on database ea_meet from public"
+sudo -u postgres pg_restore --dbname=ea_meet --exit-on-error < /var/backups/ea-meet/db-$NIGHT.dump
+
+rm -rf /var/lib/ea-meet/files /var/lib/ea-meet/public
+cp -a /var/backups/ea-meet/files-$NIGHT/. /var/lib/ea-meet/
+chown -R eameet:eameet /var/lib/ea-meet
+systemctl start ea-meet
+```
+
+**With Wasabi** there is no `files` folder in the backup, so leave the shared files where
+they are: replace the `rm` line by `rm -rf /var/lib/ea-meet/public`. The app fetches files from the buckets.
+
+Everyone stays signed in, and the app shows that night's messages and files.
+
+**On a brand-new server** (the old one is gone): do steps 1 to 9 of
+[SERVER-SETUP.md](SERVER-SETUP.md) with the same address, copy your backup folder to
+`/var/backups/ea-meet`, and then run the restore commands above.
+
+If your backups are at Wasabi, first connect it with `setup-storage.sh`, then list and fetch
+them (as root, in `/opt/ea-meet/server`):
+
+```bash
+runuser -u eameet -- node --env-file=/etc/ea-meet/env cli.mjs storage-list
+runuser -u eameet -- node --env-file=/etc/ea-meet/env cli.mjs storage-get db-$NIGHT.dump > /var/backups/ea-meet/db-$NIGHT.dump
+```
+
+This round trip was tested (without Wasabi): backup, a second backup, restore into an empty database and
+data folder, then sign in, read the messages, download the file byte for byte, and send a
+new message.

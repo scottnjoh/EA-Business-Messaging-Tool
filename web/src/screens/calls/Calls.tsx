@@ -4,33 +4,24 @@ import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
 import { callClock, callLength, useCalls, useNow } from '../../lib/calls';
 import { conversationTitle, dayLabel, plural, timeLabel } from '../../lib/chatRules';
-import type { Call, CallNote, ConnectionQuality, Conversation, LiveParticipant, Profile, ScreenShare } from '../../lib/types';
+import type { Call, CallNote, CallPerson, Conversation, LiveParticipant, Profile } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
 import { Composer } from '../chat/Composer';
 import { Modal, PeoplePicker } from '../chat/Groups';
-import { canShareScreen } from '../../lib/screenShare';
-
-/** The design's sound-wave marker next to whoever is speaking. */
-export function Wave() {
-  return <span className="wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>;
-}
-
-const QUALITY: Record<ConnectionQuality, string> = {
-  connecting: 'Connecting…',
-  excellent: 'Excellent connection',
-  good: 'Good connection',
-  poor: 'Poor connection',
-  lost: 'Reconnecting…',
-};
+import { BlurButton, CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, SharedScreen, Signs, Wave } from './CallParts';
+import { GuestLink, RemoveGuest, guestPerson } from './Guests';
 
 /** "#product-launch huddle", "Q1 Launch Squad huddle" or the other person's name. */
 export function callTitle(c: Conversation | undefined, meId: string, people: Profile[]): string {
-  if (!c) return 'Call';
+  if (!c) return 'EA Meet call';
   const t = conversationTitle(c, meId, people);
   return c.kind === 'dm' ? t : `${c.kind === 'channel' ? '#' : ''}${t} huddle`;
 }
+
+/** The title without the word for a group call, in English or French. */
+const placeOf = (title: string) => title.replace(/ huddle$|^Appel d’équipe /, '');
 
 /** Everything one call screen needs: the call, its conversation, and who's on it. */
 function useCallView() {
@@ -40,56 +31,45 @@ function useCallView() {
   const meId = me?.id ?? '';
   const call = calls.currentCall;
   const conv = chat.conversations.find((c) => c.id === calls.current?.conversationId);
-  const person = (id: string) => people.find((p) => p.id === id);
+  // Guests have no account: their name comes with the call.
+  const everyone: CallPerson[] = [...people, ...(call?.guests ?? []).map(guestPerson)];
+  const person = (id: string) => everyone.find((p) => p.id === id);
   // Connected people come from the audio connection; until it's up, from the database.
   const live: LiveParticipant[] = calls.media?.participants ?? (call?.participants.filter((p) => p.state === 'joined').map((p) => ({ userId: p.userId, speaking: false, muted: false })) ?? []);
   const tiles = [
     ...live.map((p) => ({ ...p, ringing: false, muted: p.userId === meId ? calls.muted : p.muted })),
-    ...(call?.participants.filter((p) => p.state === 'ringing' && !live.some((l) => l.userId === p.userId)).map((p) => ({ userId: p.userId, speaking: false, muted: false, video: null, link: undefined, ringing: true })) ?? []),
+    ...(call?.participants.filter((p) => p.state === 'ringing' && !live.some((l) => l.userId === p.userId)).map((p) => ({ userId: p.userId, speaking: false, muted: false, video: null, link: undefined, hand: null, reaction: null, ringing: true })) ?? []),
   ].sort((a, b) => (a.userId === meId ? 1 : 0) - (b.userId === meId ? 1 : 0));
   const speaker = tiles.find((t) => t.speaking && t.userId !== meId);
-  return { calls, chat, meId, call, conv, person, tiles, speaker, title: callTitle(conv, meId, people), people };
+  // Raised hands in the order they went up.
+  const hands = tiles.filter((t) => t.hand).sort((a, b) => a.hand! - b.hand!).map((t) => t.userId);
+  return { calls, chat, meId, call, conv, person, tiles, speaker, hands, title: callTitle(conv, meId, people), people, everyone };
 }
 
 type Panel = 'chat' | 'notes' | null;
 
 /** The design's call screen (d-call): header, participant tiles and the control bar, with chat or notes on the right. */
 export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPanel(p: Panel): void; onMinimise(): void }) {
-  const { calls, meId, call, conv, person, tiles, title } = useCallView();
+  const { calls, meId, call, conv, person, tiles, hands, title, people, everyone } = useCallView();
+  const nameOf = (id: string) => (id === meId ? 'You' : (person(id)?.fullName ?? 'Someone'));
   const now = useNow();
   const [adding, setAdding] = useState(false);
   if (!calls.current) return null;
   const quality = calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting');
   const screen = calls.media?.screen ?? null;
-  const cols = tiles.length <= 1 ? 1 : tiles.length <= 4 ? 2 : 3;
 
   return (
     <>
       <main className="stage" aria-label={`Call: ${title}`}>
-        <span className="blob" style={{ width: 420, height: 420, background: '#F26B4A', left: -120, top: -160 }} />
-        <span className="blob" style={{ width: 360, height: 360, background: '#FF9270', right: -100, bottom: -140, opacity: 0.25 }} />
+        <span className="blob" style={{ width: 420, height: 420, background: '#D9594C', left: -120, top: -160 }} />
+        <span className="blob" style={{ width: 360, height: 360, background: '#E8877C', right: -100, bottom: -140, opacity: 0.25 }} />
         {screen ? (
           <>
-            {/* The design's screen-share view (d-share): people as a row, the shared screen below. */}
-            <div className="ptiles" role="list" aria-label="People in the call">
-              {tiles.filter((t) => !t.ringing).map((t) => {
-                const p = person(t.userId);
-                const presenting = screen.userId === t.userId;
-                return (
-                  <div key={t.userId} role="listitem" className={`ptile ${t.speaking ? 'speaking' : ''}`} aria-label={`${p?.fullName ?? 'Someone'}${t.userId === meId ? ' (you)' : ''}${presenting ? ', presenting' : ''}${t.muted ? ', muted' : ''}`}>
-                    {p ? <Avatar person={p} size={30} /> : null}
-                    {t.userId === meId ? 'You' : (p?.fullName.split(' ')[0] ?? '')}
-                    {presenting ? <small className="ptile-pres">Presenting</small> : null}
-                    {t.speaking ? <Wave /> : null}
-                    {t.muted ? <Icon name="micoff" /> : null}
-                  </div>
-                );
-              })}
-              <div style={{ flex: 1 }} />
+            <PeopleRow tiles={tiles} meId={meId} person={person} hands={hands} presenter={screen.userId}>
               <span className="chip rec" role="timer" aria-label="Call length">{call ? callClock(call.startedAt, now) : '0:00'}</span>
               <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /></button>
-            </div>
-            <SharedScreen />
+            </PeopleRow>
+            <SharedScreen on={calls} meId={meId} people={everyone} />
           </>
         ) : (
           <>
@@ -105,26 +85,15 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
             <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /> Back to chat</button>
           </div>
           {calls.media?.micError ? <p className="call-warn" role="alert"><Icon name="micoff" size={15} />{calls.media.micError}</p> : null}
-          <CallNotices />
-          <div className="tiles" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} role="list" aria-label="People in the call">
-            {tiles.map((t) => {
-              const p = person(t.userId);
-              const isMe = t.userId === meId;
-              const name = p?.fullName ?? 'Someone';
-              return (
-                <div key={t.userId} role="listitem" className={`tile ${t.speaking ? 'speaking' : ''} ${t.ringing ? 'ringing' : ''}`} aria-label={`${name}${isMe ? ' (you)' : ''}${t.ringing ? ', ringing' : ''}${t.muted ? ', muted' : ''}${t.speaking ? ', speaking' : ''}`}>
-                  {t.video ? <CamVideo stream={t.video} mirror={isMe} label={`${name}’s camera`} /> : null}
-                  {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
-                  {p && !t.video ? <Avatar person={p} size={92} /> : null}
-                  <div className="nm">{name}{t.speaking ? <Wave /> : null}</div>
-                  <div className="role">{t.ringing ? 'Ringing…' : t.link === 'connecting' ? 'Connecting…' : t.link === 'failed' ? 'Can’t connect' : t.speaking ? 'Speaking…' : isMe ? 'You' : (p?.department ?? p?.title ?? '')}</div>
-                </div>
-              );
-            })}
-          </div>
+          <CallNotices on={calls} />
+          <CallTiles on={calls} tiles={tiles} meId={meId} person={person} hands={hands} roleOf={(t) => {
+            const p = person(t.userId);
+            return t.userId === meId ? 'You' : p?.guest ? <>Guest<RemoveGuest guest={p} /></> : (people.find((x) => x.id === t.userId)?.department ?? people.find((x) => x.id === t.userId)?.title ?? '');
+          }} />
           </>
         )}
-        <CallControls panel={panel} setPanel={setPanel} onAdd={() => setAdding(true)} canAdd={conv?.kind !== 'dm'} canShare={!!conv?.allowScreenShare} />
+        <HandsUp tiles={tiles} hands={hands} name={nameOf} />
+        <CallControls panel={panel} setPanel={setPanel} onAdd={() => setAdding(true)} canShare={!!conv?.allowScreenShare} />
       </main>
       {panel === 'chat' && conv ? <CallChat c={conv} onClose={() => setPanel(null)} count={tiles.filter((t) => !t.ringing).length} /> : null}
       {panel === 'notes' && call ? <NotesPanel call={call} onClose={() => setPanel(null)} /> : null}
@@ -133,27 +102,13 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
   );
 }
 
-function CallControls({ panel, setPanel, onAdd, canAdd, canShare }: { panel: Panel; setPanel(p: Panel): void; onAdd(): void; canAdd: boolean; canShare: boolean }) {
+function CallControls({ panel, setPanel, onAdd, canShare }: { panel: Panel; setPanel(p: Panel): void; onAdd(): void; canShare: boolean }) {
   const calls = useCalls();
   const toggle = (p: Panel) => setPanel(panel === p ? null : p);
   return (
     <div className="controls" role="toolbar" aria-label="Call controls">
-      <button type="button" className={`cb ${calls.muted ? 'off' : ''}`} onClick={calls.toggleMute} aria-pressed={calls.muted}>
-        <span><Icon name={calls.muted ? 'micoff' : 'mic'} /></span>{calls.muted ? 'Unmute' : 'Mute'}
-      </button>
-      <button type="button" className={`cb ${calls.cameraOn ? 'act' : ''}`} onClick={() => void calls.toggleCamera()} aria-pressed={calls.cameraOn} disabled={!calls.media}>
-        <span><Icon name={calls.cameraOn ? 'video' : 'videooff'} /></span>{calls.cameraOn ? 'Stop video' : 'Start video'}
-      </button>
-      <button type="button" className={`cb ${calls.speaker ? '' : 'off'}`} onClick={calls.toggleSpeaker} aria-pressed={!calls.speaker}>
-        <span><Icon name="vol" /></span>{calls.speaker ? 'Speaker' : 'Speaker off'}
-      </button>
-      {canShare ? (
-        <button type="button" className={`cb ${calls.sharing ? 'act' : ''}`} onClick={() => void calls.toggleShare()} aria-pressed={calls.sharing}
-          disabled={!calls.media || !canShareScreen()} title={canShareScreen() ? undefined : 'This browser can’t share screens'}>
-          <span><Icon name="share" /></span>{calls.sharing ? 'Stop sharing' : 'Share screen'}
-        </button>
-      ) : null}
-      <button type="button" className="cb" onClick={onAdd} disabled={!canAdd} title={canAdd ? undefined : 'To call more people, start the call from a group'}>
+      <MediaButtons on={calls} canShare={canShare} />
+      <button type="button" className="cb" onClick={onAdd}>
         <span><Icon name="userplus" /></span>Add people
       </button>
       <button type="button" className={`cb ${panel === 'notes' ? 'act' : ''}`} onClick={() => toggle('notes')} aria-pressed={panel === 'notes'}>
@@ -362,17 +317,17 @@ function AddPeople({ c, call, onClose }: { c: Conversation; call: Call; onClose(
     <Modal label="Add people to the call" onClose={onClose}>
       <div className="mh">
         <span className="gi"><Icon name="userplus" size={24} /></span>
-        <div><h3>Add people to the call</h3><p>They get a ring and can join straight away.</p></div>
+        <div><h3>Add people to the call</h3><p>{c.kind === 'dm' ? 'Invite someone from outside with a link.' : 'Ring someone here, or invite someone from outside with a link.'}</p></div>
         <button type="button" className="icon-btn" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Close"><Icon name="x" /></button>
       </div>
       <form onSubmit={submit}>
         <div className="mb">
-          <PeoplePicker chosen={chosen} setChosen={setChosen} only={c.memberIds} exclude={busy} label="People" />
-          <p className="hint" style={{ margin: 0 }}>Only members of {c.kind === 'channel' ? `#${c.name}` : c.name} can join this call.</p>
+          {c.kind === 'dm' ? null : <PeoplePicker chosen={chosen} setChosen={setChosen} only={c.memberIds} exclude={busy} label={`Members of ${c.kind === 'channel' ? `#${c.name}` : c.name}`} />}
+          <GuestLink target={{ callId: call.id }} />
         </div>
         <div className="mf">
-          <button type="button" className="btn btn-ghost" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn btn-primary" disabled={!chosen.length}><Icon name="phone" size={16} />Ring {chosen.length || ''}</button>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>Close</button>
+          {c.kind === 'dm' ? null : <button type="submit" className="btn btn-primary" disabled={!chosen.length}><Icon name="phone" size={16} />Ring {chosen.length || ''}</button>}
         </div>
       </form>
     </Modal>
@@ -513,7 +468,7 @@ export function IncomingCall({ call, onOpenConversation }: { call: Call; onOpenC
         <div className="cname">
           <h2>{name}</h2>
           <p>{where ? `Calling ${where}…` : 'Incoming audio call…'}</p>
-          {caller?.department ? <p style={{ fontSize: 13, color: '#B49F90', marginTop: 4 }}>{caller.department}</p> : null}
+          {caller?.department ? <p style={{ fontSize: 13, color: '#9AA0AB', marginTop: 4 }}>{caller.department}</p> : null}
         </div>
         <div style={{ flex: 1 }} />
         <div style={{ marginBottom: 34 }}>{quick}</div>
@@ -533,8 +488,8 @@ export function LiveBar({ onOpen }: { onOpen(): void }) {
   if (!calls.current) return null;
   return (
     <div className="livebar">
-      <button type="button" className="t livebar-open" onClick={onOpen}><Wave /> Live in {title.replace(/ huddle$/, '')}</button>
-      <small>{tiles.some((t) => t.video) ? 'Video' : 'Audio'} call · {plural(tiles.filter((t) => !t.ringing).length, 'person')} · {call ? callClock(call.startedAt, now) : '0:00'}</small>
+      <button type="button" className="t livebar-open" onClick={onOpen}><Wave /> Live in {placeOf(title)}</button>
+      <small>{tiles.some((t) => t.video) ? 'Video call' : 'Audio call'} · {plural(tiles.filter((t) => !t.ringing).length, 'person')} · {call ? callClock(call.startedAt, now) : '0:00'}</small>
       <div className="row">
         <button type="button" onClick={calls.toggleMute} aria-pressed={calls.muted}><Icon name={calls.muted ? 'micoff' : 'mic'} />{calls.muted ? 'Unmute' : 'Mute'}</button>
         <button type="button" onClick={onOpen}><Icon name="phone" />Open</button>
@@ -612,8 +567,8 @@ export function CallsPage({ onStart }: { onStart(): void }) {
             </section>
           ) : null}
           <div className="ftabs" role="tablist" aria-label="Filter calls">
-            <a role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setFilter('all')}>All calls</a>
-            <a role="tab" aria-selected={filter === 'missed'} className={filter === 'missed' ? 'on' : ''} onClick={() => setFilter('missed')} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setFilter('missed')}>Missed</a>
+            <button type="button" role="tab" aria-selected={filter === 'all'} className={filter === 'all' ? 'on' : ''} onClick={() => setFilter('all')}>All calls</button>
+            <button type="button" role="tab" aria-selected={filter === 'missed'} className={filter === 'missed' ? 'on' : ''} onClick={() => setFilter('missed')}>Missed</button>
             <span style={{ flex: 1 }} />
             {past.length ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => void clearAll(calls)}><Icon name="trash" size={14} />Clear history</button> : null}
           </div>
@@ -703,7 +658,7 @@ function CallDetails({ c, onClose }: { c: Call; onClose(): void }) {
         <p className="muted" style={{ fontSize: 13 }}>{s.label} · {dayLabel(c.startedAt)}, {timeLabel(c.startedAt)}{c.endedAt && !s.missed ? ` · ${callLength(c.startedAt, c.endedAt)}` : ''}</p>
       </div>
       <div className="rsec">
-        <h5>People · {c.participants.length}</h5>
+        <h5>People · {c.participants.length + (c.guests?.length ?? 0)}</h5>
         {c.participants.map((p) => {
           const x = person(p.userId);
           return x ? (
@@ -713,6 +668,12 @@ function CallDetails({ c, onClose }: { c: Call; onClose(): void }) {
             </div>
           ) : null;
         })}
+        {(c.guests ?? []).map((g) => (
+          <div className="mem" key={g.id}>
+            <Avatar person={guestPerson(g)} size={30} />
+            <div><b>{g.name}</b><small>Guest · joined by link</small></div>
+          </div>
+        ))}
       </div>
       <div className="rsec" style={{ flex: 1, overflow: 'auto' }}>
         <h5>Your notes</h5>
@@ -768,7 +729,7 @@ export function MobileCalls({ onStart }: { onStart(): void }) {
 
 /** The design's phone call screen (m-call). Notes and chat open over it. */
 export function MobileCall({ onMinimise }: { onMinimise(): void }) {
-  const { calls, meId, call, conv, person, tiles, speaker, title } = useCallView();
+  const { calls, meId, call, conv, person, tiles, speaker, hands, title, everyone } = useCallView();
   const now = useNow();
   const [sheet, setSheet] = useState<Panel>(null);
   const [adding, setAdding] = useState(false);
@@ -791,18 +752,18 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
       <div className="mcall-h">
         <button type="button" onClick={onMinimise} aria-label="Minimise call"><Icon name="down" size={26} /></button>
         <div style={{ flex: 1 }}>
-          <b>{title.replace(/ huddle$/, '')}</b>
-          <div className="mcall-sub">{tiles.some((t) => t.video) ? 'Video' : 'Audio'} {conv?.kind === 'dm' ? 'call' : 'huddle'} · {plural(count, 'person')} · {QUALITY[calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting')]}</div>
+          <b>{placeOf(title)}</b>
+          <div className="mcall-sub">{conv?.kind === 'dm' ? (tiles.some((t) => t.video) ? 'Video call' : 'Audio call') : tiles.some((t) => t.video) ? 'Video huddle' : 'Audio huddle'} · {plural(count, 'person')} · {QUALITY[calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting')]}</div>
         </div>
         <button type="button" className="round mcall-chat" onClick={() => setSheet('chat')} aria-label="Call chat"><Icon name="msg" /></button>
         <span className="chip rec">{call ? callClock(call.startedAt, now) : '0:00'}</span>
       </div>
       {calls.media?.micError ? <p className="call-warn" role="alert">{calls.media.micError}</p> : null}
-      <CallNotices />
+      <CallNotices on={calls} />
       {calls.media?.screen ? (
         <>
           {/* The design's m-screen: the shared screen, then people as a row. */}
-          <div className="mshared"><SharedScreen compact /></div>
+          <div className="mshared"><SharedScreen on={calls} meId={meId} people={everyone} compact /></div>
           <div className="zoom"><span><Icon name="search" size={14} /> Pinch to zoom</span></div>
           <div className="mptiles" role="list" aria-label="People in the call">
             {tiles.filter((t) => !t.ringing).map((t) => {
@@ -810,6 +771,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
               return (
                 <div key={t.userId} role="listitem" className={`ptile ${t.speaking ? 'speaking' : ''}`} aria-label={`${p?.fullName ?? 'Someone'}${t.muted ? ', muted' : ''}`}>
                   {p ? <Avatar person={p} size={26} /> : null}{t.speaking ? <Wave /> : null}{t.muted ? <Icon name="micoff" /> : null}
+                  <Signs id={t.userId} hands={hands} reaction={t.reaction} />
                 </div>
               );
             })}
@@ -820,12 +782,14 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
         {tiles.map((t) => {
           const p = person(t.userId);
           return (
-            <div key={t.userId} role="listitem" className={`mtile ${t.speaking ? 'speaking' : ''} ${t.ringing ? 'ringing' : ''}`} aria-label={`${p?.fullName ?? 'Someone'}${t.ringing ? ', ringing' : ''}${t.muted ? ', muted' : ''}`}>
+            <div key={t.userId} role="listitem" className={`mtile ${t.speaking ? 'speaking' : ''} ${t.ringing ? 'ringing' : ''}`} aria-label={`${p?.fullName ?? 'Someone'}${t.ringing ? ', ringing' : ''}${t.muted ? ', muted' : ''}${t.hand ? ', hand up' : ''}`}>
+              <Signs id={t.userId} hands={hands} reaction={t.reaction} />
               {t.video ? <CamVideo stream={t.video} mirror={t.userId === meId} label={`${p?.fullName ?? 'Someone'}’s camera`} /> : null}
+              {t.video && t.userId === meId ? <BlurButton on={calls} phone /> : null}
               {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
               {p && !t.video ? <Avatar person={p} size={72} /> : null}
               <b>{t.userId === meId ? 'You' : (p?.fullName.split(' ')[0] ?? '')}{t.speaking ? <Wave /> : null}</b>
-              {t.ringing ? <small>Ringing…</small> : t.link === 'connecting' ? <small>Connecting…</small> : t.link === 'failed' ? <small>Can’t connect</small> : null}
+              {t.ringing ? <small>Ringing…</small> : t.link === 'connecting' ? <small>Connecting…</small> : t.link === 'failed' ? <small>Can’t connect</small> : p?.guest ? <small>Guest<RemoveGuest guest={p} /></small> : null}
             </div>
           );
         })}
@@ -836,8 +800,9 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
         <button type="button" onClick={calls.toggleMute} aria-pressed={calls.muted} aria-label={calls.muted ? 'Unmute' : 'Mute'}><span className={calls.muted ? 'act' : ''}><Icon name={calls.muted ? 'micoff' : 'mic'} /></span></button>
         <button type="button" onClick={() => void calls.toggleCamera()} aria-pressed={calls.cameraOn} disabled={!calls.media} aria-label={calls.cameraOn ? 'Stop video' : 'Start video'}><span className={calls.cameraOn ? 'act' : ''}><Icon name={calls.cameraOn ? 'video' : 'videooff'} /></span></button>
         {conv?.allowScreenShare ? <button type="button" onClick={() => void calls.toggleShare()} aria-pressed={calls.sharing} disabled={!calls.media} aria-label={calls.sharing ? 'Stop sharing' : 'Share screen'}><span className={calls.sharing ? 'act' : ''}><Icon name="share" /></span></button> : null}
+        <HandAndReact on={calls} phone />
         <button type="button" onClick={calls.toggleSpeaker} aria-pressed={calls.speaker} aria-label={calls.speaker ? 'Speaker on' : 'Speaker off'}><span className={calls.speaker ? 'act' : ''}><Icon name="vol" /></span></button>
-        <button type="button" onClick={() => setAdding(true)} disabled={conv?.kind === 'dm'} aria-label="Add people"><span><Icon name="userplus" /></span></button>
+        <button type="button" onClick={() => setAdding(true)} aria-label="Add people"><span><Icon name="userplus" /></span></button>
         <button type="button" onClick={() => setSheet('notes')} aria-label="Notes"><span><Icon name="edit" /></span></button>
         <button type="button" onClick={() => void calls.leave()} aria-label="End call"><span className="end"><Icon name="phoneoff" /></span></button>
       </div>
@@ -853,126 +818,7 @@ export function MobileReturnBar({ onOpen }: { onOpen(): void }) {
   if (!calls.current) return null;
   return (
     <button type="button" className="mob-return" onClick={onOpen}>
-      <Wave /> <b>{title.replace(/ huddle$/, '')}</b> · {call ? callClock(call.startedAt, now) : '0:00'}<span>Return to call</span>
+      <Wave /> <b>{placeOf(title)}</b> · {call ? callClock(call.startedAt, now) : '0:00'}<span>Return to call</span>
     </button>
-  );
-}
-
-/** Problems with the call's sound, said plainly. */
-function CallNotices() {
-  const calls = useCalls();
-  const m = calls.media;
-  return (
-    <>
-      {m?.soundBlocked ? <p className="call-warn" role="alert"><Icon name="vol" size={15} />Your browser paused the sound. Tap or click anywhere to hear the call.</p> : null}
-      {m?.linkError ? (
-        <p className="call-warn" role="alert">
-          <Icon name="phoneoff" size={15} />
-          <span>{m.linkError}</span>
-          <CopyDetails />
-        </p>
-      ) : null}
-    </>
-  );
-}
-
-/** Copies the call's connection details, for troubleshooting. */
-function CopyDetails() {
-  const calls = useCalls();
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      type="button"
-      className="link-btn"
-      onClick={() => {
-        const text = calls.details();
-        console.info('[call details]\n' + text);
-        void navigator.clipboard?.writeText(text).then(() => setDone(true), () => window.prompt('Copy these call details:', text));
-      }}
-    >
-      {done ? 'Copied ✓' : 'Copy call details'}
-    </button>
-  );
-}
-
-/** Someone's camera, filling their tile. Your own is mirrored, like a mirror. */
-function CamVideo({ stream, mirror, label }: { stream: MediaStream; mirror: boolean; label: string }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream;
-  }, [stream]);
-  return <video ref={ref} className={`cam-video ${mirror ? 'mirror' : ''}`} autoPlay playsInline muted aria-label={label} />;
-}
-
-/** Plays a shared screen. */
-function ScreenVideo({ stream, label }: { stream: MediaStream; label: string }) {
-  const ref = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.srcObject = stream;
-  }, [stream]);
-  return <video ref={ref} className="screen-video" autoPlay playsInline muted aria-label={label} />;
-}
-
-/** The design's sample "Launch Dashboard", shown when the demo's simulated presenter shares. */
-function DemoDashboard() {
-  const kpis: [string, string, string][] = [['Sign-ups', '12,480', '▲ 18.2%'], ['Activation', '62%', '▲ 4.1%'], ['Pipeline', '$1.84M', '▲ 9.7%'], ['NPS', '71', '▲ 6 pts']];
-  const bars = [38, 52, 46, 61, 58, 72, 80, 94];
-  return (
-    <div className="demo-screen" role="img" aria-label="Launch Dashboard: sign-ups, activation, pipeline and NPS">
-      <div className="bar"><i style={{ background: '#F26B4A' }} /><i style={{ background: '#E9A23B' }} /><i style={{ background: '#7A9E7E' }} /><span className="url">analytics.acme.internal/launch/q1</span></div>
-      <div className="dash">
-        <div className="kpis">{kpis.map(([a, b, c]) => <div className="kpi" key={a}><small>{a}</small><b>{b}</b><em>{c}</em></div>)}</div>
-        <div className="chart">
-          <h4>Weekly sign-ups <span>Last 8 weeks</span></h4>
-          <div className="bars">{bars.map((h, i) => <div key={i} className={i > 5 ? 'a' : ''} style={{ height: `${h}%` }} />)}</div>
-          <div className="xl">{bars.map((_, i) => <span key={i}>W{i + 1}</span>)}</div>
-        </div>
-        <div className="chart">
-          <h4>Activation by region</h4>
-          <div className="donut" />
-          <div className="legend">
-            <span><i style={{ background: '#F26B4A' }} />West Africa</span><span><i style={{ background: '#4E413B' }} />Europe</span>
-            <span><i style={{ background: '#E9A23B' }} />Americas</span><span><i style={{ background: '#F6DFBB' }} />Other</span>
-          </div>
-          <div className="regions">{([['Lagos', 82], ['Paris', 64], ['Accra', 58]] as const).map(([n, v]) => <div key={n}><span>{n}</span><b>{v}%</b><div className="prog"><i style={{ width: `${v}%` }} /></div></div>)}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Who is sharing, as the design's presenter pill says it. */
-function shareLabel(screen: ScreenShare, meId: string, people: Profile[]): string {
-  if (screen.userId === meId) return `You’re sharing${screen.title ? ` · ${screen.title}` : ' your screen'}`;
-  const first = people.find((p) => p.id === screen.userId)?.fullName.split(' ')[0] ?? 'Someone';
-  return `${first} is sharing ${screen.title ? `“${screen.title}”` : 'their screen'}`;
-}
-
-/** The shared screen with the design's presenter pill. Full screen on request. */
-function SharedScreen({ compact = false }: { compact?: boolean }) {
-  const calls = useCalls();
-  const { people, me } = useAuth();
-  const box = useRef<HTMLDivElement>(null);
-  const screen = calls.media?.screen;
-  if (!screen) return null;
-  const label = shareLabel(screen, me?.id ?? '', people);
-  const full = () => {
-    const el = box.current;
-    if (!el) return;
-    if (document.fullscreenElement) void document.exitFullscreen();
-    else void el.requestFullscreen?.().catch(() => {});
-  };
-  return (
-    <div className={`shared ${compact ? 'shared-compact' : ''}`} ref={box} aria-label={label} role="region">
-      <div className="presenter">
-        <Icon name="monitor" size={16} /> {label}
-        {screen.userId === me?.id ? (
-          <button type="button" onClick={() => void calls.toggleShare()}>Stop sharing</button>
-        ) : (
-          <button type="button" onClick={full} aria-label="Full screen"><Icon name="max" size={14} /></button>
-        )}
-      </div>
-      {screen.stream ? <ScreenVideo stream={screen.stream} label={label} /> : <DemoDashboard />}
-    </div>
   );
 }

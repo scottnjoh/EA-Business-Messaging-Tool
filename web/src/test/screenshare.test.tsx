@@ -10,7 +10,7 @@ import { shareCancelled, surfaceTitle } from '../lib/screenShare';
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  window.location.hash = '';
+  window.location.hash = '#/login';
 });
 afterEach(() => {
   cleanup();
@@ -83,12 +83,13 @@ describe('demo video', () => {
     const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
     const getUserMedia = vi.fn(async () => stream);
     vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia } });
+    vi.stubGlobal('MediaStream', class { list: unknown[]; constructor(list: unknown[]) { this.list = list; } getTracks() { return this.list; } });
     const calls = createDemoCalls('u-sn', createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(() => false)));
     const media = await calls.connect(await calls.startCall('d-ao'));
     await media.setCamera(true);
     expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({ video: expect.anything() }));
     expect(media.state().cameraOn).toBe(true);
-    expect(media.state().participants.find((p) => p.userId === 'u-sn')?.video).toBe(stream);
+    expect(media.state().participants.find((p) => p.userId === 'u-sn')?.video?.getTracks()).toEqual([track]);
     await media.setCamera(false);
     expect(media.state().cameraOn).toBe(false);
     expect(track.stop).toHaveBeenCalledTimes(1);

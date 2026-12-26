@@ -32,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [people, setPeople] = useState<Profile[]>([]);
   const [myself, setMyself] = useState<Profile | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[] | undefined>(undefined);
-  const [workspaceId, setWorkspaceId] = useState<string | null>(() => localStorage.getItem(K_WORKSPACE));
+  const [workspaceId, setWorkspaceId] = useState<string | null>(() => globalThis.localStorage?.getItem(K_WORKSPACE) ?? null);
   const [presence, setPresence] = useState<PresenceMap>({});
   const [statusChoice, setStatusChoice] = useState<StatusChoice>('auto');
   const [myStatus, setMyStatus] = useState<PresenceStatus>('online');

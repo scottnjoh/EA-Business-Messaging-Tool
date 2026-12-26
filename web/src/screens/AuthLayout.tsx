@@ -1,51 +1,25 @@
+import { BrandMark } from './BrandMark';
 import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
-import { Avatar } from '../ui/Avatar';
-import { WORKSPACE } from '../lib/config';
-
-const YEAR = new Date().getFullYear();
+import { LanguageButton } from '../ui/LanguageButton';
+import { runningAsApp } from '../lib/install';
 
 /**
- * Two-pane layout of the design's sign-in screen (d-login): brand story on the
- * left, form card on the right. Reset-password and accept-invite screens reuse it.
+ * Two-pane sign-in screen: what EA Meet is and who runs it on the left, the form on the right. Reset-password and accept-invite screens reuse it.
  */
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="login">
       <div className="lpane" aria-hidden="false">
-        <span className="blob login-blob" aria-hidden="true" />
-        <div className="brand">
-          <span className="logo" style={{ margin: 0 }} aria-hidden="true">E</span>EA Meet
-        </div>
-        <h1>
-          Conversations that <span>move work forward.</span>
-        </h1>
-        <p className="lead">
-          One secure place for your team’s chats, audio calls, screen sharing and files — built on WebRTC for crisp, real-time collaboration.
-        </p>
-        <div className="feats">
-          <div><Icon name="msg" />Channels &amp; groups</div>
-          <div><Icon name="phone" />HD audio calls</div>
-          <div><Icon name="share" />Screen sharing</div>
-          <div><Icon name="clip" />Secure file sharing</div>
-        </div>
-        <div className="floaty" style={{ right: 70, top: 300 }} aria-hidden="true">
-          <Avatar person={{ fullName: 'Amara Okafor', color: 1, avatarUrl: null }} size={34} />
-          <div><b>Amara Okafor</b><small>Launch deck is ready 🔥</small></div>
-        </div>
-        <div className="floaty floaty-call" style={{ right: 150, bottom: 110 }} aria-hidden="true">
-          <span className="floaty-ic"><Icon name="phone" /></span>
-          <div>
-            <b>Huddle · 4 people</b>
-            <small style={{ color: '#FFE5D9', display: 'flex', alignItems: 'center', gap: 6 }}>
-              <span className="wave"><i /><i /><i /><i /><i /></span> Kofi is speaking
-            </small>
-          </div>
-        </div>
-        <div className="login-foot">© {YEAR} {WORKSPACE} · Internal use only</div>
+        {runningAsApp() ? <div className="brand"><BrandMark />EA Meet</div>
+          : <Link to="/home" className="brand" aria-label="EA Meet home"><BrandMark />EA Meet</Link>}
+        <h1>Chat, calls and files for your company.</h1>
+        <p className="lead">What is said and shared stays in your company’s workspace.</p>
+        <p className="login-foot">Made and run by Elite Advisors, Douala</p>
       </div>
       <main className="rpane">
-        <div className="form">{children}</div>
+        <div className="form">{children}<LanguageButton className="lang-btn" /></div>
       </main>
     </div>
   );

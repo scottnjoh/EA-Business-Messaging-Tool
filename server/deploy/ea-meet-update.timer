@@ -1,0 +1,12 @@
+# /etc/systemd/system/ea-meet-update.timer
+# Looks for a new version five minutes after the last look ended.
+[Unit]
+Description=EA Meet automatic update
+
+[Timer]
+OnBootSec=5min
+OnActiveSec=1min
+OnUnitInactiveSec=5min
+
+[Install]
+WantedBy=timers.target

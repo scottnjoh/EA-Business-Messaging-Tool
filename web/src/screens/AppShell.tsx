@@ -17,13 +17,18 @@ import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
 import { ProfilePanel } from './ProfilePanel';
 import { GetAppCard } from './GetApp';
+import { PlanNotice } from './Company';
+import { SavedRow } from './chat/Later';
 import { HomePage, NotificationsPopover } from './Home';
 import { MeetingsPage, MobileMeetings, ScheduleModal } from './Meetings';
 import { SettingsPage, type SettingsSection } from './Settings';
 import { WorkspaceButton } from './Workspaces';
 import { isPhoneLayout } from '../lib/phoneLayout';
 import { useMeetings } from '../lib/meetings';
+import { GuestRequests } from './calls/Guests';
 import { AlertsWatcher, useNotificationFeed } from '../lib/notify';
+import { setUnreadBadge } from '../lib/desktop';
+import { usePhoneAlerts } from '../lib/phoneAlerts';
 
 type Tab = 'home' | 'chat' | 'calls' | 'files' | 'meet' | 'settings' | 'me';
 
@@ -72,6 +77,17 @@ export function AppShell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.ready]);
 
+  // Phone alerts: a tapped one opens its chat.
+  usePhoneAlerts({
+    ready: chat.ready,
+    has: (id) => chat.conversations.some((c) => c.id === id),
+    open: (id) => {
+      setTab('chat');
+      setProfileId(null);
+      chat.open(id);
+    },
+  });
+
   // Starting or joining a call shows the call screen.
   useEffect(() => {
     if (calls.showSeq) {
@@ -92,9 +108,10 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Unread count in the browser tab's title.
+  // Unread count in the browser tab's title; in the desktop app, on the tray icon and taskbar button.
   useEffect(() => {
     document.title = totalUnread ? `(${totalUnread}) EA Meet` : 'EA Meet';
+    setUnreadBadge(totalUnread);
   }, [totalUnread]);
 
   if (!me) return <div className="boot" role="status">Loading your workspace…</div>;
@@ -139,6 +156,7 @@ export function AppShell() {
   return (
     <>
       {calls.incoming ? <IncomingCall call={calls.incoming} onOpenConversation={openConversation} /> : null}
+      <GuestRequests />
       <CallEndedNotes onSeeCalls={() => setTab('calls')} />
       {calls.error ? (
         <div className="toast" role="alert">
@@ -146,7 +164,7 @@ export function AppShell() {
           <button type="button" className="icon-btn" onClick={calls.clearError} aria-label="Dismiss"><Icon name="x" size={16} /></button>
         </div>
       ) : null}
-      <AlertsWatcher onOpenConversation={openConversation} />
+      <AlertsWatcher onOpenConversation={openAt} />
       {modal === 'call' ? <StartCallModal onClose={() => setModal(null)} /> : null}
       {modal === 'schedule' ? <ScheduleModal meeting={null} onClose={() => setModal(null)} /> : null}
       {meetings.error && modal !== 'schedule' ? (
@@ -184,6 +202,7 @@ export function AppShell() {
             <button type="button" onClick={() => setModal('group')}><Icon name="plus" />New group</button>
             <button type="button" onClick={() => setModal('call')}><Icon name="phone" />Start call</button>
           </div>
+          <SavedRow onOpenMessage={openAt} />
           <LiveBar onOpen={() => { setProfileId(null); setTab('calls'); }} />
           <div className="scroll">
             <nav className="sec" aria-label="Channels">
@@ -224,7 +243,7 @@ export function AppShell() {
               })}
             </nav>
           </div>
-          {calls.current ? null : <GetAppCard />}
+          {calls.current ? null : <><PlanNotice /><GetAppCard /></>}
           <MeCard me={me} status={myStatus} onProfile={() => setProfileId(me.id)} onSettings={() => { setProfileId(null); setTab('settings'); }} />
         </aside>
         {tab === 'calls' && calls.current ? (
@@ -279,7 +298,7 @@ export function AppShell() {
         ) : tab === 'meet' ? (
           <MobileMeetings onStartInstant={() => setModal('call')} onOpenConversation={openConversation} />
         ) : tab === 'chat' ? (
-          <MobileHome onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} onSettings={() => { setSettingsAt((x) => ({ section: 'workspace', n: x.n + 1 })); setMobileSettings(true); setTab('me'); }} unread={unread} />
+          <MobileHome onOpenMessage={openAt} onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} onSettings={() => { setSettingsAt((x) => ({ section: 'workspace', n: x.n + 1 })); setMobileSettings(true); setTab('me'); }} unread={unread} />
         ) : (
           <Empty name={me.fullName} />
         )}

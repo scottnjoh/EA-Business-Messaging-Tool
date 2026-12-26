@@ -26,6 +26,184 @@ export interface Workspace {
   logoUrl: string | null;
   /** Your role in it. */
   myRole: 'member' | 'admin';
+  /** The company it belongs to: how its plan is doing. */
+  company?: { house: boolean; state: CompanyState; trialEndsAt: string | null; storageGb: number | null };
+}
+
+/** trial and active: everything works. ended: no new people or files. suspended: read only. */
+export type CompanyState = 'active' | 'trial' | 'ended' | 'suspended';
+
+/** What companies pay for. */
+export interface Plan {
+  id: string;
+  name: string;
+  summary: string;
+  /** The price of one month when 1, 3, 6 or 12 months are paid at once; per person when minPeople is set. Null = not decided yet ("ask us"). */
+  prices: Record<number, number> | null;
+  /** At least this many people are paid for. Null = one price for the whole company (the fixed sizes from before). */
+  minPeople?: number | null;
+  maxPeople: number | null;
+  storageGb: number;
+  /** A place on the shared server, or a server of their own (by agreement). */
+  server?: 'shared' | 'own';
+  listed?: boolean;
+}
+
+/** What the public website shows. */
+export interface SiteInfo {
+  signupOpen: boolean;
+  trialDays: number;
+  /** A free trial is smaller than the plan: at most this many people and GB. */
+  trialPeople: number;
+  trialGb: number;
+  currency: string;
+  contactEmail: string;
+  /** Paying clients have no storage limit (docs/FILES.md). Never claimed before it is true. */
+  unlimitedFiles?: boolean;
+  /** Percent added to the prices on invoices; 0 = none. */
+  vatRate?: number;
+  plans: Plan[];
+}
+
+/** Who sells, as printed on invoices, and where to pay. */
+export interface Seller {
+  name?: string;
+  address?: string;
+  rccm?: string;
+  niu?: string;
+  phone?: string;
+  email?: string;
+  mtn?: string;
+  mtnName?: string;
+  orange?: string;
+  orangeName?: string;
+  bank?: string;
+}
+/** Who buys, as printed on invoices. */
+export interface Billing { name?: string; address?: string; niu?: string; rccm?: string; country?: string }
+
+export interface Order {
+  id: string;
+  number: string;
+  plan: string;
+  people: number;
+  months: number;
+  unitPrice: number;
+  currency: string;
+  /** Without VAT. */
+  amount: number;
+  vatRate?: number;
+  vat?: number;
+  /** What there is to pay. */
+  total?: number;
+  /** Set = the order is a pro forma invoice, and a final one once it is paid. */
+  seller?: Seller | null;
+  buyer?: Billing | null;
+  invoiceNumber?: string | null;
+  /** What the client says it paid with. Nothing is active because of it. */
+  clientReference?: string | null;
+  clientPaidFrom?: string | null;
+  clientSaidAt?: string | null;
+  status: 'open' | 'paid' | 'cancelled';
+  reference: string | null;
+  createdAt: string;
+  paidAt: string | null;
+  paidUntil: string | null;
+}
+
+/** "Company and billing", for a company's admins. */
+export interface CompanyOverview {
+  id: string;
+  name: string;
+  /** The company that runs EA Meet itself: no plan, limits or bills. */
+  house: boolean;
+  state: CompanyState;
+  planId: string | null;
+  trialEndsAt: string | null;
+  paidUntil: string | null;
+  people: number;
+  peopleLimit: number | null;
+  storageUsed: number;
+  storageGb: number | null;
+  /** Colleagues with this email domain may join by themselves; null = off. */
+  domain: string | null;
+  /** Your own email domain, if it can be used for that (never gmail.com and the like). */
+  myDomain: string | null;
+  paymentInstructions: string;
+  contactEmail: string;
+  billing?: Billing;
+  vatRate?: number;
+  /** Orders are invoices: the seller's details are filled in. */
+  invoicing?: boolean;
+  orders: Order[];
+}
+
+export interface PlatformSettings {
+  signupOpen: boolean;
+  trialDays: number;
+  /** A free trial is smaller than the plan: at most this many people and GB. */
+  trialPeople: number;
+  trialGb: number;
+  currency: string;
+  paymentInstructions: string;
+  contactEmail: string;
+  /** How many people and GB the shared server has room for. */
+  serverPeople?: number;
+  serverGb?: number;
+  seller?: Seller;
+  vatRate?: number;
+}
+
+/** What the platform owner sees of each company: numbers and orders, never messages. */
+export interface PlatformCompany {
+  id: string;
+  name: string;
+  country: string | null;
+  size: string | null;
+  house: boolean;
+  state: CompanyState;
+  plan: string | null;
+  people: number;
+  peopleLimit: number | null;
+  storageUsed: number;
+  trialEndsAt: string | null;
+  paidUntil: string | null;
+  createdAt: string;
+  contact: string | null;
+  orders: Order[];
+}
+
+export interface PlatformOverview {
+  settings: PlatformSettings;
+  plans: Plan[];
+  companies: PlatformCompany[];
+}
+
+/** Companies: registering, joining, paying, and the platform owner's page. */
+export interface CompaniesApi {
+  site(): Promise<SiteInfo>;
+  /** Registering starts with proving the email address is yours. */
+  sendSignUpCode(email: string): Promise<void>;
+  /** Signs you in, making the account if it's new (then you choose a password). */
+  verifySignUpCode(email: string, code: string): Promise<void>;
+  /** Returns the new company's first workspace. */
+  create(c: { name: string; country: string; size: string; plan: string }): Promise<string>;
+  /** Companies that let people with your email domain join by themselves. */
+  joinable(): Promise<{ id: string; name: string }[]>;
+  join(companyId: string): Promise<string>;
+  lookInvite(token: string): Promise<{ workspace: string; inviter: string | null }>;
+  acceptInvite(token: string): Promise<string>;
+  overview(workspaceId: string): Promise<CompanyOverview>;
+  setDomainJoin(workspaceId: string, allow: boolean): Promise<void>;
+  order(workspaceId: string, o: { plan: string; people?: number; months: number; billing?: Billing }): Promise<Order>;
+  /** "I have paid": tells the owner the reference of the payment. */
+  reportPayment(workspaceId: string, orderId: string, reference: string, paidFrom: string): Promise<Order>;
+  cancelOrder(workspaceId: string, orderId: string): Promise<void>;
+  platform(): Promise<PlatformOverview>;
+  savePlan(plan: Plan): Promise<void>;
+  saveSettings(s: PlatformSettings): Promise<void>;
+  companyAction(companyId: string, action: 'pause' | 'resume'): Promise<void>;
+  markPaid(orderId: string, reference: string): Promise<void>;
 }
 
 /** The fields a person may change on their own profile. */
@@ -43,12 +221,40 @@ export type PresenceMap = Record<string, PresenceStatus>;
 
 /**
  * Everything the UI needs from a backend. Two implementations exist:
- * - supabaseBackend: the real one (Supabase Auth, Postgres, Realtime)
+ * - serverBackend: the real one (the EA Meet server in the server/ folder)
  * - demoBackend: runs fully in the browser with the design's demo people,
- *   used when no Supabase keys are configured (e.g. the preview link).
+ *   used when no server address is configured (e.g. a preview link).
  */
+/** Two-step sign-in: a code from an authenticator app after the password or emailed link. */
+export interface TwoStepApi {
+  /** Someone signed in with the first step and still has to give the code. */
+  waiting(): boolean;
+  onWaiting(cb: (on: boolean) => void): () => void;
+  /** Finishes that sign-in with a 6-digit code or a recovery code. */
+  finish(code: string): Promise<void>;
+  /** Back to the start of signing in. */
+  cancel(): void;
+  status(): Promise<{ on: boolean; codesLeft: number }>;
+  /** The key for the authenticator app, typed or as a QR code. Not on until `turnOn`. */
+  start(password: string): Promise<{ secret: string; uri: string }>;
+  /** Returns the recovery codes, which are shown only this once. */
+  turnOn(code: string): Promise<string[]>;
+  turnOff(code: string): Promise<void>;
+}
+
+/** Where to send this phone's alerts (lib/phoneAlerts.ts). */
+export interface AlertsApi {
+  /** The server's public key, which the phone's browser asks for. */
+  key(): Promise<string>;
+  on(sub: { endpoint: string; keys: { p256dh: string; auth: string }; level: 'all' | 'mentions' | 'none' }): Promise<void>;
+  off(): Promise<void>;
+}
+
 export interface Backend {
-  readonly mode: 'supabase' | 'demo';
+  readonly mode: 'server' | 'demo';
+  readonly twoStep: TwoStepApi;
+  readonly alerts: AlertsApi;
+  readonly companies: CompaniesApi;
   getSession(): Promise<Session | null>;
   onAuthChange(cb: (s: Session | null) => void): () => void;
   signIn(email: string, password: string, remember: boolean): Promise<void>;
@@ -76,7 +282,7 @@ export interface Backend {
   // ---- Workspaces (module 8) ----
   listWorkspaces(): Promise<Workspace[]>;
   /** Owner only. Returns the new workspace (you are its admin; it starts with #general). */
-  createWorkspace(name: string): Promise<Workspace>;
+  createWorkspace(name: string, besideWorkspaceId?: string): Promise<Workspace>;
   /** Workspace admins: rename, or set the logo ('' removes it). */
   updateWorkspace(workspaceId: string, patch: { name?: string; logoUrl?: string }): Promise<void>;
   /** Workspace admins: upload a logo image; returns its public URL. */
@@ -97,15 +303,19 @@ export interface Backend {
   chat(userId: string, workspaceId: string): ChatApi;
   /** Audio calls for the signed-in user (module 5). */
   calls(userId: string): CallApi;
+  readonly guests: GuestApi;
   /** Scheduled meetings for the signed-in user. */
   meetings(userId: string): MeetingApi;
+  /** Messages you wrote to be sent later, and messages you saved, in all your workspaces. */
+  later(userId: string): LaterApi;
   /** Signs you out on every device and browser, not just this one. */
   signOutEverywhere(): Promise<void>;
   /** Workspace admins: make someone an admin or a member. The last admin can't step down. */
   setWorkspaceRole(workspaceId: string, userId: string, role: Profile['role']): Promise<void>;
   /**
-   * Workspace admins: add someone by email. People with an account are added straight away
-   * ('added'); anyone else is emailed an invite to set a password ('invited').
+   * Workspace admins: add someone by email. Colleagues already in the company are added
+   * straight away ('added'). Anyone else is emailed an invitation ('invited'): to set a
+   * password, or, if they use EA Meet with another company, to say whether they want to join.
    */
   invite(workspaceId: string, email: string): Promise<'added' | 'invited'>;
 }
@@ -260,6 +470,59 @@ export interface Call {
   startedAt: string;
   endedAt: string | null;
   participants: CallParticipant[];
+  /** People who came in by link, without an account: waiting or in the call; in history, those who were in it. */
+  guests?: CallGuest[];
+}
+
+export interface CallGuest {
+  id: string;
+  /** The name they typed. Anyone can type any name, so it is always shown with "Guest". */
+  name: string;
+  state: 'waiting' | 'in' | 'left' | 'refused' | 'removed';
+}
+
+/** What a guest link belongs to. */
+export type GuestTarget = { callId: string } | { meetingId: string };
+
+/** What someone without an account sees when they open a guest link. */
+export interface GuestLook {
+  workspace: string;
+  inviter: string;
+  /** The meeting, for a meeting's link. */
+  meeting: { title: string; startsAt: string; durationMin: number } | null;
+  /** The call is on, so they can ask to join. */
+  live: boolean;
+}
+
+export interface GuestStatus {
+  state: CallGuest['state'] | 'ended';
+  startedAt: string | null;
+  allowScreenShare: boolean;
+  /** Who is in the call. Empty until let in. */
+  people: CallPerson[];
+}
+
+/** Someone in a call, as shown on their tile. */
+export type CallPerson = Pick<Profile, 'id' | 'fullName' | 'color' | 'avatarUrl'> & { guest?: boolean };
+
+/** A guest's place in one call, from asking to join until leaving. */
+export interface GuestVisit {
+  id: string;
+  name: string;
+  status(): Promise<GuestStatus>;
+  /** Something about the call changed: ask for the status again. Returns an unsubscribe function. */
+  onChange(cb: () => void): () => void;
+  /** Connects to the call, once let in. */
+  connect(): Promise<MediaSession>;
+  leave(): Promise<void>;
+}
+
+/** Joining a call by link, without an account. */
+export interface GuestApi {
+  look(token: string): Promise<GuestLook>;
+  ask(token: string, name: string): Promise<GuestVisit>;
+  /** The visit this browser tab was in before the page was reloaded, if any. */
+  resume(token: string): GuestVisit | null;
 }
 
 /** A note taken during a call. Private to you unless shared to the call chat. */
@@ -282,6 +545,10 @@ export interface LiveParticipant {
   muted: boolean;
   /** Their camera, while it's on (video calls). */
   video?: MediaStream | null;
+  /** When they raised their hand (ms), while it is up: the earliest hand goes first. */
+  hand?: number | null;
+  /** The reaction they just sent; it disappears after a few seconds. */
+  reaction?: string | null;
   /** Direct calls: whether your connection to them is up yet. */
   link?: 'connecting' | 'connected' | 'failed';
 }
@@ -323,6 +590,12 @@ export interface MediaSession {
   stopScreenShare(): Promise<void>;
   /** Turns your camera on or off (asks the browser the first time). */
   setCamera(on: boolean): Promise<void>;
+  /** Your camera is on: blurs its background, or stops blurring it. */
+  setBlur?(on: boolean): Promise<void>;
+  /** Your hand up or down, for everyone in the call to see. */
+  setHand?(up: boolean): void;
+  /** Shows an emoji on your tile for a few seconds. */
+  react?(emoji: string): void;
   disconnect(): void;
   /** Technical details for troubleshooting a call that won't connect (direct calls only). */
   details?(): string;
@@ -351,6 +624,11 @@ export interface CallApi {
   deleteNote(noteId: string): Promise<void>;
   /** Posts the note in the call's conversation. Returns the message id. */
   shareNote(noteId: string): Promise<string>;
+  /** The link that lets people without an account ask to join. The same one until it is stopped. */
+  guestLink(target: GuestTarget): Promise<string>;
+  stopGuestLink(target: GuestTarget): Promise<void>;
+  answerGuest(guestId: string, letIn: boolean): Promise<void>;
+  removeGuest(guestId: string): Promise<void>;
   /** Connects to the call's audio. */
   connect(callId: string): Promise<MediaSession>;
   /** Something about calls changed: reload. Returns an unsubscribe function. */
@@ -369,6 +647,8 @@ export interface Meeting {
   durationMin: number;
   createdBy: string;
   cancelledAt: string | null;
+  /** The same for every date of a repeating meeting; null when it happens once. */
+  seriesId: string | null;
 }
 
 export interface NewMeeting {
@@ -377,6 +657,8 @@ export interface NewMeeting {
   agenda: string;
   startsAt: string;
   durationMin: number;
+  /** A repeating meeting: every date, the first included, and how to say it ("Every week"). */
+  repeat?: { starts: string[]; label: string };
 }
 
 /** Meeting operations. Only members of the conversation see or schedule its meetings. */
@@ -385,7 +667,39 @@ export interface MeetingApi {
   list(): Promise<Meeting[]>;
   schedule(m: NewMeeting): Promise<string>;
   /** Organiser or conversation admin only. */
-  update(id: string, m: Omit<NewMeeting, 'conversationId'>): Promise<void>;
+  update(id: string, m: Omit<NewMeeting, 'conversationId' | 'repeat'>): Promise<void>;
   cancel(id: string): Promise<void>;
+  /** Cancels this date and every later one of its series. */
+  cancelSeries(id: string): Promise<void>;
+  subscribe(onChange: () => void): () => void;
+}
+
+// ---------------------------------------------------------------- Send later, saved messages
+
+/** A message waiting to be sent at its time. Only its writer sees it. */
+export interface ScheduledMessage {
+  id: string;
+  conversationId: string;
+  body: string;
+  sendAt: string;
+  /** Why it could not be sent; it then waits for its writer. */
+  error: string | null;
+}
+
+/** A message you kept for later, with an optional reminder. Only you see that you saved it. */
+export interface SavedMessage {
+  message: Message;
+  savedAt: string;
+  remindAt: string | null;
+}
+
+export interface LaterApi {
+  listScheduled(): Promise<ScheduledMessage[]>;
+  schedule(conversationId: string, body: string, sendAt: string): Promise<void>;
+  cancelScheduled(id: string): Promise<void>;
+  listSaved(): Promise<SavedMessage[]>;
+  /** Saves a message, or changes its reminder (null: none). */
+  save(messageId: string, remindAt: string | null): Promise<void>;
+  unsave(messageId: string): Promise<void>;
   subscribe(onChange: () => void): () => void;
 }

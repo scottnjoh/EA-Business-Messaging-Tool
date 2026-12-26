@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { inDesktopApp } from '../lib/desktop';
 import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
-import { WORKSPACE } from '../lib/config';
 import { validateEmail } from '../lib/validation';
 import { Icon } from '../ui/Icon';
 import { AuthLayout, Field, SecureNote } from './AuthLayout';
@@ -57,8 +56,8 @@ export function Login() {
 
   return (
     <AuthLayout>
-      <h2>Welcome back 👋</h2>
-      <p>Sign in to your {WORKSPACE.split(' ')[0]} workspace</p>
+      <h2>Sign in</h2>
+      <p>Use your password, or a link we email you.</p>
       <form onSubmit={submit} noValidate>
         <Field id="email" label="Work email" icon="mail" type="email" autoComplete="username" value={email} onChange={setEmail} error={emailErr} autoFocus />
         <Field
@@ -92,6 +91,7 @@ export function Login() {
       <button type="button" className="btn btn-ghost btn-block" onClick={() => void sendLink()} disabled={busy}>
         <Icon name="mail" size={17} />Email me a sign-in link
       </button>
+      <p className="hint" style={{ textAlign: 'center', margin: '14px 0 0' }}>New to EA Meet? <Link className="link" to="/signup">Register your company</Link></p>
       <SecureNote />
       {backend.mode === 'demo' ? (
         <p className="demo-hint">
@@ -135,7 +135,7 @@ function CheckEmail({ email, remember, onBack }: { email: string; remember: bool
     <AuthLayout>
       <h2>Check your email ✉️</h2>
       {inDesktopApp() ? (
-        <p>If <b>{email}</b> has an EA Meet account, an email is on its way. Type the 6-digit code from it below. It works once, for one hour.</p>
+        <p>If <b>{email}</b> has an EA Meet account, an email is on its way. Open the link in it on this computer, or type the 6-digit code from it below. It works once, for one hour.</p>
       ) : (
         <p>If <b>{email}</b> has an EA Meet account, a sign-in link is on its way. Open it on this device to sign in. It works once, for one hour.</p>
       )}

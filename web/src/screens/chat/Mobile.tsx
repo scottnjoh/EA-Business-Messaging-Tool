@@ -9,6 +9,7 @@ import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
 import { ConversationAdmin, useIsAdmin } from './Groups';
 import { Attachments, UploadList, useUploads } from './Files';
+import { RemindModal, SavedButton, SendLaterModal } from './Later';
 import { ForwardModal, useFlash, useMessageActions } from './MessageActions';
 import { useCalls } from '../../lib/calls';
 import { MobileGetApp } from '../GetApp';
@@ -17,12 +18,13 @@ import { WorkspaceButton } from '../Workspaces';
 type Filter = 'all' | 'unread' | 'groups' | 'channels' | 'dms';
 
 /** The design's mobile Chats list (m-home). */
-export function MobileHome({ onOpen, onPerson, onProfile, onSearch, onNewGroup, onBrowse, onSettings, unread }: {
+export function MobileHome({ onOpen, onOpenMessage, onPerson, onProfile, onSearch, onNewGroup, onBrowse, onSettings, unread }: {
   /** Opens Settings at the workspace section. */
   onSettings(): void;
   onNewGroup(): void;
   onBrowse(): void;
   onOpen(id: string): void;
+  onOpenMessage(id: string, messageId: string): void;
   onPerson(uid: string): void;
   onProfile(): void;
   onSearch(): void;
@@ -48,6 +50,7 @@ export function MobileHome({ onOpen, onPerson, onProfile, onSearch, onNewGroup, 
       <div className="mh2">
         <WorkspaceButton onSettings={onSettings} />
         <h1>Chats</h1>
+        <SavedButton onOpenMessage={onOpenMessage} />
         <button type="button" className="round" onClick={onSearch} aria-label="Search"><Icon name="search" /></button>
         <button type="button" className="round acc" onClick={onNewGroup} aria-label="New group"><Icon name="edit" /></button>
         <button type="button" className="round mh2-me" onClick={onProfile} aria-label="Your profile"><Avatar person={me} size={38} status={myStatus} /></button>
@@ -126,6 +129,8 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
   const [selected, setSelected] = useState<string | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [forwarding, setForwarding] = useState<Message | null>(null);
+  const [reminding, setReminding] = useState<Message | null>(null);
+  const [timing, setTiming] = useState(false);
   const { flash, node: flashNode } = useFlash();
   const [text, setText] = useState('');
   const scroller = useRef<HTMLDivElement>(null);
@@ -232,7 +237,7 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
                     <button key={e} type="button" onClick={() => { void chat.react(m.id, e); setSelected(null); }} aria-label={`React ${e}`}>{e}</button>
                   ))}
                   {!threadOf ? <button type="button" onClick={() => { setThreadOf(m.id); setSelected(null); }} aria-label="Reply in thread"><Icon name="reply" size={16} /></button> : null}
-                  <MobileMessageMenu m={m} c={c} onEdit={() => { setEditing(m); setText(m.body); setSelected(null); ta.current?.focus(); }} onForward={() => { setForwarding(m); setSelected(null); }} onDone={(t) => { flash(t); setSelected(null); }} />
+                  <MobileMessageMenu m={m} c={c} onEdit={() => { setEditing(m); setText(m.body); setSelected(null); ta.current?.focus(); }} onForward={() => { setForwarding(m); setSelected(null); }} onRemind={() => { setReminding(m); setSelected(null); }} onDone={(t) => { flash(t); setSelected(null); }} />
                 </div>
               ) : null}
             </Fragment>
@@ -246,6 +251,8 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
         ) : null}
       </div>
       {forwarding ? <ForwardModal m={forwarding} onClose={() => setForwarding(null)} onDone={flash} /> : null}
+      {reminding ? <RemindModal m={reminding} onClose={() => setReminding(null)} onDone={flash} /> : null}
+      {timing ? <SendLaterModal conversationId={c.id} body={text} onClose={() => setTiming(false)} onDone={(t) => { setTiming(false); setText(''); flash(t); }} /> : null}
       {flashNode}
       {editing ? <div className="mob-editing">Editing message <button type="button" className="link" onClick={() => { setEditing(null); setText(''); }}>Cancel</button></div> : null}
       {up.uploads.length ? <div className="mob-ups"><UploadList uploads={up.uploads} onRemove={up.remove} /></div> : null}
@@ -256,6 +263,7 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
           <span className="sr-only">Message</span>
           <textarea ref={ta} rows={1} value={text} placeholder={threadOf ? 'Reply in thread…' : 'Message…'} onChange={(e) => { setText(e.target.value); chat.notifyTyping(); }} onKeyDown={onKey} />
         </label>
+        {text.trim() && !editing && !threadOf && !up.uploads.length ? <button type="button" className="round" style={{ width: 40, height: 40 }} onClick={() => setTiming(true)} aria-label="Send later"><Icon name="clock" /></button> : null}
         <button type="button" className="round acc" onClick={() => void submit()} disabled={!canSend} aria-label={editing ? 'Save edit' : 'Send'}><Icon name={editing ? 'check' : 'send'} /></button>
       </div>}
     </>
@@ -275,11 +283,12 @@ function MobileCallButton({ c }: { c: Conversation }) {
 }
 
 /** NEW: the message menu on phones (copy, copy link, forward, edit, delete), under the emoji row. */
-function MobileMessageMenu({ m, c, onEdit, onForward, onDone }: { m: Message; c: Conversation; onEdit(): void; onForward(): void; onDone(msg: string): void }) {
+function MobileMessageMenu({ m, c, onEdit, onForward, onRemind, onDone }: { m: Message; c: Conversation; onEdit(): void; onForward(): void; onRemind(): void; onDone(msg: string): void }) {
   const chat = useChat();
   const actions = useMessageActions(m, c, {
     onEdit,
     onForward,
+    onRemind,
     onDone,
     onDelete: () => {
       if (window.confirm('Delete this message for everyone?')) void chat.remove(m.id).then(() => onDone('Message deleted'));

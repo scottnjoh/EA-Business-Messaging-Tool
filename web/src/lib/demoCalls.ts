@@ -1,6 +1,8 @@
-import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
+import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, GuestApi, GuestStatus, GuestVisit, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare';
+import { openCamera, type Camera } from './camera';
 import { getPrefs } from './prefs';
+import { REACTION_MS } from './p2pCalls';
 
 /**
  * Demo calls: no real audio leaves the browser. Other people are simulated:
@@ -140,6 +142,7 @@ export function createDemoCalls(userId: string, chat: ChatApi, opts: DemoCallOpt
     if (c.endedAt || c.participants.some((p) => p.state === 'joined')) return;
     c.endedAt = new Date().toISOString();
     c.participants.forEach((p) => { if (p.state === 'ringing') p.state = 'missed'; });
+    c.guests = c.guests?.filter((g) => g.state === 'in' || g.state === 'removed').map((g) => ({ ...g, state: 'left' }));
     const i = live.indexOf(c);
     if (i >= 0) live.splice(i, 1);
     saved.calls.unshift(c);
@@ -270,6 +273,32 @@ export function createDemoCalls(userId: string, chat: ChatApi, opts: DemoCallOpt
       const { authorId: _a, ...out } = n;
       return { ...out };
     },
+    // In the demo, "Grace" opens your link a few seconds after you make it.
+    async guestLink(t) {
+      if ('callId' in t) {
+        const c = find(t.callId);
+        if (c.endedAt || c.participants.find((p) => p.userId === userId)?.state !== 'joined') throw new Error('Join the call first');
+        if (!c.guests?.length) {
+          later(answerMs * 1.6, () => {
+            if (c.endedAt || c.guests?.length) return;
+            c.guests = [{ id: `guest-${uid()}`, name: 'Grace Mbarga', state: 'waiting' }];
+            changed();
+          });
+        }
+      }
+      return 'demo';
+    },
+    async stopGuestLink() {},
+    async answerGuest(id, letIn) {
+      const g = live.flatMap((c) => c.guests ?? []).find((x) => x.id === id);
+      if (g?.state === 'waiting') g.state = letIn ? 'in' : 'refused';
+      changed();
+    },
+    async removeGuest(id) {
+      const g = live.flatMap((c) => c.guests ?? []).find((x) => x.id === id);
+      if (g?.state === 'in') g.state = 'removed';
+      changed();
+    },
     async hideCalls(ids) {
       const ended = new Set(all().filter((c) => c.endedAt).map((c) => c.id));
       saved.hidden = [...new Set([...(saved.hidden ?? []), ...ids.filter((id) => ended.has(id))])];
@@ -307,6 +336,41 @@ export function createDemoCalls(userId: string, chat: ChatApi, opts: DemoCallOpt
   return api;
 }
 
+/** The guest's side of the demo: Amara invites you, and lets you in after a few seconds. */
+export function createDemoGuests(letInMs = 2500): GuestApi {
+  return {
+    async look(token) {
+      if (token !== 'demo') throw new Error('This link doesn’t work any more. Ask the person who sent it for a new one.');
+      return { workspace: 'Acme Advisory', inviter: 'Amara Okafor', meeting: null, live: true };
+    },
+    async ask(_token, name) {
+      const id = `guest-${uid()}`;
+      const call: Call = { id: 'call-guest', conversationId: '', startedBy: 'u-ao', startedAt: iso(180_000), endedAt: null, participants: [part('u-ao', 'joined'), part('u-ka', 'joined'), part(id, 'joined')] };
+      const listeners = new Set<() => void>();
+      let state: GuestStatus['state'] = 'waiting';
+      window.setTimeout(() => {
+        if (state === 'waiting') state = 'in';
+        listeners.forEach((l) => l());
+      }, letInMs);
+      const visit: GuestVisit = {
+        id, name,
+        status: async () => ({
+          state, startedAt: call.startedAt, allowScreenShare: true,
+          people: state === 'in' ? [{ id: 'u-ao', fullName: 'Amara Okafor', color: 1, avatarUrl: null }, { id: 'u-ka', fullName: 'Kofi Asante', color: 2, avatarUrl: null }, { id, fullName: name, color: 5, avatarUrl: null, guest: true }] : [],
+        }),
+        onChange(cb) {
+          listeners.add(cb);
+          return () => void listeners.delete(cb);
+        },
+        connect: () => demoMedia(call, id, new Set(), new Set()),
+        async leave() { state = 'left'; },
+      };
+      return visit;
+    },
+    resume: () => null,
+  };
+}
+
 /** Simulated audio: others take turns speaking; your own speaking ring uses your real microphone level when allowed. */
 async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, callListeners: Set<() => void>): Promise<MediaSession> {
   const subs = new Set<(s: MediaState) => void>();
@@ -321,7 +385,11 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
   /** The simulated presenter in the morning huddle. */
   let theirs: ScreenShare | null = null;
   /** Your real camera (shown only to you in the demo). */
+  let camera: Camera | null = null;
   let myCam: MediaStream | null = null;
+  let myHand = 0;
+  let myReaction: string | null = null;
+  let reactionTimer = 0;
 
   const state = (): MediaState => ({
     quality: 'excellent',
@@ -333,8 +401,9 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       .map((p): LiveParticipant => {
         const isMe = p.userId === userId;
         const mutedNow = isMe ? myMuted : mutedOthers.has(p.userId);
-        return { userId: p.userId, muted: mutedNow, video: isMe ? myCam : null, speaking: isMe ? meSpeaking && !myMuted : speaker && speakingOther === p.userId && !mutedNow };
-      }),
+        return { userId: p.userId, muted: mutedNow, video: isMe ? myCam : null, hand: isMe ? myHand || null : null, reaction: isMe ? myReaction : null, speaking: isMe ? meSpeaking && !myMuted : speaker && speakingOther === p.userId && !mutedNow };
+      })
+      .concat((call.guests ?? []).filter((g) => g.state === 'in').map((g) => ({ userId: g.id, muted: false, speaking: false }))),
   });
   const publish = () => {
     const s = state();
@@ -403,6 +472,16 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       speaker = on;
       publish();
     },
+    setHand(up) {
+      myHand = up ? myHand || Date.now() : 0;
+      publish();
+    },
+    react(emoji) {
+      window.clearTimeout(reactionTimer);
+      myReaction = emoji;
+      reactionTimer = window.setTimeout(() => { myReaction = null; publish(); }, REACTION_MS);
+      publish();
+    },
     async startScreenShare() {
       if (isPhoneBrowser()) throw new Error(PHONE_SHARE_MESSAGE);
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser can’t share screens. Try Chrome, Edge or Firefox on a computer.');
@@ -423,19 +502,26 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       publish();
     },
     async setCamera(on) {
-      myCam?.getTracks().forEach((t) => t.stop());
-      myCam = null;
+      camera?.stop();
+      camera = null;
       if (on) {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser can’t use a camera.');
         const camId = getPrefs().camId;
-        myCam = await navigator.mediaDevices.getUserMedia({ video: camId ? { deviceId: { ideal: camId } } : { facingMode: 'user', width: 960, height: 540 } });
+        camera = await openCamera(camId ? { deviceId: { ideal: camId } } : { facingMode: 'user', width: 960, height: 540 });
       }
+      myCam = camera ? new MediaStream([camera.track]) : null;
+      publish();
+    },
+    async setBlur(on) {
+      if (!camera) return;
+      await camera.setBlur(on);
+      myCam = new MediaStream([camera.track]);
       publish();
     },
     disconnect() {
-      myCam?.getTracks().forEach((t) => t.stop());
+      camera?.stop();
       mine?.stream?.getTracks().forEach((t) => t.stop());
       window.clearTimeout(presentTimer);
+      window.clearTimeout(reactionTimer);
       window.clearInterval(tick);
       callListeners.delete(onCall);
       stopMic();

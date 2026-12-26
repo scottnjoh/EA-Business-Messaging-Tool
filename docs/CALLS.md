@@ -1,19 +1,14 @@
-# Calls (audio, video, screen sharing): setup
+# Calls (audio, video, screen sharing)
 
 Calls go **directly between the people in the call** (WebRTC). There is no call service
 to sign up for or pay for. Everyone connects to everyone, which works well for up to
 about 6 people in one call (each extra camera adds upload for everyone).
 
-To find each other, the browsers swap short messages over a private Supabase Realtime
-channel for that call. Only members of the call's channel, group or DM can join it.
+To find each other, the apps swap short set-up messages through your EA Meet server. Only
+members of the call's channel, group or DM can join it, and the server stamps who each
+message is from.
 
-## 1. Run the database change
-
-Supabase -> **SQL Editor -> New query**, paste the whole of
-`supabase/migrations/20261218000010_direct_calls.sql`, and press **Run**.
-(Calls also need `..._calls.sql` from earlier, which is already in place.)
-
-## 2. Try it
+## Try it
 
 Open EA Meet in two browsers (or on your phone), signed in as two people.
 
@@ -24,38 +19,105 @@ Open EA Meet in two browsers (or on your phone), signed in as two people.
 - Press **Share screen** to share a screen, window or tab (computers only; phones can
   watch). It is only offered where the group's or channel's "Screen sharing" setting is on.
 
+## iPhone, Android, Windows and Mac together
+
+- **Sound** is Opus on every device.
+- **Video** is VP8, which every browser that can make calls has. EA Meet asks for it first, because
+  left alone an iPhone may choose H.264, which some Android phones can't make. If a device
+  has a surprise in store, the browsers agree on another format they share.
+- **Interruptions:** if a phone call or another app takes the microphone, EA Meet opens it again, or
+  does so when you come back to EA Meet. If the camera is taken, press **Start video** again.
+- **Phones can't share their screen,** and iPhones don't let a website choose the loudspeaker.
+- **Shared files:** an iPhone's HEIC photos are sent as JPEG from the iPhone. An iPhone's HEVC videos
+  don't play in every Windows or Android browser: EA Meet says so, and the file can be downloaded.
+
+**Copy call details** shows the formats in use (for example "sending opus, VP8").
+For developers: `web/src/lib/codecs.ts` and `web/src/lib/photos.ts`.
+
+## Background blur
+
+Press **Blur background** on your own picture in a call, or turn on **Blur my background in
+video calls** in **Settings → Calls and audio**. It is off until someone turns it on, and EA
+Meet remembers the choice on that device. Guests have the button too.
+
+- The blur is made on the person's own device, by Google's free MediaPipe. It is built into
+  EA Meet: no picture goes to Google, and the server does no extra work.
+- The first time, the browser downloads about 4 MB from your EA Meet server and keeps it. The
+  Windows app already has it, which makes its installer about 3 MB bigger.
+- On a slow computer the video gets less smooth. Turn blur off if that happens.
+- If blur is on but can't work on a device, the video stays off and EA Meet says why, so
+  nobody shows their room by accident.
+- The edges aren't perfect: fast movements or things held in the hand can blur or show briefly.
+- Not available with LiveKit (further down).
+
+For developers: `web/src/lib/camera.ts` and `web/src/lib/blur/`. MediaPipe Tasks Vision
+(`@mediapipe/tasks-vision`) and `person.tflite` (Google's "selfie segmenter", from
+`storage.googleapis.com/mediapipe-models`) are under the Apache License 2.0.
+
+## Guests: joining by link, without an account
+
+- **In a call:** press **Add people → Copy guest link** and send the link (WhatsApp, email...).
+- **For a planned meeting:** open the meeting's details and press **Copy guest link**.
+
+Whoever opens the link types a name and waits. Everyone in the call sees "wants to join" and
+can press **Let in** or **Refuse**. A guest can talk, use the camera, share a screen (where
+the chat allows it), raise a hand and react. Press **Remove** under their name to take them out.
+
+What a guest can see: the names, pictures and sound of the people in that one call, and
+screens shared in it. Not the chat, its name, files, notes or other people of the company.
+
+- A call's link ends with the call. A meeting's link works from an hour before the meeting
+  until four hours after it. **Stop this link** ends it sooner; the next copy is a new link.
+- A link also stops when the person who made it leaves the chat, or the company is paused.
+- At most 10 guests per call, waiting ones included. Calls stay best with up to about 6 people.
+- Guests type their own name, so it is always marked "Guest". Let in only people you expect.
+- Guests are often on other networks: set up the relay below first.
+- Guests always join in the browser. Not available with LiveKit (further down).
+
 ## A relay for networks that block direct calls
 
 Many mobile networks and office firewalls block direct connections. The call then shows
-"Can't connect" and nobody hears each other. A TURN relay fixes this. Turnix gives one for
-free (10 GB of relayed traffic a month, no card):
+"Can't connect" and nobody hears each other. A relay (TURN) fixes this. It is only used
+when a direct connection fails. Choose one:
 
-1. Sign up at turnix.io. Open **Projects**, create a project (for example "EA Meet"), then
-   **API Tokens -> Create new API Token**, and copy the token (it's shown once).
-2. In Supabase **SQL Editor**, paste all of `supabase/migrations/20261220000012_turn_relay.sql`,
-   replace `PASTE_YOUR_TURNIX_TOKEN_HERE` at the bottom with the token, and press **Run**.
-   The result should say **Relay ready**. The token is kept encrypted in Supabase Vault.
+**A. Your own relay on the same server (coturn; free, nothing outside your server).** Run
+this on the server:
 
-The relay is only used when a direct connection fails. To use a different relay instead,
-add it by hand:
-
-```sql
-insert into public.call_ice_servers (urls, username, credential) values (
-  array['turn:HOST:3478', 'turn:HOST:3478?transport=tcp'], 'USERNAME', 'PASSWORD');
+```bash
+bash /opt/ea-meet/server/deploy/setup-relay.sh
 ```
 
-## Optional upgrade: LiveKit (bigger calls)
+It installs coturn, opens its ports in the server's firewall (3478, and 49160 to 49999 for
+UDP), makes a secret, tests that the relay gives out a connection, and only then has EA Meet
+use it. Running it again is safe. To stop using it: `setup-relay.sh off`.
 
-For calls with many cameras, a media server (LiveKit) scales better. To switch: create a
-LiveKit Cloud project, add the Supabase secrets `LIVEKIT_URL`, `LIVEKIT_API_KEY`,
-`LIVEKIT_API_SECRET` and `ALLOWED_ORIGINS`, deploy `supabase/functions/call-token`
-(with "Enforce JWT verification" off), and build the app with `VITE_CALL_MEDIA=livekit`.
+If you use a **Vultr firewall group** as well, open the same ports there: 3478 TCP, 3478 UDP
+and 49160-49999 UDP. The test runs on the server itself, so it can't see that firewall. The
+real proof is a call between a computer on Wi-Fi and a phone on mobile data (Wi-Fi off).
+
+People get a relay password that works for 12 hours. Relayed video uses your server's
+traffic allowance: one relayed video call is roughly 1 to 2 GB an hour. Some strict office
+firewalls only let web traffic (port 443) out; calls from there still won't connect.
+
+**B. A hosted relay (Turnix; free for 10 GB of relayed traffic a month).** Put its API token
+in `/etc/ea-meet/env` as `TURNIX_API_TOKEN=...` and restart the server
+(`systemctl restart ea-meet`). The token stays on the server; the app only ever gets a
+short-lived password.
+
+`cli.mjs check` says which relay is set, and tries your own one.
+
+## Optional: LiveKit (bigger calls)
+
+For calls with many cameras, a media server (LiveKit) scales better. To switch: set
+`LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` in `/etc/ea-meet/env`, and build
+the app with `VITE_CALL_MEDIA=livekit`. Not needed for a small team.
 
 ## Good to know
 
-- **Encryption:** audio, video and screens are encrypted between the browsers (DTLS-SRTP)
-  and don't pass through any EA Meet server.
-- **Notes** are stored in your Supabase database, visible only to the person who wrote
-  them, until they share one to the call chat.
+- **Encryption:** audio, video and screens are encrypted between the devices (DTLS-SRTP)
+  and don't pass through the EA Meet server. A relay passes the encrypted stream along
+  without being able to read it.
+- **Notes** are stored in your database, visible only to the person who wrote them, until
+  they share one to the call chat.
 - If someone closes the tab without hanging up, they drop out of the call after about
   3 minutes, and a call with nobody left in it ends on its own.

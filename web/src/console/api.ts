@@ -1,11 +1,13 @@
-import { createClient } from '@supabase/supabase-js';
 import { demoConsole } from '../lib/console';
-import { DEMO_PASSWORD } from '../lib/demoBackend';
+import { demoClientAction, type ClientDetail, type ConsoleOverview, type ConsoleSettings, type Instance, type NewClient, type Onboarded } from '../lib/consoleClients';
+import { camel, planRow } from '../lib/serverCompanies';
+import type { Plan, PlatformSettings, Seller } from '../lib/types';
+import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
 
 /**
- * Sign-in and server calls for the console website. It signs in to the same Supabase project
- * as EA Meet, but keeps its own session (its own web address), and only the platform owner
- * (profiles.role = 'admin') gets in. Without Supabase keys it runs in demo mode.
+ * Sign-in and server calls for the console website. It signs in to the same EA Meet server
+ * as the app, but keeps its own sign-in (its own web address), and only the platform owner
+ * (profiles.role = 'admin') gets in. Without a server address it runs in demo mode.
  */
 
 export interface ConsoleUser {
@@ -14,56 +16,79 @@ export interface ConsoleUser {
 }
 
 export interface ConsoleApi {
-  readonly mode: 'supabase' | 'demo';
+  readonly mode: 'server' | 'demo';
   /** The signed-in owner, or null. Signs out anyone who isn't the owner. */
   current(): Promise<ConsoleUser | null>;
-  signIn(email: string, password: string): Promise<ConsoleUser>;
+  /** Answers null when the account uses two-step sign-in: `secondStep` finishes it. */
+  signIn(email: string, password: string): Promise<ConsoleUser | null>;
+  secondStep(code: string): Promise<ConsoleUser>;
   signOut(): Promise<void>;
-  call(action: 'status' | 'promote' | 'rollback', body?: Record<string, unknown>): Promise<unknown>;
+  /** One of the server's console actions (server/src/console.mjs and clients.mjs). */
+  call(action: string, body?: Record<string, unknown>): Promise<unknown>;
 }
 
 const NOT_OWNER = 'This account is not the platform owner. Only the owner can use the console.';
+const UNREACHABLE = 'The console could not reach the server. Check the server is running and that its CONSOLE_URL setting is this address (docs/CONSOLE.md).';
 
-function supabaseApi(url: string, key: string): ConsoleApi {
-  const sb = createClient(url, key, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'ea-meet-console-auth' },
-  });
+function serverApi(apiUrl: string): ConsoleApi {
+  const base = `${(apiUrl === '/' ? window.location.origin : apiUrl).replace(/\/+$/, '')}/api`;
+  const KEY = 'ea-meet-console-auth';
+  const token = () => localStorage.getItem(KEY);
+
+  async function request<T>(path: string, body?: unknown, auth = true): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(base + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(auth && token() ? { Authorization: `Bearer ${token()}` } : {}) },
+        body: JSON.stringify(body ?? {}),
+      });
+    } catch {
+      throw new Error(UNREACHABLE);
+    }
+    const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+    if (!res.ok) {
+      if (res.status === 401 && auth) localStorage.removeItem(KEY);
+      // Promote and roll back answer with the failed release next to the error.
+      throw new Error(data?.error ?? 'The console could not reach the server. Try again.');
+    }
+    return data as T;
+  }
+
   const owner = async (): Promise<ConsoleUser | null> => {
-    const { data } = await sb.auth.getSession();
-    const user = data.session?.user;
-    if (!user) return null;
-    const { data: prof } = await sb.from('profiles').select('role, full_name').eq('id', user.id).maybeSingle<{ role: string; full_name: string }>();
+    if (!token()) return null;
+    const prof = await request<{ role: string; full_name: string; email: string } | null>('/rpc/my_profile');
     if (prof?.role !== 'admin') {
-      await sb.auth.signOut();
+      await request('/auth/sign-out').catch(() => {});
+      localStorage.removeItem(KEY);
       throw new Error(NOT_OWNER);
     }
-    return { email: user.email ?? '', name: prof.full_name || user.email || 'Owner' };
+    return { email: prof.email, name: prof.full_name || prof.email || 'Owner' };
   };
+
+  let ticket = '';
+  const enter = async (t: string): Promise<ConsoleUser> => {
+    localStorage.setItem(KEY, t);
+    const me = await owner();
+    if (!me) throw new Error('Could not sign in. Try again.');
+    return me;
+  };
+
   return {
-    mode: 'supabase',
+    mode: 'server',
     current: () => owner().catch(() => null),
     async signIn(email, password) {
-      const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
-      if (error) throw new Error(/invalid/i.test(error.message) ? 'Wrong email or password.' : error.message);
-      const me = await owner();
-      if (!me) throw new Error('Could not sign in. Try again.');
-      return me;
+      const s = await request<{ token: string } | { twoStep: string }>('/auth/sign-in', { email: email.trim(), password, twoStep: true }, false);
+      if ('token' in s) return enter(s.token);
+      ticket = s.twoStep;
+      return null;
     },
+    secondStep: async (code) => enter((await request<{ token: string }>('/auth/second-step', { ticket, code: code.trim() }, false)).token),
     async signOut() {
-      await sb.auth.signOut();
+      await request('/auth/sign-out').catch(() => {});
+      localStorage.removeItem(KEY);
     },
-    async call(action, body = {}) {
-      const { data, error } = await sb.functions.invoke('console', { body: { ...body, action } });
-      if (error) {
-        const res = (error as { context?: Response }).context;
-        if (!res) throw new Error('The console could not reach the server. Check ALLOWED_ORIGINS includes this address (docs/CONSOLE.md).');
-        const msg = res.status === 404
-          ? 'The console server function is not deployed yet (docs/CONSOLE.md).'
-          : ((await res.json?.().catch(() => null)) as { error?: string } | null)?.error;
-        throw new Error(msg ?? 'The console could not reach the server. Try again.');
-      }
-      return data;
-    },
+    call: (action, body = {}) => request('/console', { ...body, action }),
   };
 }
 
@@ -76,17 +101,46 @@ function demoApi(): ConsoleApi {
     async signIn(email, password) {
       if (password !== DEMO_PASSWORD) throw new Error('Wrong email or password.');
       if (email.trim().toLowerCase() !== OWNER.email) throw new Error(NOT_OWNER);
+      if (localStorage.getItem('ea-meet-demo.two-step.u-sn')) return null;
+      sessionStorage.setItem(K, '1');
+      return OWNER;
+    },
+    async secondStep(code) {
+      if (code.trim() !== DEMO_SIGN_IN_CODE) throw new Error('That code is wrong. Use the newest one your app shows.');
       sessionStorage.setItem(K, '1');
       return OWNER;
     },
     async signOut() {
       sessionStorage.removeItem(K);
     },
-    call: demoConsole,
+    call: (action, body = {}) => (action === 'status' || action === 'promote' || action === 'rollback' ? demoConsole(action, body) : demoClientAction(action, body)),
   };
 }
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+const url = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
 
-export const consoleApi: ConsoleApi = url && key ? supabaseApi(url, key) : demoApi();
+export const consoleApi: ConsoleApi = url ? serverApi(url) : demoApi();
+
+const ask = async <T>(action: string, body?: Record<string, unknown>) => camel<T>(await consoleApi.call(action, body));
+
+/** Clients, payments and the online versions. */
+export const clientsApi = {
+  overview: () => ask<ConsoleOverview>('overview'),
+  instances: async () => (await ask<{ instances: Instance[] }>('instances')).instances,
+  client: (id: string) => ask<ClientDetail>('client', { id }),
+  onboard: (c: NewClient) => ask<Onboarded>('onboard', { ...c }),
+  resend: (id: string, userId: string) => ask('resend', { id, userId }),
+  /** pause = deactivate, resume = activate. */
+  act: (id: string, what: 'pause' | 'resume') => ask('company', { id, do: what }),
+  payment: (id: string, p: { plan: string; people?: number; months: number; amount: number; reference: string }) => ask('payment', { id, ...p }),
+  notFound: (orderId: string) => ask('notfound', { orderId }),
+  /** Who sells, as printed on invoices, and the VAT rate in percent. */
+  seller: (x: Seller, vatRate: number) => ask('seller', { seller: { name: x.name, address: x.address, rccm: x.rccm, niu: x.niu, phone: x.phone, email: x.email, mtn: x.mtn, mtn_name: x.mtnName, orange: x.orange, orange_name: x.orangeName, bank: x.bank }, vatRate }),
+  paid: (orderId: string, reference: string) => ask('paid', { orderId, reference }),
+  notes: (id: string, notes: string) => ask('notes', { id, notes }),
+  rule: (on: boolean, days: number) => ask('rule', { on, days }),
+  savePlan: (p: Plan) => ask('plan', { plan: planRow(p) }),
+  saveSettings: (s: PlatformSettings | ConsoleSettings) => ask('settings', {
+    settings: { signup_open: s.signupOpen, trial_days: s.trialDays, trial_people: s.trialPeople, trial_gb: s.trialGb, currency: s.currency, payment_instructions: s.paymentInstructions, contact_email: s.contactEmail, server_people: s.serverPeople, server_gb: s.serverGb },
+  }),
+};

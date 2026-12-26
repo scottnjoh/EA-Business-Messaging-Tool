@@ -52,6 +52,19 @@ and deactivating clients that don't pay, by hand or by itself.
 
 You see each company's name, contact, numbers and orders. You can't open its messages or files.
 
+## Emails that go out by themselves
+
+| When | To | What |
+|---|---|---|
+| Within 5 minutes of a registration | Your contact email (contact@cm-ea.com until you set one) | Who registered. Reply to it and your answer goes to them |
+| An hour after registering | The company's first admin | Three steps to start well |
+| Day 6 of the trial | The same person | How to invite a client to a call with a link |
+| The day after the trial, if they haven't paid | The same person | What was missing? |
+
+Clients' replies go to your contact email. Each of the last three has a link to stop them, and a
+company that pays gets no more of them. Companies that joined before this was added get none.
+The rules are in `server/db/migrations/0030_trial_letters.sql`.
+
 ## What a plan's end means
 
 | | Chat and calls | Add people, share new files |

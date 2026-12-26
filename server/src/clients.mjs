@@ -35,6 +35,9 @@ export function readVersion(root) {
   }
 }
 
+// Where clients' answers go until the owner sets a contact email; the website shows the same (web/src/lib/config.ts).
+const CONTACT_EMAIL = 'contact@cm-ea.com';
+
 export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin, stats, log, fetchImpl = fetch }) {
   const one = async (sql, params) => (await db.one(sql, params))?.r;
   /** As the owner: the database functions check once more that it is the owner. */
@@ -42,10 +45,10 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
   const billingLink = `${cfg.appUrl}/#/company`;
   const invoiceLink = (o) => (o.seller ? `${cfg.appUrl}/#/invoice/${o.id}` : billingLink);
   /** `which` is the email's name in mail.mjs. It is written in the person's language. */
-  const mailTo = async (to, which, values) => {
+  const mailTo = async (to, which, values, replyTo) => {
     if (!mail.ready || !to) return false;
     try {
-      await mail.send({ to, ...(await writeIn(to))[which](values) });
+      await mail.send({ to, replyTo: replyTo || undefined, ...(await writeIn(to))[which](values) });
       return true;
     } catch (e) {
       log('mail: failed:', e.message);
@@ -265,6 +268,21 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
         await mailTo(c.email, 'paused', { company: c.name, unpaid: true, link: billingLink });
       }
       return paused.length;
+    },
+    /** Every few minutes: tells the owner about new companies, and sends the letters around a free trial. */
+    async sendLetters() {
+      if (!mail.ready) return 0; // nothing is marked as sent
+      const due = (await db.q('select * from app.letters_due()')).rows;
+      if (!due.length) return 0;
+      const contactEmail = (await db.one('select contact_email as e from app.platform_settings'))?.e || CONTACT_EMAIL;
+      for (const l of due) {
+        if (l.letter === 'arrived') {
+          await mailTo(contactEmail, 'arrived', { company: l.name, person: l.person, email: l.email, country: l.country, size: l.size, endsAt: l.ends_at, link: cfg.consoleUrl || `${cfg.appUrl}/#/platform` }, l.email);
+        } else {
+          await mailTo(l.email, l.letter, { company: l.name, link: l.letter === 'after' ? billingLink : `${cfg.appUrl}/#/app`, stop: `${cfg.appUrl}/api/letters/stop?c=${l.company_id}&k=${l.key}` }, contactEmail);
+        }
+      }
+      return due.length;
     },
   };
 }

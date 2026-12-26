@@ -93,6 +93,47 @@ export const frenchTemplates = ({ layout: base, plain, money: amount, waysToPay 
         footer: 'Si vous avez déjà payé, vous pouvez ignorer cet e-mail.',
       }),
     }),
+    arrived: ({ company, person, email, country, size, endsAt, link }) => ({
+      subject: `Nouvelle entreprise sur EA Meet : ${plain(company)}`,
+      ...layout({
+        heading: `${plain(company)} a commencé un essai gratuit`,
+        lines: [`${plain(person) || 'Quelqu’un'} l’a inscrite, avec l’adresse ${email}.`, [country && `Pays : ${plain(country)}.`, size && `Personnes : ${plain(size)}.`, endsAt && `L’essai se termine le ${date(endsAt)}.`].filter(Boolean).join(' '),
+          'Répondez à cet e-mail pour souhaiter la bienvenue et proposer votre aide. Un appel dans les premiers jours fait la différence.'].filter(Boolean),
+        button: 'Ouvrir la console',
+        link,
+        footer: 'Vous recevez cet e-mail parce que votre adresse est l’adresse de contact d’EA Meet.',
+      }),
+    }),
+    start: ({ company, link, stop }) => ({
+      subject: 'Trois gestes pour bien commencer avec EA Meet',
+      ...layout({
+        heading: 'Trois gestes pour bien commencer',
+        lines: [`${plain(company)} est sur EA Meet. Aujourd’hui, faites seulement ceci :`, '1. Invitez trois collègues.', '2. Créez un canal pour un projet en cours.', '3. Déposez-y le fichier que tout le monde demande.', 'Une question ? Répondez à cet e-mail, une personne vous lit.'],
+        button: 'Ouvrir EA Meet',
+        link,
+        footer: `Vous recevez au plus trois de ces e-mails autour de votre essai gratuit. Pour ne plus en recevoir : ${stop}`,
+      }),
+    }),
+    guest: ({ company, link, stop }) => ({
+      subject: 'Invitez un client à un appel, sans rien lui faire installer',
+      ...layout({
+        heading: 'Invitez un client, sans rien lui faire installer',
+        lines: [`Pour le prochain appel entre ${plain(company)} et un client, essayez ceci : démarrez l’appel, choisissez « Ajouter des personnes », puis « Copier le lien d’invité ».`, 'Envoyez-lui le lien. Il écrit son nom, et vous le laissez entrer.', 'Répondez à cet e-mail pour nous dire ce qu’il en a pensé.'],
+        button: 'Ouvrir EA Meet',
+        link,
+        footer: `Vous recevez au plus trois de ces e-mails autour de votre essai gratuit. Pour ne plus en recevoir : ${stop}`,
+      }),
+    }),
+    after: ({ company, link, stop }) => ({
+      subject: 'Qu’est-ce qui vous a manqué dans EA Meet ?',
+      ...layout({
+        heading: 'Votre essai gratuit est terminé',
+        lines: [`Les messages et les fichiers de ${plain(company)} sont toujours là. Vous pouvez continuer en choisissant une formule.`, 'Si EA Meet ne vous convenait pas, une seule question : qu’est-ce qui vous a manqué ? Répondez en une ligne, cela nous aide vraiment.'],
+        button: billing,
+        link,
+        footer: `C’est le dernier de ces e-mails. Pour ne plus en recevoir : ${stop}`,
+      }),
+    }),
     paused: ({ company, unpaid, link }) => ({
       subject: `${plain(company)} est suspendue sur EA Meet`,
       ...layout({

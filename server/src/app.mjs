@@ -114,6 +114,8 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   }, 15_000);
   laterTimer.unref();
   setTimeout(() => void checkPayments(), 90_000).unref();
+  const letters = setInterval(() => void clients.sendLetters().catch((e) => log('clients: could not send letters:', e.message)), 5 * 60_000);
+  letters.unref();
   const running = { ...readVersion(CODE_DIR), started_at: new Date().toISOString() };
 
   const routes = {
@@ -285,6 +287,18 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     if ((req.method === 'GET' || req.method === 'HEAD') && (m = /^\/api\/media\/avatars\/(.+)$/.exec(p))) return files.media(req, res, m[1]);
     if ((req.method === 'GET' || req.method === 'HEAD') && (m = /^\/api\/files\/([^/]+)\/content$/.exec(p))) return files.serve(req, res, m[1], url.searchParams);
 
+    // From a link in an email, opened in any browser. Opening it changes nothing: some mail programs open links by themselves.
+    if (p === '/api/letters/stop' && (req.method === 'GET' || req.method === 'POST')) {
+      const [c, k] = [url.searchParams.get('c'), url.searchParams.get('k')];
+      const fr = langOf(req) === 'fr';
+      const stopped = req.method === 'POST' && isUuid(c) && isUuid(k) && (await db.one('select app.stop_letters($1, $2) as ok', [c, k])).ok;
+      const say = req.method === 'GET' ? (fr ? 'Ne plus recevoir les conseils d’EA Meet ?' : 'Stop getting tips from EA Meet?')
+        : stopped ? (fr ? 'C’est fait. Vous ne recevrez plus ces conseils.' : 'Done. You won’t get these tips any more.') : (fr ? 'Ce lien n’est plus valable.' : 'This link doesn’t work any more.');
+      const page = `<!doctype html><html lang="${fr ? 'fr' : 'en'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>EA Meet</title><body style="font-family:Segoe UI,Arial,sans-serif;background:#FAF8F5;color:#2B2F36;text-align:center;padding:15vh 20px"><h1 style="font-size:22px">${say}</h1>${req.method === 'GET' ? `<form method="post"><button style="background:#C2473B;color:#fff;border:0;border-radius:8px;padding:12px 22px;font-size:16px;cursor:pointer">${fr ? 'Ne plus en recevoir' : 'Stop them'}</button></form>` : ''}</body></html>`;
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'" });
+      return void res.end(page);
+    }
+
     const route = routes[`${req.method} ${p}`];
     if (route) return send(req, res, 200, await route(req));
 
@@ -348,6 +362,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     async stop() {
       clearInterval(tidy);
       clearInterval(hourly);
+      clearInterval(letters);
       clearInterval(laterTimer);
       if (copying) clearInterval(copying);
       await sending;

@@ -140,6 +140,49 @@ const english = {
       footer: 'If you have already paid, you can ignore this email.',
     }),
   }),
+  /** To the platform owner: a company registered. Reply goes to the person who did. */
+  arrived: ({ company, person, email, country, size, endsAt, link }) => ({
+    subject: `New company on EA Meet: ${plain(company)}`,
+    ...layout({
+      heading: `${plain(company)} started a free trial`,
+      lines: [`${plain(person) || 'Someone'} registered it, with the address ${email}.`, [country && `Country: ${plain(country)}.`, size && `People: ${plain(size)}.`, endsAt && `The trial ends on ${date(endsAt)}.`].filter(Boolean).join(' '),
+        'Reply to this email to welcome them and offer your help. A call in the first days makes the difference.'].filter(Boolean),
+      button: 'Open the console',
+      link,
+      footer: 'You got this email because your address is the contact address of EA Meet.',
+    }),
+  }),
+  /** Help during the free trial, to the company's first admin. */
+  start: ({ company, link, stop }) => ({
+    subject: 'Three steps to start well with EA Meet',
+    ...layout({
+      heading: 'Three steps to start well',
+      lines: [`${plain(company)} is on EA Meet. Today, do only this:`, '1. Invite three colleagues.', '2. Create a channel for a project you are working on.', '3. Put in it the file everyone keeps asking for.', 'A question? Reply to this email. A person reads it.'],
+      button: 'Open EA Meet',
+      link,
+      footer: `You get up to three of these emails around your free trial. To stop them: ${stop}`,
+    }),
+  }),
+  guest: ({ company, link, stop }) => ({
+    subject: 'Invite a client to a call, with nothing to install',
+    ...layout({
+      heading: 'Invite a client, with nothing to install',
+      lines: [`For the next call between ${plain(company)} and a client, try this: start the call, choose “Add people”, then “Copy guest link”.`, 'Send them the link. They type their name, and you let them in.', 'Reply to this email and tell us what they thought of it.'],
+      button: 'Open EA Meet',
+      link,
+      footer: `You get up to three of these emails around your free trial. To stop them: ${stop}`,
+    }),
+  }),
+  after: ({ company, link, stop }) => ({
+    subject: 'What was missing in EA Meet?',
+    ...layout({
+      heading: 'Your free trial is over',
+      lines: [`The messages and files of ${plain(company)} are still there. You can carry on by choosing a plan.`, 'If EA Meet wasn’t right for you, we have one question: what was missing? Reply with one line. It really helps us.'],
+      button: 'Open Company and billing',
+      link,
+      footer: `This is the last of these emails. To stop them: ${stop}`,
+    }),
+  }),
   paused: ({ company, unpaid, link }) => ({
     subject: `${plain(company)} is paused on EA Meet`,
     ...layout({
@@ -198,11 +241,12 @@ export const templates = (lang) => (lang === 'fr' ? french : english);
 const b64lines = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n');
 const header = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
 
-function mime({ from, fromName, to, subject, text, html }) {
+function mime({ from, fromName, to, replyTo, subject, text, html }) {
   const boundary = `ea-${crypto.randomBytes(12).toString('hex')}`;
   return [
     `From: ${header(fromName)} <${from}>`,
     `To: <${to}>`,
+    ...(replyTo ? [`Reply-To: <${replyTo}>`] : []),
     `Subject: ${header(subject)}`,
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${crypto.randomBytes(16).toString('hex')}@${from.split('@')[1]}>`,
@@ -282,9 +326,9 @@ export function createMailer(cfg, dataDir) {
   return {
     mode,
     ready: mode !== 'none',
-    async send({ to, subject, text, html }) {
-      if (/[\r\n<>]/.test(to) || /[\r\n]/.test(subject)) throw new Error('Bad email address');
-      const message = { from, fromName, to, subject, text, html };
+    async send({ to, replyTo, subject, text, html }) {
+      if (/[\r\n<>]/.test(`${to}${replyTo ?? ''}`) || /[\r\n]/.test(subject)) throw new Error('Bad email address');
+      const message = { from, fromName, to, ...(replyTo ? { replyTo } : {}), subject, text, html };
       if (mode === 'file') {
         const dir = path.join(dataDir, 'outbox');
         fs.mkdirSync(dir, { recursive: true });
@@ -295,7 +339,7 @@ export function createMailer(cfg, dataDir) {
         const res = await fetch('https://api.mailersend.com/v1/email', {
           method: 'POST',
           headers: { Authorization: `Bearer ${cfg.apiToken}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ from: { email: from, name: fromName }, to: [{ email: to }], subject, text, html }),
+          body: JSON.stringify({ from: { email: from, name: fromName }, to: [{ email: to }], ...(replyTo ? { reply_to: { email: replyTo } } : {}), subject, text, html }),
           signal: AbortSignal.timeout(20_000),
         });
         if (!res.ok) throw new Error(`MailerSend refused the email (${res.status}: ${(await res.text()).slice(0, 200)})`);

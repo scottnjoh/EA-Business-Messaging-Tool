@@ -4,7 +4,7 @@
 //   POST /api/guest/ask    { token, name }   ask to join; answers with a pass for this one call
 //   With the pass:
 //   GET  /api/guest/status, /api/guest/events, /api/guest/ice, POST /api/guest/leave
-//   POST /api/guest/realtime/call-join, call-leave, call-signal
+//   POST /api/guest/realtime/call-join, call-leave, call-signal, call-report
 //
 // The pass opens nothing else on the server, and the call itself only after someone in it
 // has let the guest in.
@@ -22,7 +22,7 @@ export function guestName(v) {
   return name;
 }
 
-export function createGuests({ db, hub, calls, ipOf }) {
+export function createGuests({ db, hub, calls, ipOf, agents }) {
   const looks = limiter(240, 60_000);
   const asks = limiter(30, 10 * 60_000);
 
@@ -73,6 +73,12 @@ export function createGuests({ db, hub, calls, ipOf }) {
       'POST /api/guest/realtime/call-join': inRoom((g, b) => hub.enterCall(g, b.cid, g.call)),
       'POST /api/guest/realtime/call-leave': inRoom((g, b) => hub.leaveCall(g, b.cid, g.call)),
       'POST /api/guest/realtime/call-signal': inRoom((g, b) => hub.signal(g, b.cid, g.call, b.m)),
+      // Sent on the way out, so the guest may just have left. Only someone who was let in has a call to tell about.
+      'POST /api/guest/realtime/call-report': async (req) => {
+        const g = await needGuest(req);
+        if (!(await db.one('select 1 as ok from app.call_guests where id = $1 and let_in_at is not null', [g.id]))) throw new HttpError(403, 'You’re not in this call.');
+        return agents.callReport(req, { id: g.id, guest: true }, g.call, (await readJson(req)).r);
+      },
     },
     /** GET /api/guest/events */
     async events(req, res, cors) {

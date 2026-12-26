@@ -213,6 +213,7 @@ function serverSignaling(api: ServerApi, callId: string): Signaling {
       queue = sent;
       return sent;
     },
+    report: (r) => void api.post('/realtime/call-report', { callId, r }, { keepalive: true }).catch(() => {}), // also gets out while the page closes
     leave() {
       left = true;
       const cid = api.currentConnectionId();

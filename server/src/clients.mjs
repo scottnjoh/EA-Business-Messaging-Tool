@@ -38,17 +38,17 @@ export function readVersion(root) {
 // Where clients' answers go until the owner sets a contact email; the website shows the same (web/src/lib/config.ts).
 const CONTACT_EMAIL = 'contact@cm-ea.com';
 
-export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin, stats, log, fetchImpl = fetch }) {
+export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin, stats, log, agents, fetchImpl = fetch }) {
   const one = async (sql, params) => (await db.one(sql, params))?.r;
   /** As the owner: the database functions check once more that it is the owner. */
   const asOwner = async (user, sql, params) => (await db.asUser(user.id, (c) => c.query(sql, params))).rows[0]?.r;
   const billingLink = `${cfg.appUrl}/#/company`;
   const invoiceLink = (o) => (o.seller ? `${cfg.appUrl}/#/invoice/${o.id}` : billingLink);
-  /** `which` is the email's name in mail.mjs. It is written in the person's language. */
-  const mailTo = async (to, which, values, replyTo) => {
+  /** `which` is the email's name in mail.mjs. It is written in the person's language. `co`: the client it is about. */
+  const mailTo = async (co, to, which, values, replyTo) => {
     if (!mail.ready || !to) return false;
     try {
-      await mail.send({ to, replyTo: replyTo || undefined, ...(await writeIn(to))[which](values) });
+      await mail.send({ to, company: co, replyTo: replyTo || undefined, ...(await writeIn(to))[which](values) });
       return true;
     } catch (e) {
       log('mail: failed:', e.message);
@@ -158,9 +158,9 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       }
     };
     await post(adminEmail, () => (made.admin.known
-      ? writeIn(adminEmail).then((t) => mail.send({ to: adminEmail, ...t.companyReady({ company: name, link: `${cfg.appUrl}/#/app` }) }))
+      ? writeIn(adminEmail).then((t) => mail.send({ to: adminEmail, company: made.co, ...t.companyReady({ company: name, link: `${cfg.appUrl}/#/app` }) }))
       : sendInvite(made.admin.id, adminEmail, made.ws, user.id)));
-    if (made.order) await mailTo(adminEmail, 'paid', { order: made.order, company: name, link: invoiceLink(made.order) });
+    if (made.order) await mailTo(made.co, adminEmail, 'paid', { order: made.order, company: name, link: invoiceLink(made.order) });
     for (const p of made.team) await post(p.email, () => (p.known ? askToJoin(user, made.ws, p, p.email) : sendInvite(p.id, p.email, made.ws, user.id)));
     return { companyId: made.co, name, emails };
   }
@@ -181,6 +181,10 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       const [people, orders, days] = await Promise.all([
         one('select app.console_people($1) as r', [b.id]), one('select app.console_orders($1) as r', [b.id]), one('select app.console_days($1) as r', [b.id])]);
       return { people, orders, days, bucket: cfg.bucket ? (await one('select name as r from app.client_buckets where company_id = $1', [b.id])) ?? '' : null };
+    },
+    /** What the automatic helpers did, for everyone or for one client (agents.mjs). */
+    async agents(_user, b) {
+      return agents.page(b.id ? (await needClient(b.id)).id : null);
     },
     onboard,
     /** Sends the invitation again to someone who hasn't signed in yet. */
@@ -204,22 +208,22 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       const c = await needClient(b.id);
       await asOwner(user, 'select public.platform_company_action($1, $2) as r', [b.id, String(b.do ?? '')]);
       const to = await contact(c.id);
-      if (b.do === 'pause') await mailTo(to, 'paused', { company: c.name, unpaid: false, link: billingLink });
-      if (b.do === 'resume') await mailTo(to, 'active', { company: c.name, link: `${cfg.appUrl}/#/app` });
+      if (b.do === 'pause') await mailTo(c.id, to, 'paused', { company: c.name, unpaid: false, link: billingLink });
+      if (b.do === 'resume') await mailTo(c.id, to, 'active', { company: c.name, link: `${cfg.appUrl}/#/app` });
       return { ok: true };
     },
     async payment(user, b) {
       const c = await needClient(b.id);
       const order = await asOwner(user, 'select public.platform_record_payment($1, $2, $3, $4, $5, $6) as r',
         [b.id, String(b.plan ?? ''), b.people == null ? null : whole(b.people), whole(b.months), num(b.amount), String(b.reference ?? '').slice(0, 120)]);
-      await mailTo(await contact(c.id), 'paid', { order, company: c.name, link: invoiceLink(order) });
+      await mailTo(c.id, await contact(c.id), 'paid', { order, company: c.name, link: invoiceLink(order) });
       return { order };
     },
     async paid(user, b) {
       if (!isUuid(b.orderId)) throw new HttpError(400, 'Bad request');
       const order = await asOwner(user, 'select public.platform_mark_paid($1, $2) as r', [b.orderId, String(b.reference ?? '').slice(0, 120)]);
-      const c = await db.one('select c.name, p.email from public.orders o join public.companies c on c.id = o.company_id left join public.profiles p on p.id = o.created_by where o.id = $1', [order.id]);
-      await mailTo(c.email, 'paid', { order, company: c.name, link: invoiceLink(order) });
+      const c = await db.one('select c.id, c.name, p.email from public.orders o join public.companies c on c.id = o.company_id left join public.profiles p on p.id = o.created_by where o.id = $1', [order.id]);
+      await mailTo(c.id, c.email, 'paid', { order, company: c.name, link: invoiceLink(order) });
       return { order };
     },
     /** The money for the reference a client gave isn't there: they are asked to check it. */
@@ -228,7 +232,7 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       const said = await db.one('select client_reference as r, company_id as co from public.orders where id = $1', [b.orderId]);
       const order = await asOwner(user, 'select public.platform_payment_not_found($1) as r', [b.orderId]);
       const c = await needClient(said.co);
-      await mailTo(await contact(c.id), 'notFound', { order, reference: said.r, company: c.name, link: invoiceLink(order) });
+      await mailTo(c.id, await contact(c.id), 'notFound', { order, reference: said.r, company: c.name, link: invoiceLink(order) });
       return { order };
     },
     async seller(user, b) {
@@ -260,12 +264,12 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
     /** Every hour: tells clients their plan ends soon, and pauses those that stayed unpaid (only if that is turned on). */
     async checkPayments() {
       for (const c of (await db.q('select * from app.ending_soon()')).rows) {
-        await mailTo(c.email, 'ending', { company: c.name, endsAt: c.ends_at, trial: c.trial, link: billingLink });
+        await mailTo(c.company_id, c.email, 'ending', { company: c.name, endsAt: c.ends_at, trial: c.trial, link: billingLink });
       }
       const paused = (await db.q('select * from app.pause_unpaid()')).rows;
       for (const c of paused) {
         log(`clients: paused ${c.company_id} (plan ended, not renewed)`);
-        await mailTo(c.email, 'paused', { company: c.name, unpaid: true, link: billingLink });
+        await mailTo(c.company_id, c.email, 'paused', { company: c.name, unpaid: true, link: billingLink });
       }
       return paused.length;
     },
@@ -277,9 +281,9 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       const contactEmail = (await db.one('select contact_email as e from app.platform_settings'))?.e || CONTACT_EMAIL;
       for (const l of due) {
         if (l.letter === 'arrived') {
-          await mailTo(contactEmail, 'arrived', { company: l.name, person: l.person, email: l.email, country: l.country, size: l.size, endsAt: l.ends_at, link: cfg.consoleUrl || `${cfg.appUrl}/#/platform` }, l.email);
+          await mailTo(l.company_id, contactEmail, 'arrived', { company: l.name, person: l.person, email: l.email, country: l.country, size: l.size, endsAt: l.ends_at, link: cfg.consoleUrl || `${cfg.appUrl}/#/platform` }, l.email);
         } else {
-          await mailTo(l.email, l.letter, { company: l.name, link: l.letter === 'after' ? billingLink : `${cfg.appUrl}/#/app`, stop: `${cfg.appUrl}/api/letters/stop?c=${l.company_id}&k=${l.key}` }, contactEmail);
+          await mailTo(l.company_id, l.email, l.letter, { company: l.name, link: l.letter === 'after' ? billingLink : `${cfg.appUrl}/#/app`, stop: `${cfg.appUrl}/api/letters/stop?c=${l.company_id}&k=${l.key}` }, contactEmail);
         }
       }
       return due.length;

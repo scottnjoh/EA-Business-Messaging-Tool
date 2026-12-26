@@ -71,6 +71,8 @@ export function loadConfig(env = process.env) {
     } : null,
     /** Written by deploy/backup.sh after each backup, so the console can show when the last one was. */
     backupStamp: env.BACKUP_STAMP || '/etc/ea-meet/last-backup',
+    /** Written by deploy/auto-update.sh: one line about the last automatic update. */
+    updateNote: env.UPDATE_NOTE || path.join(path.dirname(env.BACKUP_STAMP || '/etc/ea-meet/last-backup'), 'auto-update-last'),
     livekit: { url: env.LIVEKIT_URL || '', key: env.LIVEKIT_API_KEY || '', secret: env.LIVEKIT_API_SECRET || '' },
   };
   if (cfg.mail.mode !== 'none' && cfg.mail.mode !== 'file' && !cfg.mail.from) problems.push('MAIL_FROM is not set (the address emails are sent from)');

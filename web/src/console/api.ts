@@ -1,5 +1,6 @@
 import { demoConsole } from '../lib/console';
 import { demoClientAction, type ClientDetail, type ConsoleOverview, type ConsoleSettings, type Instance, type NewClient, type Onboarded } from '../lib/consoleClients';
+import type { AgentsReport } from '../lib/consoleAgents';
 import { camel, planRow } from '../lib/serverCompanies';
 import type { Plan, PlatformSettings, Seller } from '../lib/types';
 import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
@@ -127,6 +128,8 @@ const ask = async <T>(action: string, body?: Record<string, unknown>) => camel<T
 export const clientsApi = {
   overview: () => ask<ConsoleOverview>('overview'),
   instances: async () => (await ask<{ instances: Instance[] }>('instances')).instances,
+  /** What the automatic helpers did: one client, or everyone. */
+  agents: (id?: string) => ask<AgentsReport>('agents', id ? { id } : {}),
   client: (id: string) => ask<ClientDetail>('client', { id }),
   onboard: (c: NewClient) => ask<Onboarded>('onboard', { ...c }),
   resend: (id: string, userId: string) => ask('resend', { id, userId }),

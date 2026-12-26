@@ -22,7 +22,22 @@ export interface Signaling {
   join(onPeers: (ids: string[], gone?: string[]) => void, onMessage: (m: Signal) => void): Promise<void>;
   /** May report whether the message went out ('ok'), for the call details. */
   send(m: Signal): void | Promise<string>;
+  /** Tells the server how the call went, once, when it is over for you. */
+  report?(r: CallReport): void;
   leave(): void;
+}
+
+/** For the owner's console (server/src/agents.mjs): numbers only, nothing about who or what was said. Times in seconds. */
+export interface CallReport {
+  seconds: number;
+  /** How many others you met, and with how many of them it never connected. */
+  people: number;
+  failed: number;
+  /** The longest time without a connection that had worked before. */
+  cut: number;
+  /** How long the line was poor. */
+  rough: number;
+  noMic: boolean;
 }
 
 /** Your mic/camera/screen state, sent to the others whenever it changes. */
@@ -91,6 +106,8 @@ interface Peer {
   triedAt: number;
   /** For the call details: how bad it got. */
   worst: { loss: number; rtt: number; slow: number; drops: number };
+  /** When they were last in the call's channel, if they are missing now. */
+  goneAt: number;
 }
 
 /** Not connected after this long means the network is blocking the direct connection. */
@@ -117,6 +134,29 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     bump(log.sent, m.kind);
     const r = sig.send({ ...m, from: userId, sid } as Signal);
     if (r) void r.then((status) => { if (status !== 'ok') bump(log.sendFailed, `${m.kind}:${status}`); });
+  };
+  // How the call went, over everyone who was in it (see CallReport).
+  const met = new Map<string, boolean>(); // whether it ever connected; only people who were there long enough to tell
+  const went = { cut: 0, rough: 0, told: false };
+  /** Time without a connection that had worked. Someone who left the call is no cut. */
+  const noteCut = (p: Peer, until: number) => {
+    if (p.line && p.downSince) went.cut = Math.max(went.cut, (p.goneAt || until) - p.downSince);
+  };
+  const noteEnd = (id: string, p: Peer) => {
+    noteCut(p, Date.now());
+    const ok = met.get(id) || p.pc.connectionState === 'connected';
+    if (ok || (p.goneAt || Date.now()) - p.since > CONNECT_MS) met.set(id, ok);
+  };
+  const report = () => {
+    if (went.told) return;
+    for (const [id, p] of peers) noteEnd(id, p);
+    if (!met.size) return; // nobody else came
+    went.told = true;
+    const s = (ms: number) => Math.round(ms / 1000);
+    sig.report?.({
+      seconds: s(Date.now() - Number(sid.slice(0, 15))), people: met.size, failed: [...met.values()].filter((ok) => !ok).length,
+      cut: s(went.cut), rough: s(went.rough), noMic: !!micError,
+    });
   };
   const box = document.createElement('div');
   box.hidden = true;
@@ -257,16 +297,20 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
 
   const lookAtLines = async () => {
     const before = quality() + myInfo().paused!.join();
+    let poor = false;
     await Promise.all([...peers].map(async ([id, p]) => {
       const now = Date.now();
       if (p.pc.connectionState === 'connected') {
+        noteCut(p, now);
         p.downSince = 0;
+        met.set(id, true);
         p.line = await p.read().catch(() => null);
         if (!p.line) return;
         const was = p.guard.paused;
         if (p.guard.feed(p.line, now) === 'paused' && !was) p.worst.slow++;
         p.worst.loss = Math.max(p.worst.loss, p.line.lossIn, p.line.lossOut);
         p.worst.rtt = Math.max(p.worst.rtt, p.line.rtt);
+        poor ||= lineQuality(p.line, p.guard.paused) === 'poor';
         tune(p);
       } else if (p.pc.connectionState !== 'closed') {
         if (!p.downSince) p.downSince = p.line ? now : p.since;
@@ -275,6 +319,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       }
     }));
     if (left) return;
+    if (poor) went.rough += LINE_MS;
     keepLastCall(session.details!());
     if (before !== quality() + myInfo().paused!.join()) {
       sendState();
@@ -307,7 +352,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       pc, since: Date.now(), localTypes: {}, iceErrors: [], remoteCands: 0, sid: theirSid, goneTimer: 0, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
       info: { muted: false, speaking: false, cam: null, screen: null, screenTitle: '', screenAt: 0 },
       reaction: null, reactionTimer: 0,
-      read: lineReader(pc), line: null, guard: lineGuard(), downSince: 0, triedAt: Date.now(), worst: { loss: 0, rtt: 0, slow: 0, drops: 0 },
+      read: lineReader(pc), line: null, guard: lineGuard(), downSince: 0, triedAt: Date.now(), worst: { loss: 0, rtt: 0, slow: 0, drops: 0 }, goneAt: 0,
     };
     peers.set(id, p);
 
@@ -370,6 +415,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   function removePeer(id: string) {
     const p = peers.get(id);
     if (!p) return;
+    noteEnd(id, p);
     window.clearTimeout(p.goneTimer);
     window.clearTimeout(p.reactionTimer);
     p.pc.close();
@@ -498,6 +544,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     else wakeLevel();
   };
   document.addEventListener('visibilitychange', back);
+  window.addEventListener('pagehide', report); // the page was closed during the call
 
   await sig.join((ids, gone = []) => {
     gone.forEach(removePeer);
@@ -508,11 +555,13 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       if (!p) continue;
       window.clearTimeout(p.goneTimer);
       p.goneTimer = 0;
+      p.goneAt = 0;
     }
     // Someone missing from the channel may only have lost their connection to it for a
     // moment (a phone switching networks, a hidden browser tab): wait before dropping them.
     for (const [id, p] of peers) {
       if (ids.includes(id) || p.goneTimer) continue;
+      p.goneAt = Date.now();
       p.goneTimer = window.setTimeout(() => {
         p.goneTimer = 0;
         if (p.pc.connectionState === 'connected') return; // still talking directly: keep them
@@ -642,6 +691,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     },
     disconnect() {
       if (peers.size) keepLastCall(session.details!());
+      report();
+      window.removeEventListener('pagehide', report);
       left = true;
       window.clearInterval(lineTimer);
       document.removeEventListener('visibilitychange', back);

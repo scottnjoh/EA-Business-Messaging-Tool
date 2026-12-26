@@ -1,6 +1,7 @@
 import type { CompanyState, Order, Plan, PlatformSettings } from './types';
 import type { Lane } from './console';
 import { DEMO_PLANS, placesFor } from './plans';
+import { demoAgents } from './consoleAgents';
 import { camel } from './serverCompanies';
 
 /**
@@ -221,6 +222,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
           { people: store.settings.serverPeople ?? 50, gb: store.settings.serverGb ?? 30, peopleGiven: 0, gbGiven: 0 }),
         system: { memory: { total: 2.1e9, free: 9e8 }, disk: { total: 5.5e10, free: 3.9e10 }, database: 6.2e7, load: 0.2, cpus: 1, startedAt: at(-3), lastBackup: at(-0.4), bucket: { name: 'ea-meet', bytes: 6.2e9, waiting: 0, buckets: 7 }, mail: 'mailersend', relay: true, connections: 23, people: 19, calls: 2 },
       });
+    case 'agents': return demoAgents(b.id as string | undefined);
     case 'instances':
       return { instances: [
         { lane: 'dev', name: 'Development', url: null, up: null },

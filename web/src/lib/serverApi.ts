@@ -87,7 +87,7 @@ export function createServerApi(baseUrl: string, guest?: ServerSession) {
 
   // ---------------------------------------------------------------- Requests
 
-  async function request<T>(method: string, path: string, body?: unknown, o: { anonymous?: boolean } = {}): Promise<T> {
+  async function request<T>(method: string, path: string, body?: unknown, o: { anonymous?: boolean; keepalive?: boolean } = {}): Promise<T> {
     const token = o.anonymous ? null : session?.token;
     let res: Response;
     try {
@@ -95,6 +95,7 @@ export function createServerApi(baseUrl: string, guest?: ServerSession) {
         method,
         headers: { 'Accept-Language': lang, ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
         body: body !== undefined ? JSON.stringify(body) : undefined,
+        ...(o.keepalive ? { keepalive: true } : {}),
       });
     } catch {
       throw new ApiError(0, OFFLINE);
@@ -243,7 +244,7 @@ export function createServerApi(baseUrl: string, guest?: ServerSession) {
     },
     request,
     get: <T>(path: string) => request<T>('GET', path),
-    post: <T>(path: string, body: unknown = {}, o?: { anonymous?: boolean }) => request<T>('POST', path, body, o),
+    post: <T>(path: string, body: unknown = {}, o?: { anonymous?: boolean; keepalive?: boolean }) => request<T>('POST', path, body, o),
     /** Runs one of the database's functions as you (server/db/migrations). */
     rpc: <T>(fn: string, args: Record<string, unknown> = {}) => request<T>('POST', `/rpc/${fn}`, args),
     upload,

@@ -24,6 +24,7 @@ import { createCalls } from './calls.mjs';
 import { createConsole } from './console.mjs';
 import { createCompanies } from './companies.mjs';
 import { createClients, readVersion } from './clients.mjs';
+import { createAgents } from './agents.mjs';
 import { createAlerts } from './alerts.mjs';
 import { createGuests } from './guests.mjs';
 import { sendDue } from './later.mjs';
@@ -35,7 +36,8 @@ const CODE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '
 export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mailer } = {}) {
   const db = createDb(cfg.databaseUrl, cfg.poolSize);
   const auth = createAuth(db, cfg.fileSecret);
-  const mail = mailer ?? createMailer(cfg.mail, cfg.dataDir);
+  const agents = createAgents({ db, cfg, log });
+  const mail = agents.watchMail(mailer ?? createMailer(cfg.mail, cfg.dataDir));
   const hub = createHub(db, (...a) => log('live:', ...a));
   const alerts = createAlerts({ db, cfg, hub, fetchImpl, log });
   const storage = cfg.bucket ? createStorage(cfg.bucket) : null;
@@ -53,6 +55,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   // A few times a day: forget expired sign-ins and links, and clear deleted files from disk.
   const tidyUp = async () => {
     await auth.cleanUp().catch(() => {});
+    await agents.tidy().catch((e) => void log('tidy: could not clear old notes:', e.message));
     const done = await files.tidy().catch((e) => void log('tidy: could not clear old files:', e.message));
     if (done && done.files + done.pictures + done.leftovers) log(`tidy: cleared ${done.files} deleted file(s), ${done.pictures} old picture(s), ${done.leftovers} unfinished upload(s)`);
   };
@@ -60,7 +63,8 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   tidy.unref();
   setTimeout(() => void tidyUp(), 60_000).unref();
 
-  const copying = storage ? setInterval(() => void files.toBucket().catch((e) => log('files: could not copy to Wasabi:', e.message)), 60_000) : null;
+  const copyFiles = agents.watch('files', () => files.toBucket(), (r) => (r?.failed ? 'Some shared files could not be copied to Wasabi. They stay on this server and are tried again every minute.' : ''));
+  const copying = storage ? setInterval(() => void copyFiles(), 60_000) : null;
   copying?.unref();
 
   const ipOf = (req) => {
@@ -86,22 +90,22 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   /** The language to write someone in: the one they use, else the one given (such as their inviter's). */
   const writeIn = async (email, otherwise) =>
     templates((await db.one('select lang from app.users where email = $1', [email]))?.lang ?? otherwise ?? 'en');
-  const guests = createGuests({ db, hub, calls, ipOf });
+  const guests = createGuests({ db, hub, calls, ipOf, agents });
   const link = (route, token) => `${cfg.appUrl}/#${route}?token_hash=${encodeURIComponent(token)}`;
 
   /** Emails an invite link to an account that has not chosen a password yet. */
   async function sendInvite(userId, email, workspaceId, inviterId) {
     const { token } = await auth.emailToken(userId, 'invite');
     const names = await db.one(
-      'select (select name from public.workspaces where id = $1) as workspace, (select full_name from public.profiles where id = $2) as inviter, (select lang from app.users where id = $2) as lang',
+      'select (select name from public.workspaces where id = $1) as workspace, (select company_id from public.workspaces where id = $1) as company, (select full_name from public.profiles where id = $2) as inviter, (select lang from app.users where id = $2) as lang',
       [workspaceId, inviterId]);
-    await mail.send({ to: email, ...(await writeIn(email, names?.lang)).invite({ link: link('/accept-invite', token), workspace: names?.workspace, inviter: names?.inviter }) });
+    await mail.send({ to: email, company: names?.company, ...(await writeIn(email, names?.lang)).invite({ link: link('/accept-invite', token), workspace: names?.workspace, inviter: names?.inviter }) });
   }
 
   const companies = createCompanies({ db, cfg, auth, mail, writeIn, needUser, ipOf, log });
-  const clients = createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin: companies.askToJoin, stats: () => hub.stats(), log, fetchImpl });
+  const clients = createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin: companies.askToJoin, stats: () => hub.stats(), log, fetchImpl, agents });
   const consoleApi = createConsole(db, cfg, fetchImpl, clients);
-  const checkPayments = () => clients.checkPayments().catch((e) => void log('clients: could not check payments:', e.message));
+  const checkPayments = agents.watch('payments', () => clients.checkPayments());
   const hourly = setInterval(() => void checkPayments(), 3_600_000);
   hourly.unref();
   // Messages written to be sent later: posted within 15 seconds of their time.
@@ -114,7 +118,8 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   }, 15_000);
   laterTimer.unref();
   setTimeout(() => void checkPayments(), 90_000).unref();
-  const letters = setInterval(() => void clients.sendLetters().catch((e) => log('clients: could not send letters:', e.message)), 5 * 60_000);
+  const sendLetters = agents.watch('letters', () => clients.sendLetters());
+  const letters = setInterval(() => void sendLetters(), 5 * 60_000);
   letters.unref();
   const running = { ...readVersion(CODE_DIR), started_at: new Date().toISOString() };
 
@@ -221,6 +226,12 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
       const b = await readJson(req);
       hub.signal(u, b.cid, b.callId, b.m);
       return { ok: true };
+    },
+    // How the call went, once it is over (agents.mjs).
+    'POST /api/realtime/call-report': async (req) => {
+      const u = await needUser(req);
+      const b = await readJson(req);
+      return agents.callReport(req, { id: u.id }, b.callId, b.r);
     },
 
     // ---------------------------------------------------------------- People
@@ -346,6 +357,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     auth,
     hub,
     mail,
+    agents,
     files,
     alerts,
     guests,

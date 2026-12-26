@@ -926,6 +926,21 @@ html, body { overflow-x: hidden; }
 .con-todo .i { flex: none; color: var(--brown-3); }
 .con-todo .hi .i { color: var(--danger); }
 .con-inst b { flex: 1; }
+.con-check { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.con-pick { display: flex; align-items: flex-end; gap: 10px 16px; flex-wrap: wrap; }
+.con-pick .con-label { width: 300px; max-width: 100%; }
+.con-pick .con-linkbtn { padding: 10px 0; font-size: 13.5px; }
+.con-agents, .con-probs { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.con-agents li { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 5fr) 104px 112px; gap: 4px 20px; align-items: center; padding: 13px 0; border-top: 1px solid var(--line); }
+.con-probs li { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 4px 20px; align-items: baseline; padding: 11px 0; border-top: 1px solid var(--line); }
+.con-agents li:first-child, .con-probs li:first-child { border-top: 0; }
+.con-agents li:first-child { padding-top: 0; } .con-agents li:last-child { padding-bottom: 0; }
+.con-agents small, .con-probs small { color: var(--brown-3); font-size: 12.5px; }
+.con-agents div small, .con-probs div b { display: block; }
+.con-probs div b { font-size: 13px; }
+.con-probs span { overflow-wrap: anywhere; }
+.con-probs .con-linkbtn { font-size: 13.5px; text-align: right; }
+.con-probs + .btn { margin-top: 12px; }
 .con-figs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; background: #fff; border: 1px solid var(--line); border-radius: 16px; }
 .con-figs > div { padding: 18px 22px; border-left: 1px solid var(--line); }
 .con-figs > div:first-child { border-left: 0; }
@@ -989,6 +1004,11 @@ html, body { overflow-x: hidden; }
   .con-figs > div:nth-child(3) { border-left: 0; }
   .con-figs > div:nth-child(n+3) { border-top: 1px solid var(--line); }
   .con-bar { position: static; }
+  .con-agents li { grid-template-columns: minmax(0, 1fr) auto; }
+  .con-agents li > div { grid-column: 1; grid-row: 1; } .con-agents li > .con-up { grid-column: 2; grid-row: 1; align-self: start; }
+  .con-agents li > span:not(.con-up) { grid-column: 1 / -1; } .con-agents li > small { grid-column: 1 / -1; }
+  .con-probs li { grid-template-columns: minmax(0, 1fr) auto; }
+  .con-probs li > div { grid-column: 1 / -1; grid-row: 2; } .con-probs li > .con-linkbtn { grid-column: 2; grid-row: 1; }
   .con-bar .con-in { padding-top: 12px; }
   .con-bar nav { order: 3; flex-basis: 100%; }
   .con-bar nav a { padding: 8px 0; }

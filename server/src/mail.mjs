@@ -233,8 +233,12 @@ const english = {
 };
 const french = frenchTemplates({ layout, plain, money, waysToPay });
 
+/** Each email says which one it is, for the console's Agents page. */
+const named = (set) => Object.fromEntries(Object.entries(set).map(([kind, write]) => [kind, (values) => ({ kind, ...write(values) })]));
+const byLang = { en: named(english), fr: named(french) };
+
 /** The emails by language: templates('fr').invite({ … }). Anything but French is English. */
-export const templates = (lang) => (lang === 'fr' ? french : english);
+export const templates = (lang) => (lang === 'fr' ? byLang.fr : byLang.en);
 
 // ---------------------------------------------------------------- SMTP
 

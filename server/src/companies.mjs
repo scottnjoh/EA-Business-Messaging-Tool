@@ -42,8 +42,8 @@ export function createCompanies({ db, cfg, auth, mail, writeIn, needUser, ipOf, 
       `insert into app.workspace_invites (token_hash, workspace_id, user_id, invited_by, expires_at) values ($1, $2, $3, $4, now() + interval '7 days')
        on conflict (workspace_id, user_id) do update set token_hash = excluded.token_hash, invited_by = excluded.invited_by, expires_at = excluded.expires_at`,
       [sha256(token), workspaceId, person.id, user.id]);
-    const n = await db.one('select (select name from public.workspaces where id = $1) as workspace, (select full_name from public.profiles where id = $2) as inviter, (select lang from app.users where id = $2) as lang', [workspaceId, user.id]);
-    await mail.send({ to: email, ...(await writeIn(email, n.lang)).join({ link: `${cfg.appUrl}/#/join?token=${encodeURIComponent(token)}`, ...n }) });
+    const n = await db.one('select (select name from public.workspaces where id = $1) as workspace, (select company_id from public.workspaces where id = $1) as company, (select full_name from public.profiles where id = $2) as inviter, (select lang from app.users where id = $2) as lang', [workspaceId, user.id]);
+    await mail.send({ to: email, company: n.company, ...(await writeIn(email, n.lang)).join({ link: `${cfg.appUrl}/#/join?token=${encodeURIComponent(token)}`, ...n }) });
   }
   const findInvite = async (user, token) => {
     const r = await db.one(
@@ -56,7 +56,7 @@ export function createCompanies({ db, cfg, auth, mail, writeIn, needUser, ipOf, 
   };
 
   const orderEmails = async (order) => db.one(
-    `select c.name as company, p.email, s.payment_instructions as instructions, s.contact_email as contact
+    `select c.id, c.name as company, p.email, s.payment_instructions as instructions, s.contact_email as contact
      from public.orders o join public.companies c on c.id = o.company_id left join public.profiles p on p.id = o.created_by, app.platform_settings s where o.id = $1`, [order.id]);
 
   const routes = {
@@ -128,8 +128,8 @@ export function createCompanies({ db, cfg, auth, mail, writeIn, needUser, ipOf, 
       const info = await orderEmails(order);
       if (mail.ready) {
         const values = { order, company: info.company, instructions: info.instructions, link: invoiceLink(order) };
-        void sendQuietly({ to: user.email, ...(await writeIn(user.email)).order(values) });
-        if (validEmail(info.contact) && info.contact !== user.email) void sendQuietly({ to: info.contact, ...(await writeIn(info.contact)).order(values) });
+        void sendQuietly({ to: user.email, company: info.id, ...(await writeIn(user.email)).order(values) });
+        if (validEmail(info.contact) && info.contact !== user.email) void sendQuietly({ to: info.contact, company: info.id, ...(await writeIn(info.contact)).order(values) });
       }
       return order;
     },
@@ -142,7 +142,7 @@ export function createCompanies({ db, cfg, auth, mail, writeIn, needUser, ipOf, 
       const order = (await asUser(user, 'select public.report_payment($1, $2, $3, $4) as r', [b.workspaceId, b.orderId, String(b.reference ?? ''), String(b.paidFrom ?? '')])).r;
       const info = await orderEmails(order);
       const owners = validEmail(info.contact) ? [info.contact] : (await db.q("select email from public.profiles where role = 'admin'")).rows.map((r) => r.email);
-      if (mail.ready) for (const to of owners) void sendQuietly({ to, ...(await writeIn(to)).toCheck({ order, company: info.company, link: cfg.consoleUrl || `${cfg.appUrl}/#/platform` }) });
+      if (mail.ready) for (const to of owners) void sendQuietly({ to, company: info.id, ...(await writeIn(to)).toCheck({ order, company: info.company, link: cfg.consoleUrl || `${cfg.appUrl}/#/platform` }) });
       return order;
     },
     'POST /api/billing/paid': async (req) => {
@@ -151,7 +151,7 @@ export function createCompanies({ db, cfg, auth, mail, writeIn, needUser, ipOf, 
       if (!isUuid(b.orderId)) throw new HttpError(400, 'Bad request');
       const order = (await asUser(user, 'select public.platform_mark_paid($1, $2) as r', [b.orderId, String(b.reference ?? '').slice(0, 120)])).r;
       const info = await orderEmails(order);
-      if (mail.ready && info.email) void sendQuietly({ to: info.email, ...(await writeIn(info.email)).paid({ order, company: info.company, link: invoiceLink(order) }) });
+      if (mail.ready && info.email) void sendQuietly({ to: info.email, company: info.id, ...(await writeIn(info.email)).paid({ order, company: info.company, link: invoiceLink(order) }) });
       return order;
     },
   };

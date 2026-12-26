@@ -3,6 +3,7 @@ import type { ConsoleOverview, Instance } from '../lib/consoleClients';
 import { errText } from '../lib/format';
 import { BrandMark } from '../screens/BrandMark';
 import { clientsApi, type ConsoleUser } from './api';
+import { AgentsPage } from './Agents';
 import { ClientPage, ClientsPage } from './Clients';
 import { EnvironmentsPage } from './Environments';
 import { OnboardPage } from './Onboard';
@@ -15,13 +16,13 @@ import { PlansPage } from './Plans';
  * (Development, Staging, Production).
  */
 
-type Page = 'overview' | 'clients' | 'client' | 'new' | 'environments' | 'plans';
+type Page = 'overview' | 'agents' | 'clients' | 'client' | 'new' | 'environments' | 'plans';
 export type Go = (page: Page, id?: string) => void;
 /** Does something, says what happened and shows the new numbers. True when it worked. */
 export type Run = (f: () => Promise<unknown>, done: string) => Promise<boolean>;
 
-const NAV: [Page, string][] = [['overview', 'Overview'], ['clients', 'Clients'], ['environments', 'Environments'], ['plans', 'Plans and payments']];
-const PAGES: Page[] = ['overview', 'clients', 'client', 'new', 'environments', 'plans'];
+const NAV: [Page, string][] = [['overview', 'Overview'], ['clients', 'Clients'], ['agents', 'Agents'], ['environments', 'Environments'], ['plans', 'Plans and payments']];
+const PAGES: Page[] = ['overview', 'agents', 'clients', 'client', 'new', 'environments', 'plans'];
 
 /** The page is in the address (#/clients), so Back and bookmarks work. */
 function usePage(): [Page, string | undefined, Go] {
@@ -109,6 +110,7 @@ export function ConsolePage({ user, onSignOut }: { user: ConsoleUser; onSignOut(
         {page === 'environments' ? <EnvironmentsPage instances={instances} onRefresh={() => void load()} />
           : !o ? (error ? null : <p role="status">Loading…</p>)
             : page === 'overview' ? <OverviewPage o={o} instances={instances} go={go} />
+              : page === 'agents' ? <AgentsPage o={o} instances={instances} id={id} go={go} onRefresh={load} />
               : page === 'clients' ? <ClientsPage o={o} run={run} go={go} />
                 : page === 'new' ? <OnboardPage o={o} go={go} onDone={load} />
                   : page === 'plans' ? <PlansPage o={o} run={run} />

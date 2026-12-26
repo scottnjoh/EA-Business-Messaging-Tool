@@ -9,6 +9,7 @@ password. It shows names, numbers and payments, never anyone's messages or files
 | --- | --- |
 | **Overview** | What needs attention, clients and people, activity in the last 30 days, the online versions, and the server's memory, disk and last backup |
 | **Clients** | Every client: active or deactivated, paid or not, people, messages, last used. Open one to record a payment, activate or deactivate it, give free days, send an invitation again, or keep notes |
+| **Agents** | The automatic helpers that run EA Meet (calls, emails, payments, files and backups, client health, updates): does each one work, when it last ran, and what went wrong in the last 30 days. Choose a client at the top to see only theirs. *Check again* refreshes it; it also refreshes itself every minute |
 | **New client** | Brings a client on board in five steps: company, plan or free trial, admin and colleagues, channels, check. Everything is made in one go and the invitations go out. This also works while registration on the website is closed |
 | **Environments** | Development, Staging and Production: is each one running, a button to open it, and moving versions up or back |
 | **Plans and payments** | Payments to check, the rule for clients that don't pay, prices, your details on invoices, registration |
@@ -30,6 +31,18 @@ password. It shows names, numbers and payments, never anyone's messages or files
 Fine-grained tokens → Generate new token*. Repository access: *Only select repositories* →
 this repository. Permissions → Repository → **Contents: Read and write**. Expiration: 1 year.
 It is typed on the server only and stays in `/etc/ea-meet/env`.
+
+## Agents: where it comes from
+
+Each helper notes its own work in the database (`server/src/agents.mjs`), and the notes are
+deleted after 90 days.
+
+- **Calls:** when a call ends, each person's app reports how it went: how long it lasted, whether
+  it connected, was cut off or had slow internet, and the kind of device. Not who, and nothing
+  that was said. Older apps don't report yet, and neither does a phone that loses its internet for good.
+- **Emails:** which email went out, or why not. The address is kept only when it failed.
+- **The timed helpers:** when each last ran. A helper that hasn't run when it should have shows as
+  *Look at this*.
 
 ## Clients that don't pay
 

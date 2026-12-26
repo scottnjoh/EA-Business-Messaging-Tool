@@ -39,6 +39,8 @@ export interface Plan {
   name: string;
   summary: string;
   priceMonth: number | null;
+  /** For a year paid at once; empty = twelve times the monthly price. */
+  priceYear?: number | null;
   maxPeople: number | null;
   storageGb: number;
   /** A place on the shared server, or a server of their own (by agreement). */

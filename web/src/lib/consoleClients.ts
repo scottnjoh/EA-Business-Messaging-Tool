@@ -254,7 +254,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
     case 'notes': if (c) c.notes = String(b.notes); return { ok: true };
     case 'resend': return { ok: true };
     case 'rule': Object.assign(store.settings, { autoPause: b.on, graceDays: b.days }); return { ok: true };
-    case 'plan': { const p = b.plan as Record<string, unknown>; Object.assign(plan(p.id), { name: p.name, summary: p.summary, priceMonth: p.price_month, maxPeople: p.max_people, storageGb: p.storage_gb, listed: p.listed }); return { ok: true }; }
+    case 'plan': { const p = b.plan as Record<string, unknown>; Object.assign(plan(p.id), { name: p.name, summary: p.summary, priceMonth: p.price_month, priceYear: p.price_year, maxPeople: p.max_people, storageGb: p.storage_gb, listed: p.listed }); return { ok: true }; }
     case 'settings': { const s = b.settings as Record<string, unknown>; Object.assign(store.settings, { signupOpen: s.signup_open, trialDays: s.trial_days, trialPeople: s.trial_people, trialGb: s.trial_gb, currency: s.currency, paymentInstructions: s.payment_instructions, contactEmail: s.contact_email, serverPeople: s.server_people, serverGb: s.server_gb }); return { ok: true }; }
     default: throw new Error('Unknown action');
   }

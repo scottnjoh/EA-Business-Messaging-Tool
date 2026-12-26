@@ -46,7 +46,7 @@ export function createServerCompanies(api: ServerApi, accept: (a: SignInAnswer) 
       return camel<PlatformOverview>(await api.rpc('platform_overview'));
     },
     async savePlan(p) {
-      await api.rpc('platform_save_plan', { plan: { id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true } });
+      await api.rpc('platform_save_plan', { plan: { id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, price_year: p.priceYear ?? null, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true } });
     },
     async saveSettings(s) {
       await api.rpc('platform_save_settings', {

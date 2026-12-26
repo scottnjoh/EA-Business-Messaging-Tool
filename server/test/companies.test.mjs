@@ -254,6 +254,22 @@ test('file storage stops at the plan’s size, and a trial is smaller than its p
   await refused(s.rpc(globex.token, 'begin_upload', { conv: chat, file_name: 'a.txt', file_mime: 'text/plain', file_size: 26214400 }), /used its 1 GB/);
 });
 
+test('a year paid at once can cost less than twelve months, never more', async () => {
+  const save = (x) => s.rpc(owner.token, 'platform_save_plan', { plan: { id: 'business', name: 'Business', summary: 'B', price_month: 1000, max_people: 50, storage_gb: 10, listed: true, ...x } });
+  const site = async () => (await s.call('GET', '/api/site')).body.plans.find((p) => p.id === 'business');
+  const year = async (months) => { const o = (await s.call('POST', '/api/billing/order', { token: globex.token, json: { workspaceId: globex.ws, plan: 'business', people: 1, months } })).body; return [o.amount, o.unit_price]; };
+  await save({});
+  assert.deepEqual([(await site()).price_year, await year(12)], [12000, [12000, 1000]], 'no yearly price: twelve months');
+  await save({ price_year: 9000 });
+  assert.equal((await site()).price_year, 9000);
+  assert.deepEqual([await year(12), await year(6)], [[9000, 750], [6000, 1000]]);
+  await refused(save({ price_year: 12001 }), /can’t cost more than twelve months/);
+  await save({ price_month: 500 }); // an older app: it doesn't know the yearly price
+  assert.deepEqual([(await site()).price_year, await year(12)], [6000, [6000, 500]], 'a year never costs more than twelve months');
+  await save({ price_month: '', price_year: '' });
+  assert.equal((await site()).price_year, null);
+});
+
 test('the owner sees companies and orders, not their messages; registration can be closed', async () => {
   const p = await s.rpc(owner.token, 'platform_overview');
   const a = p.companies.find((c) => c.name === 'Acme Ltd');

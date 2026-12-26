@@ -1,4 +1,4 @@
-import { DEMO_PLANS } from './plans';
+import { DEMO_PLANS, yearPrice } from './plans';
 import type { CompaniesApi, CompanyState, Order, Plan, PlatformSettings, Workspace } from './types';
 
 /**
@@ -151,8 +151,8 @@ export function createDemoCompanies(host: DemoHost) {
         for (const x of c.orders) if (x.status === 'open') x.status = 'cancelled';
         const n = 1001 + s.companies.reduce((sum, x) => sum + x.orders.length, 0);
         const order: Order = {
-          id: `or-${n}`, number: `EAM-${n}`, plan: p.name, people: places, months: o.months, unitPrice: p.priceMonth, currency: s.settings.currency,
-          amount: p.priceMonth * o.months, status: 'open', reference: null, createdAt: new Date().toISOString(), paidAt: null, paidUntil: null,
+          id: `or-${n}`, number: `EAM-${n}`, plan: p.name, people: places, months: o.months, unitPrice: o.months === 12 ? yearPrice(p)! / 12 : p.priceMonth, currency: s.settings.currency,
+          amount: o.months === 12 ? yearPrice(p)! : p.priceMonth * o.months, status: 'open', reference: null, createdAt: new Date().toISOString(), paidAt: null, paidUntil: null,
         };
         c.orders.unshift(order);
         return order;

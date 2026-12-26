@@ -21,10 +21,10 @@ export function PlansPage({ o, run }: { o: ConsoleOverview; run: Run }) {
       <Rule on={o.settings.autoPause} days={o.settings.graceDays} run={run} />
       <Room o={o} run={run} />
       <section className="panel" aria-label="Server sizes and prices"><h2>Server sizes and prices</h2>
-        <p className="set-p">Each size is one price a month for the whole company, with the server in it. Clients get the size that fits their number of people.</p>
+        <p className="set-p">Each size is one price for the whole company, with the server in it. A year paid at once can be cheaper. Clients get the size that fits their number of people.</p>
         {unpriced ? <p className="set-p">{plural(unpriced, 'size')} without a price {unpriced === 1 ? 'shows' : 'show'} “Ask for a price” on the website.</p> : null}
         <Suggested o={o} run={run} />
-        {o.plans.map((p) => <PlanForm key={`${p.id}-${p.priceMonth}`} plan={p} currency={o.settings.currency} onSave={(x) => save(() => clientsApi.savePlan(x), `${x.name} saved.`)} />)}
+        {o.plans.map((p) => <PlanForm key={`${p.id}-${p.priceMonth}-${p.priceYear}`} plan={p} currency={o.settings.currency} onSave={(x) => save(() => clientsApi.savePlan(x), `${x.name} saved.`)} />)}
       </section>
       <section className="panel" aria-label="Payments and registration"><h2>Payments and registration</h2>
         <SettingsForm settings={o.settings} onSave={(s) => save(() => clientsApi.saveSettings(s), 'Settings saved.')} />
@@ -97,11 +97,11 @@ function Suggested({ o, run }: { o: ConsoleOverview; run: Run }) {
   if (!list.length || o.plans.some((p) => p.priceMonth !== null)) return null;
   const save = async () => {
     await clientsApi.saveSettings({ ...o.settings, currency: 'XAF' }); // first, so no price ever shows in another currency
-    for (const p of list) await clientsApi.savePlan({ ...p, priceMonth: SUGGESTED_XAF[p.id] });
+    for (const p of list) await clientsApi.savePlan({ ...p, priceMonth: SUGGESTED_XAF[p.id][0], priceYear: SUGGESTED_XAF[p.id][1] });
   };
   return (
     <div className="set-row con-sugg">
-      <span><b>Suggested starting prices</b><small>{list.map((p) => `${p.name} ${money(SUGGESTED_XAF[p.id], 'XAF')}`).join(', ')} a month, before VAT</small></span>
+      <span><b>Suggested starting prices</b><small>{list.map((p) => `${p.name}: ${money(SUGGESTED_XAF[p.id][0], 'XAF')} a month or ${money(SUGGESTED_XAF[p.id][1], 'XAF')} a year`).join('. ')}. Before VAT.</small></span>
       <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Show these prices on the website now, in FCFA? You can change them any time.')) void run(save, 'Prices saved. They are on the website now.'); }}>Use these prices</button>
     </div>
   );

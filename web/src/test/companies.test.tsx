@@ -104,19 +104,37 @@ describe('companies', () => {
     go('#/platform');
     const starter = await screen.findByRole('form', { name: 'Starter plan' });
     await user.type(within(starter).getByLabelText(/Price a month/), '15');
+    const year = within(starter).getByLabelText(/Price a year/);
+    await user.type(year, '181');
+    await user.click(within(starter).getByRole('button', { name: 'Save Starter' }));
+    expect(within(starter).getByRole('alert')).toHaveTextContent('can’t cost more than twelve months');
+    await user.clear(year);
+    await user.type(year, '150');
     await user.click(within(starter).getByRole('button', { name: 'Save Starter' }));
     expect(await screen.findByText('Starter saved.')).toBeInTheDocument();
     owner.unmount();
 
     const { backend } = await import('../lib/backend');
     const asUser = async (email: string) => { await backend.signOut(); await backend.signIn(email, DEMO_PASSWORD, true); };
+    // The website: monthly first, yearly with one press.
+    await backend.signOut();
+    go('#/pricing');
+    const visitor = render(<App />);
+    expect(await screen.findByText('USD 15')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Yearly, 16% cheaper' }));
+    expect(screen.getByRole('columnheader', { name: 'Price a year' })).toBeInTheDocument();
+    expect(screen.getByText('USD 150')).toBeInTheDocument();
+    visitor.unmount();
     await asUser('nadia@northwind.com');
     const admin = render(<App />);
     go('#/company');
     const people = await screen.findByLabelText('How many people?');
     await user.clear(people);
     await user.type(people, '8');
-    expect(screen.getByText('USD 180')).toBeInTheDocument(); // 15 × 12 months, whatever the number of people
+    // A year at once costs less than 12 × 15, and the price is for the company, whatever the number of people.
+    expect(screen.getByText('USD 150')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '1 year, 16% cheaper' })).toBeInTheDocument();
+    expect(screen.getByText(/You save USD 30/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Place order' }));
     expect(await screen.findByRole('heading', { name: 'How to pay' })).toBeInTheDocument();
     admin.unmount();

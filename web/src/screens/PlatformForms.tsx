@@ -4,25 +4,30 @@ import type { Plan, PlatformSettings } from '../lib/types';
 /** Prices, trial and payment details: on the Platform page in the app, and in the console. */
 
 export function PlanForm({ plan, currency, onSave }: { plan: Plan; currency: string; onSave(p: Plan): Promise<void> }) {
-  const [f, setF] = useState({ name: plan.name, summary: plan.summary, price: plan.priceMonth === null ? '' : String(plan.priceMonth), people: plan.maxPeople === null ? '' : String(plan.maxPeople), storage: String(plan.storageGb), listed: plan.listed !== false });
+  const [f, setF] = useState({ name: plan.name, summary: plan.summary, price: plan.priceMonth === null ? '' : String(plan.priceMonth), year: plan.priceYear == null ? '' : String(plan.priceYear), people: plan.maxPeople === null ? '' : String(plan.maxPeople), storage: String(plan.storageGb), listed: plan.listed !== false });
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => { setErr(null); setF({ ...f, [k]: e.target.value }); };
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const price = f.price.trim() === '' ? null : Number(f.price);
+    const year = f.year.trim() === '' ? null : Number(f.year);
     const people = f.people.trim() === '' ? null : Number(f.people);
     const storage = Number(f.storage);
     if (!f.name.trim()) return setErr('Give the plan a name.');
     if (price !== null && !(price >= 0)) return setErr('Enter the price as a number, or leave it empty.');
+    if (year !== null && !(year >= 0)) return setErr('Enter the price a year as a number, or leave it empty.');
+    if (year !== null && price === null) return setErr('Enter the price a month too.');
+    if (year !== null && price !== null && year > price * 12) return setErr('A year can’t cost more than twelve months.');
     if (people !== null && !(Number.isInteger(people) && people > 0)) return setErr('Enter the most people as a whole number, or leave it empty for no limit.');
     if (!(Number.isInteger(storage) && storage > 0)) return setErr('Enter the storage in whole GB.');
-    void onSave({ ...plan, id: plan.id, name: f.name.trim(), summary: f.summary.trim(), priceMonth: price, maxPeople: people, storageGb: storage, listed: f.listed });
+    void onSave({ ...plan, id: plan.id, name: f.name.trim(), summary: f.summary.trim(), priceMonth: price, priceYear: year, maxPeople: people, storageGb: storage, listed: f.listed });
   };
   return (
     <form className="of planf" onSubmit={submit} noValidate aria-label={`${plan.name} plan`}>
       <div className="of-r">
         <label>Name<input value={f.name} maxLength={40} onChange={set('name')} /></label>
         <label>Price a month, whole company ({currency})<input inputMode="decimal" placeholder="Not set" value={f.price} onChange={set('price')} /></label>
+        <label>Price a year, paid at once ({currency})<input inputMode="decimal" placeholder="12 × the month" value={f.year} onChange={set('year')} /></label>
         <label>Most people<input inputMode="numeric" placeholder="No limit" value={f.people} onChange={set('people')} /></label>
         <label>Files (GB)<input inputMode="numeric" value={f.storage} onChange={set('storage')} /></label>
       </div>

@@ -9,6 +9,7 @@ import type { CompanyOverview, CompanyState, Order } from '../lib/types';
 import { Icon } from '../ui/Icon';
 import { InvitePeople } from './InvitePeople';
 import { DomainJoin } from './site/SignUp';
+import { yearPrice, yearSaves } from '../lib/plans';
 import { SizePicker, sizeFor } from './SizePicker';
 import { useSite, useTitle } from './site/SiteLayout';
 
@@ -133,14 +134,15 @@ function OrderForm({ c, wsId, onDone }: { c: CompanyOverview; wsId: string; onDo
     <form onSubmit={submit} noValidate className="of">
       <div className="of-r">
         <label>How many people?<input type="number" min={1} max={100000} value={people} onChange={(e) => { setPeople(e.target.value); setErr(null); }} /></label>
-        <label>Pay for<select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{[1, 3, 6, 12].map((m) => <option key={m} value={m}>{plural(m, 'month')}</option>)}</select></label>
+        <label>Pay for<select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{[1, 3, 6].map((m) => <option key={m} value={m}>{plural(m, 'month')}</option>)}<option value={12}>{yearSaves(plan) ? `1 year, ${yearSaves(plan)}% cheaper` : '1 year'}</option></select></label>
       </div>
-      <SizePicker plans={plans} people={Math.max(valid ? n : 1, c.people)} value={plan.id} currency={info.currency} name="of-plan" onPick={(id) => { setPlanId(id); setErr(null); }} />
+      <SizePicker plans={plans} people={Math.max(valid ? n : 1, c.people)} value={plan.id} currency={info.currency} name="of-plan" yearly={months === 12} onPick={(id) => { setPlanId(id); setErr(null); }} />
       {plan.priceMonth === null ? (
         <p className="set-p">{info.contactEmail ? <>Write to <a className="link" href={`mailto:${info.contactEmail}`}>{info.contactEmail}</a> for the price of {plan.name}.</> : `The price of ${plan.name} isn’t published yet. Your trial works meanwhile.`}</p>
       ) : (
         <>
-          <p className="of-total"><span>{plan.name}: {money(plan.priceMonth, info.currency)} × {plural(months, 'month')}</span><b>{money(plan.priceMonth * months, info.currency)}</b></p>
+          <p className="of-total"><span>{months === 12 ? `${plan.name}, 1 year` : <>{plan.name}: {money(plan.priceMonth, info.currency)} × {plural(months, 'month')}</>}</span><b>{money(months === 12 ? yearPrice(plan)! : plan.priceMonth * months, info.currency)}</b></p>
+          {months === 12 && yearSaves(plan) ? <p className="set-p">You save {money(plan.priceMonth * 12 - yearPrice(plan)!, info.currency)} compared with twelve monthly payments.</p> : null}
           {err ? <p className="form-err" role="alert">{err}</p> : null}
           <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Placing the order…' : 'Place order'}</button>
           <p className="hint" style={{ margin: '10px 0 0' }}>You see how to pay next. Nothing is charged automatically.</p>

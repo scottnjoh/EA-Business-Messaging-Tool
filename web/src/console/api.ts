@@ -136,7 +136,7 @@ export const clientsApi = {
   paid: (orderId: string, reference: string) => ask('paid', { orderId, reference }),
   notes: (id: string, notes: string) => ask('notes', { id, notes }),
   rule: (on: boolean, days: number) => ask('rule', { on, days }),
-  savePlan: (p: Plan) => ask('plan', { plan: { id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true } }),
+  savePlan: (p: Plan) => ask('plan', { plan: { id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, price_year: p.priceYear ?? null, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true } }),
   saveSettings: (s: PlatformSettings | ConsoleSettings) => ask('settings', {
     settings: { signup_open: s.signupOpen, trial_days: s.trialDays, trial_people: s.trialPeople, trial_gb: s.trialGb, currency: s.currency, payment_instructions: s.paymentInstructions, contact_email: s.contactEmail, server_people: s.serverPeople, server_gb: s.serverGb },
   }),

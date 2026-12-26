@@ -26,7 +26,8 @@ domain. People an admin removed can't come back this way.
 
 *Settings → Workspace → Platform*, or `https://your-address/#/platform`:
 
-- **Plans and prices:** a plan without a price shows "On request" and can't be ordered. The
+- **Plans and prices:** each plan has a price a month and, if you like, a lower price for a
+  year paid at once. A plan without a price shows "On request" and can't be ordered. The
   [console](CONSOLE.md) offers starting prices in FCFA; one button puts them on the website.
 - **How to pay:** the text companies see on their order and in the email, for example your
   bank or mobile money details. Never put a password or PIN there.

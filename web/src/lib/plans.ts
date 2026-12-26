@@ -10,13 +10,27 @@ export const planPeople = (p: Plan) => (p.maxPeople === null ? 'Any number of pe
 export const planServer = (p: Plan) => (p.server === 'own' ? 'Your own server' : 'Shared server');
 export const planPrice = (p: Plan, currency: string) => (p.priceMonth === null ? 'Ask for a price' : p.priceMonth === 0 ? 'Free' : `${money(p.priceMonth, currency)} a month`);
 
+/** What a year paid at once costs: never more than twelve months. */
+export const yearPrice = (p: Plan) => (p.priceMonth === null ? null : Math.min(p.priceYear ?? Infinity, p.priceMonth * 12));
+/** How much cheaper a year is than twelve months, in whole percent, rounded down. */
+export const yearSaves = (p: Plan) => (p.priceMonth ? Math.floor((1 - yearPrice(p)! / (p.priceMonth * 12)) * 100 + 1e-9) : 0);
+/** The same for all sizes together: what is true for every one of them. */
+export const allYearSave = (plans: Plan[]) => { const l = plans.filter((p) => p.priceMonth); return l.length ? Math.min(...l.map(yearSaves)) : 0; };
+export const planYear = (p: Plan, currency: string) => (p.priceMonth ? `${money(yearPrice(p)!, currency)} a year` : planPrice(p, currency));
+
 export const fits = (p: Plan, people: number) => p.maxPeople === null || p.maxPeople >= people;
 /** The smallest size that so many people fit in. */
 export const fitPlan = (plans: Plan[], people: number): Plan | undefined =>
   plans.filter((p) => fits(p, people)).sort((a, b) => (a.maxPeople ?? Infinity) - (b.maxPeople ?? Infinity))[0];
 
-/** Where the owner could start, in FCFA (XAF) a month for the whole company, before VAT. Only ever filled in when they press the button. */
-export const SUGGESTED_XAF: Record<string, number> = { micro: 5000, starter: 9000, team: 20000, business: 37500, 'business-plus': 70000 };
+/**
+ * Where the owner could start, in FCFA (XAF) for the whole company, before VAT: [a month, a year].
+ * Chosen in December 2026 to be 25% (monthly) and 30% (yearly) under USD 4 per person at 613 FCFA.
+ * Only ever filled in when they press the button.
+ */
+export const SUGGESTED_XAF: Record<string, [month: number, year: number]> = {
+  micro: [9150, 103_000], starter: [18_300, 206_000], team: [45_900, 515_000], business: [91_900, 1_030_000], 'business-plus': [183_500, 2_060_000],
+};
 
 /** The sizes in the in-browser preview: the same as a new server starts with. */
 export const DEMO_PLANS = (): Plan[] => [

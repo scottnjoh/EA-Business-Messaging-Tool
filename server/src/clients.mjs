@@ -1,6 +1,7 @@
 // The console's client side: watching clients, bringing new ones on board, and activating or
 // pausing them. The rules are in the database (server/db/migrations/0015 and 0016); the
 // emails go out from here. The platform owner sees names, numbers and orders, never messages.
+import { createStorage } from './bucket.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -67,9 +68,11 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
     } catch { /* not available on this system */ }
     // Files at Wasabi: how much is there, and what should have been copied by now but wasn't.
     const f = await db.one(`select coalesce(sum(stored_size) filter (where bucket_at is not null), 0)::text as there,
-      count(*) filter (where bucket_at is null and message_id is not null and deleted_at is null and created_at < now() - interval '1 hour')::int as waiting
+      count(*) filter (where bucket_at is null and message_id is not null and deleted_at is null and created_at < now() - interval '1 hour')::int as waiting,
+      (select count(distinct coalesce(w.company_id, app.house_company())) from public.files x join public.conversations c on c.id = x.conversation_id
+        left join public.workspaces w on w.id = c.workspace_id where x.bucket_at is not null)::int as buckets
       from public.files where stored_size is not null`);
-    const bucket = cfg.bucket ? { name: cfg.bucket.name, bytes: Number(f.there), waiting: f.waiting } : null;
+    const bucket = cfg.bucket ? { name: cfg.bucket.name, bytes: Number(f.there), waiting: f.waiting, buckets: f.buckets } : null;
     let lastBackup = null;
     try {
       const at = new Date(fs.readFileSync(cfg.backupStamp, 'utf8').trim());
@@ -176,7 +179,7 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       await needClient(b.id);
       const [people, orders, days] = await Promise.all([
         one('select app.console_people($1) as r', [b.id]), one('select app.console_orders($1) as r', [b.id]), one('select app.console_days($1) as r', [b.id])]);
-      return { people, orders, days };
+      return { people, orders, days, bucket: cfg.bucket ? createStorage(cfg.bucket).nameFor(b.id) : null };
     },
     onboard,
     /** Sends the invitation again to someone who hasn't signed in yet. */

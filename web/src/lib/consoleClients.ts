@@ -53,7 +53,7 @@ export interface ServerState {
   memory: { total: number; free: number };
   disk: { total: number; free: number } | null;
   /** Where shared files are kept when not on this server (docs/FILES.md): waiting = sent over an hour ago and still not there. */
-  bucket?: { name: string; bytes: number; waiting: number } | null;
+  bucket?: { name: string; bytes: number; waiting: number; buckets: number } | null;
   database: number;
   load: number;
   cpus: number;
@@ -96,6 +96,8 @@ export interface ClientDetail {
   people: { id: string; name: string; email: string; admin: boolean; joined: boolean; lastDay: string | null }[];
   orders: Order[];
   days: Day[];
+  /** Where this client's files are kept at Wasabi. */
+  bucket?: string | null;
 }
 
 export interface NewClient {
@@ -217,7 +219,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
         room: store.clients.filter((x) => x.state === 'active' || x.state === 'trial').reduce(
           (r, x) => ({ ...r, peopleGiven: r.peopleGiven + (x.peopleLimit ?? x.people), gbGiven: r.gbGiven + (x.storageGb ?? 0) }),
           { people: store.settings.serverPeople ?? 50, gb: store.settings.serverGb ?? 30, peopleGiven: 0, gbGiven: 0 }),
-        system: { memory: { total: 2.1e9, free: 9e8 }, disk: { total: 5.5e10, free: 3.9e10 }, database: 6.2e7, load: 0.2, cpus: 1, startedAt: at(-3), lastBackup: at(-0.4), bucket: { name: 'ea-meet-files', bytes: 6.2e9, waiting: 0 }, mail: 'mailersend', relay: true, connections: 23, people: 19, calls: 2 },
+        system: { memory: { total: 2.1e9, free: 9e8 }, disk: { total: 5.5e10, free: 3.9e10 }, database: 6.2e7, load: 0.2, cpus: 1, startedAt: at(-3), lastBackup: at(-0.4), bucket: { name: 'ea-meet', bytes: 6.2e9, waiting: 0, buckets: 7 }, mail: 'mailersend', relay: true, connections: 23, people: 19, calls: 2 },
       });
     case 'instances':
       return { instances: [
@@ -228,7 +230,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
       if (!c) throw new Error('That company no longer exists.');
       const invited = store.invited[c.id] ?? [];
       const people = Array.from({ length: Math.max(1, c.people - invited.length) }, (_, i) => ({ id: `${c.id}-${i}`, name: i ? `Colleague ${i}` : c.contactName ?? 'Admin', email: i ? `person${i}@${c.id}.example` : c.contact ?? '', admin: i === 0, joined: c.setup.adminIn, lastDay: c.setup.adminIn && c.lastDay ? new Date(new Date(c.lastDay).getTime() - (i % 9) * DAY).toISOString().slice(0, 10) : null }));
-      return structuredClone({ people: [...people, ...invited.map((e) => ({ id: e, name: e.split('@')[0], email: e, admin: false, joined: false, lastDay: null }))], orders: [...(c.openOrder ? [c.openOrder] : []), ...(store.orders[c.id] ?? [])], days: demoDays(c.active30).map((d) => (c.lastDay && d.day <= c.lastDay ? d : { ...d, people: 0, messages: 0, calls: 0 })) });
+      return structuredClone({ bucket: 'ea-meet-1f2e3d4c5b6a', people: [...people, ...invited.map((e) => ({ id: e, name: e.split('@')[0], email: e, admin: false, joined: false, lastDay: null }))], orders: [...(c.openOrder ? [c.openOrder] : []), ...(store.orders[c.id] ?? [])], days: demoDays(c.active30).map((d) => (c.lastDay && d.day <= c.lastDay ? d : { ...d, people: 0, messages: 0, calls: 0 })) });
     }
     case 'onboard': {
       const n = b as unknown as NewClient;

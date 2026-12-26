@@ -1,9 +1,10 @@
-// A bucket at a storage company (Wasabi, or any other that speaks Amazon's S3 language), where
-// shared files and nightly backups are kept outside this server. Only what EA Meet needs:
-// put, get, size, delete and list. Requests are signed as S3 asks (Signature Version 4).
+// Buckets at a storage company (Wasabi, or any other that speaks Amazon's S3 language), where
+// shared files and nightly backups are kept outside this server: one for each company, and one
+// for the backups. Only what EA Meet needs: make, put, get, size, delete and list. Requests are signed as S3 asks (Signature Version 4).
 import crypto from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
+import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
 const hmac = (key, text) => crypto.createHmac('sha256', key).update(text).digest();
@@ -37,6 +38,8 @@ const WHY = {
   SignatureDoesNotMatch: 'the secret key doesn’t belong to the access key',
   AccessDenied: 'the key may not use this bucket',
   NoSuchBucket: 'there is no bucket with this name in this region',
+  BucketAlreadyExists: 'somebody else already uses this bucket name, so choose another name',
+  TooManyBuckets: 'the account has reached its number of buckets, so ask Wasabi for more',
   PermanentRedirect: 'the bucket is in another region',
   AuthorizationHeaderMalformed: 'the bucket is in another region',
   RequestTimeTooSkewed: 'the clock of this server is wrong',
@@ -48,19 +51,19 @@ export function createBucket(cfg) {
   const lib = base.protocol === 'http:' ? http : https;
 
   /** Sends one request and gives back the answer once its first line is in. `body`: { size, sha256, open() }. */
-  function send(method, key, { query, body } = {}) {
+  function send(method, key, { query, body, unsigned } = {}) {
     const path = `/${enc(cfg.name)}${key ? `/${key.split('/').map(enc).join('/')}` : ''}`;
     const headers = {
       host: base.host,
       'x-amz-content-sha256': body?.sha256 ?? EMPTY,
       'x-amz-date': new Date().toISOString().replace(/[-:]|\.\d+/g, ''),
     };
-    const auth = authorization({ method, path, query, headers, region: cfg.region, keyId: cfg.keyId, secret: cfg.secret });
+    const auth = unsigned ? {} : { Authorization: authorization({ method, path, query, headers, region: cfg.region, keyId: cfg.keyId, secret: cfg.secret }) };
     const q = Object.entries(query ?? {}).map(([k, v]) => `${enc(k)}=${enc(String(v))}`).join('&');
     return new Promise((resolve, reject) => {
       const req = lib.request({
         host: base.hostname, port: base.port || undefined, method, path: path + (q ? `?${q}` : ''),
-        headers: { ...headers, Authorization: auth, 'Content-Length': body?.size ?? 0 },
+        headers: { ...headers, ...auth, 'Content-Length': body?.size ?? 0 },
       }, resolve);
       req.setTimeout(60_000, () => req.destroy(new Error('no answer within a minute')));
       req.on('error', reject);
@@ -83,6 +86,25 @@ export function createBucket(cfg) {
 
   return {
     name: cfg.name,
+    /** Makes the bucket if it isn't there yet, and makes sure that the outside world can't look into it. */
+    async make() {
+      const look = await send('GET', '', { query: { 'list-type': 2, 'max-keys': 1 } });
+      try {
+        (await good(look)).resume();
+      } catch (e) {
+        if (e.code !== 'NoSuchBucket') throw e;
+        // Amazon's oldest region is the one that must not be named.
+        const xml = Buffer.from(cfg.region === 'us-east-1' ? '' : `<CreateBucketConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><LocationConstraint>${cfg.region}</LocationConstraint></CreateBucketConfiguration>`);
+        try {
+          (await good(await send('PUT', '', { body: { size: xml.length, sha256: hex(xml), open: () => Readable.from([xml]) } }))).resume();
+        } catch (no) {
+          if (no.code !== 'BucketAlreadyOwnedByYou') throw no; // made at this very moment by the other of our programs
+        }
+      }
+      const stranger = await send('GET', '', { query: { 'list-type': 2, 'max-keys': 1 }, unsigned: true });
+      stranger.resume();
+      if (stranger.statusCode < 400) throw new Error(`the bucket ${cfg.name} is public: make it private at Wasabi first`);
+    },
     /** Stores a file. `open()` gives its bytes from the start and is called twice: S3 is told their fingerprint first, and refuses anything that arrives differently. */
     async put(key, open) {
       const sum = crypto.createHash('sha256');
@@ -125,11 +147,43 @@ export function createBucket(cfg) {
 
 const unxml = (s) => s.replace(/&(lt|gt|quot|apos|amp|#(\d+));/g, (_, n, d) => (d ? String.fromCodePoint(Number(d)) : { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }[n]));
 
+/**
+ * All the buckets of this EA Meet. Every company's files are in a bucket of its own, made when the
+ * company shares its first file, and the backups are in one more. All names start with cfg.name, so
+ * that the access key can be limited to them.
+ */
+export function createStorage(cfg) {
+  const at = (name) => createBucket({ ...cfg, name });
+  const made = new Map();
+  const ready = async (bucket) => {
+    if (!made.has(bucket.name)) made.set(bucket.name, bucket.make());
+    try {
+      await made.get(bucket.name);
+    } catch (e) {
+      made.delete(bucket.name); // the next file tries again
+      throw e;
+    }
+    return bucket;
+  };
+  const nameFor = (company) => {
+    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(company))) throw new Error('not a company');
+    return `${cfg.name}-${company.replaceAll('-', '').slice(0, 12)}`;
+  };
+  return {
+    nameFor,
+    /** A company's bucket, to read from or remove from. */
+    of: (company) => at(nameFor(company)),
+    /** The same, made first if this is the company's first file. */
+    readyFor: (company) => ready(at(nameFor(company))),
+    backups: at(`${cfg.name}-backups`),
+    readyForBackups: () => ready(at(`${cfg.name}-backups`)),
+  };
+}
+
 /** Puts something small in the bucket, reads it back and removes it. Throws, saying why, when any step fails. */
 export async function tryBucket(bucket) {
   const key = `backups/.try-${crypto.randomBytes(6).toString('hex')}`;
   const bytes = crypto.randomBytes(64);
-  const { Readable } = await import('node:stream');
   await bucket.put(key, () => Readable.from([bytes]));
   const back = [];
   for await (const part of await bucket.get(key)) back.push(part);

@@ -1,7 +1,7 @@
 // Shared files and pictures.
 //
-// They arrive on the server's own disk. With a bucket at Wasabi (bucket.mjs, docs/FILES.md), each
-// shared file is copied there within a minute of being sent. The disk then only keeps the files
+// They arrive on the server's own disk. With Wasabi set up (bucket.mjs, docs/FILES.md), each
+// shared file is copied to its company's own bucket there within a minute of being sent. The disk then only keeps the files
 // used most recently, and one that is no longer here is fetched back when somebody opens it.
 //
 //   <data folder>/files/<conversation id>/<file id>    shared files (private)
@@ -35,7 +35,11 @@ function sniffImage(b) {
   return null;
 }
 
-export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
+/** The company that a file belongs to: decides the bucket. It never changes: a workspace stays with its company. */
+const COMPANY = `coalesce((select w.company_id from public.conversations c join public.workspaces w on w.id = c.workspace_id
+  where c.id = f.conversation_id), app.house_company()) as company`;
+
+export function createFiles(db, cfg, { storage = null, log = () => {} } = {}) {
   const filesDir = path.join(cfg.dataDir, 'files');
   const publicDir = path.join(cfg.dataDir, 'public');
   const tmpDir = path.join(cfg.dataDir, 'tmp');
@@ -56,12 +60,12 @@ export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
 
   /** Files being fetched from the bucket right now: ten people opening one file fetch it once. */
   const fetching = new Map();
-  function fetchBack(id, key, size) {
+  function fetchBack(id, key, size, company) {
     if (!fetching.has(key)) {
       fetching.set(key, (async () => {
         const tmp = path.join(tmpDir, `${id}.${crypto.randomBytes(6).toString('hex')}`);
         try {
-          await pipeline(await bucket.get(inBucket(key)), fs.createWriteStream(tmp, { mode: 0o640 }));
+          await pipeline(await storage.of(company).get(inBucket(key)), fs.createWriteStream(tmp, { mode: 0o640 }));
           if (fs.statSync(tmp).size !== size) throw new Error('it arrived incomplete');
           fs.mkdirSync(path.dirname(diskPath(key)), { recursive: true });
           fs.renameSync(tmp, diskPath(key));
@@ -79,14 +83,20 @@ export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
   /** Copies every sent file that isn't in the bucket yet. Returns how many were copied, and how many couldn't be. */
   async function move() {
     const done = { copied: 0, failed: 0 };
+    const trouble = new Map(); // failures per company: one company's bucket must not hold up the others
     let after = '00000000-0000-0000-0000-000000000000';
     for (;;) {
-      const { rows } = await db.q(`select id, storage_key, stored_size from public.files
-        where bucket_at is null and stored_size is not null and deleted_at is null and message_id is not null and id > $1 order by id limit 50`, [after]);
+      const { rows } = await db.q(`select f.id, f.storage_key, f.stored_size, ${COMPANY} from public.files f
+        where f.bucket_at is null and f.stored_size is not null and f.deleted_at is null and f.message_id is not null and f.id > $1 order by f.id limit 50`, [after]);
       if (!rows.length) break;
       for (const f of rows) {
         after = f.id;
+        if (trouble.get(f.company) >= 3) {
+          done.failed++;
+          continue;
+        }
         try {
+          const bucket = await storage.readyFor(f.company);
           const file = diskPath(f.storage_key);
           // Not on this disk: after going back to an older backup, it can be in the bucket already.
           const size = fs.existsSync(file) ? await bucket.put(inBucket(f.storage_key), () => fs.createReadStream(file)) : await bucket.size(inBucket(f.storage_key));
@@ -95,8 +105,11 @@ export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
           newHere += size;
           done.copied++;
         } catch (e) {
-          if (!done.failed++) log(`files: ${f.id} was not copied to the bucket: ${e.message}`);
-          if (done.failed >= 5 && !done.copied) return done; // the bucket itself is the problem: try again in a minute
+          const n = (trouble.get(f.company) ?? 0) + 1;
+          trouble.set(f.company, n);
+          if (n === 1) log(`files: ${f.id} was not copied to ${storage.nameFor(f.company)}: ${e.message}`);
+          done.failed++;
+          if (trouble.size >= 3 && !done.copied) return done; // Wasabi itself is the problem: try again in a minute
         }
       }
     }
@@ -119,9 +132,9 @@ export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
     let removed = 0;
     for (const f of here.sort((a, b) => a.used - b.used)) {
       if (total <= most) break;
-      const row = isUuid(f.id) ? await db.one('select id from public.files where id = $1 and storage_key = $2 and bucket_at is not null', [f.id, f.key]) : null;
+      const row = isUuid(f.id) ? await db.one(`select ${COMPANY} from public.files f where f.id = $1 and f.storage_key = $2 and f.bucket_at is not null`, [f.id, f.key]) : null;
       if (!row) continue;
-      if ((await bucket.size(inBucket(f.key))) !== f.size) {
+      if ((await storage.of(row.company).size(inBucket(f.key))) !== f.size) {
         log(`files: ${f.id} is missing from the bucket, so it is copied again`);
         await db.q('update public.files set bucket_at = null where id = $1', [f.id]);
         continue;
@@ -197,12 +210,12 @@ export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
       if (!want.length || given.length !== want.length || !crypto.timingSafeEqual(given, want) || exp < Date.now() / 1000) {
         throw new HttpError(403, 'This link has expired.');
       }
-      const f = await db.one('select name, mime, storage_key, stored_size, bucket_at from public.files where id = $1 and deleted_at is null and stored_size is not null', [fileId]);
+      const f = await db.one(`select f.name, f.mime, f.storage_key, f.stored_size, f.bucket_at, ${COMPANY} from public.files f where f.id = $1 and f.deleted_at is null and f.stored_size is not null`, [fileId]);
       if (!f) throw new HttpError(404, 'That file isn’t available.');
       const file = diskPath(f.storage_key);
-      if (bucket && f.bucket_at && !fs.existsSync(file)) {
+      if (storage && f.bucket_at && !fs.existsSync(file)) {
         try {
-          await fetchBack(fileId, f.storage_key, Number(f.stored_size));
+          await fetchBack(fileId, f.storage_key, Number(f.stored_size), f.company);
         } catch (e) {
           log(`files: ${fileId} could not be fetched from the bucket: ${e.message}`);
           throw new HttpError(503, 'This file can’t be opened right now. Try again in a minute.');
@@ -299,9 +312,9 @@ export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
         await db.q('update public.files set stored_size = null where id = $1', [f.id]);
         done.files++;
       }
-      if (bucket) {
-        const copied = await db.q(`select id, storage_key, deleted_at < now() - interval '${BUCKET_DAYS} days' as old from public.files
-          where stored_size is not null and bucket_at is not null and deleted_at < now() - interval '1 day'`);
+      if (storage) {
+        const copied = await db.q(`select f.id, f.storage_key, f.deleted_at < now() - interval '${BUCKET_DAYS} days' as old, ${COMPANY} from public.files f
+          where f.stored_size is not null and f.bucket_at is not null and f.deleted_at < now() - interval '1 day'`);
         for (const f of copied.rows) {
           try {
             if (fs.existsSync(diskPath(f.storage_key))) {
@@ -309,7 +322,7 @@ export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
               done.files++;
             }
             if (!f.old) continue;
-            await bucket.remove(inBucket(f.storage_key));
+            await storage.of(f.company).remove(inBucket(f.storage_key));
           } catch (e) {
             log(`files: ${f.id} was not removed from the bucket: ${e.message}`);
             continue; // the next round tries again
@@ -347,7 +360,7 @@ export function createFiles(db, cfg, { bucket = null, log = () => {} } = {}) {
     },
     /** Every minute: what was shared since the last time goes to the bucket. One round at a time. */
     toBucket() {
-      if (!bucket) return Promise.resolve({ copied: 0, failed: 0 });
+      if (!storage) return Promise.resolve({ copied: 0, failed: 0 });
       moving ??= (async () => {
         const done = await move();
         // Not only a few times a day: a big batch of uploads could fill the disk before that.

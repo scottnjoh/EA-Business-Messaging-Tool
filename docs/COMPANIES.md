@@ -72,7 +72,7 @@ Nothing is deleted when a plan ends.
 
 ## Server size
 
-Every company shares the one server. With a Wasabi bucket its disk no longer sets the limit
+Every company shares the one server. With Wasabi its disk no longer sets the limit
 ([FILES.md](FILES.md)). Without one, files and backups share the disk, so add up the storage you
 sell before you sell it: [SERVER-SETUP.md](SERVER-SETUP.md), "How big a server".
 

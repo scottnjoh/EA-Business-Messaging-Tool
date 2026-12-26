@@ -21,10 +21,10 @@ Your server makes its own backup every night. Set-up is step 11 of
 A backup on the same server does not help if the server itself is lost or deleted.
 Choose at least one:
 
-0. **Wasabi** (recommended once you have a bucket): run
+0. **Wasabi** (recommended): run
    `bash /opt/ea-meet/server/deploy/setup-storage.sh` ([FILES.md](FILES.md)). Each night the
-   database and the pictures are stored in the bucket under `backups/`, for 14 days. Shared files
-   live in the bucket already. If the copy fails, the console shows an old "last backup".
+   database and the pictures are stored in a bucket of their own (`…-backups`), for 14 days. Shared files
+   are already there, each company's in its own bucket. If the copy fails, the console shows an old "last backup".
 
 1. **Vultr automatic backups** (paid: about 20% of the server's price, so about $2 a month
    on the $10 plan). One switch in the Vultr panel: *Server → Backups → Enable*. Vultr
@@ -64,8 +64,8 @@ chown -R eameet:eameet /var/lib/ea-meet
 systemctl start ea-meet
 ```
 
-**With a Wasabi bucket** there is no `files` folder in the backup, so leave the shared files where
-they are: replace the `rm` line by `rm -rf /var/lib/ea-meet/public`. The app fetches files from the bucket.
+**With Wasabi** there is no `files` folder in the backup, so leave the shared files where
+they are: replace the `rm` line by `rm -rf /var/lib/ea-meet/public`. The app fetches files from the buckets.
 
 Everyone stays signed in, and the app shows that night's messages and files.
 
@@ -73,7 +73,7 @@ Everyone stays signed in, and the app shows that night's messages and files.
 [SERVER-SETUP.md](SERVER-SETUP.md) with the same address, copy your backup folder to
 `/var/backups/ea-meet`, and then run the restore commands above.
 
-If your backups are in the bucket, first connect it with `setup-storage.sh`, then list and fetch
+If your backups are at Wasabi, first connect it with `setup-storage.sh`, then list and fetch
 them (as root, in `/opt/ea-meet/server`):
 
 ```bash
@@ -81,6 +81,6 @@ runuser -u eameet -- node --env-file=/etc/ea-meet/env cli.mjs storage-list
 runuser -u eameet -- node --env-file=/etc/ea-meet/env cli.mjs storage-get db-$NIGHT.dump > /var/backups/ea-meet/db-$NIGHT.dump
 ```
 
-This round trip was tested (without a bucket): backup, a second backup, restore into an empty database and
+This round trip was tested (without Wasabi): backup, a second backup, restore into an empty database and
 data folder, then sign in, read the messages, download the file byte for byte, and send a
 new message.

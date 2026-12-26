@@ -5,8 +5,8 @@
 //
 //   check                          are the settings, database, data folder and email all right?
 //   test-mail <email>              send a test email with the current email settings
-//   test-storage                   store something in the Wasabi bucket, read it back and remove it
-//   storage-sync                   copy every shared file that isn't in the bucket yet, now
+//   test-storage                   make the bucket for backups at Wasabi if needed, and try it
+//   storage-sync                   copy every shared file that isn't at Wasabi yet, now
 //   storage-backup <name>          store what comes in (< file) as backups/<name>, and remove backups older than 14 days
 //   storage-list                   the backups in the bucket
 //   storage-get <name>             write backups/<name> out (> file)
@@ -23,7 +23,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { pipeline } from 'node:stream/promises';
-import { createBucket, tryBucket } from './src/bucket.mjs';
+import { createStorage, tryBucket } from './src/bucket.mjs';
 import { loadConfig } from './src/config.mjs';
 import { createFiles } from './src/files.mjs';
 import { createDb, migrate } from './src/db.mjs';
@@ -63,9 +63,9 @@ function testRelay() {
 }
 
 const BACKUP_NAME = /^[a-z]+-[A-Za-z0-9._-]{1,80}$/;
-function needBucket() {
-  if (!cfg.bucket) fail('No Wasabi bucket is set. Set it up with deploy/setup-storage.sh');
-  return createBucket(cfg.bucket);
+function needStorage() {
+  if (!cfg.bucket) fail('Wasabi is not set up. Set it up with deploy/setup-storage.sh');
+  return createStorage(cfg.bucket);
 }
 
 const commands = {
@@ -127,10 +127,10 @@ const commands = {
     }
     if (cfg.bucket) {
       try {
-        await tryBucket(createBucket(cfg.bucket));
-        ok('file storage', `Wasabi bucket "${cfg.bucket.name}" in ${cfg.bucket.region}, and it works`);
+        await tryBucket(await createStorage(cfg.bucket).readyForBackups());
+        ok('file storage', `Wasabi, buckets "${cfg.bucket.name}-…" in ${cfg.bucket.region}, and it works`);
       } catch (e) {
-        bad('file storage', `Wasabi bucket "${cfg.bucket.name}": ${e.message}`);
+        bad('file storage', `Wasabi, buckets "${cfg.bucket.name}-…": ${e.message}`);
       }
     } else console.log('  note file storage: only this server’s disk. Clients have a storage limit, and there is no backup elsewhere (docs/FILES.md).');
     if (cfg.mail.mode === 'none') bad('email', 'not set up: set MAILERSEND_API_TOKEN, or SMTP_HOST, SMTP_USER and SMTP_PASS');
@@ -147,19 +147,20 @@ const commands = {
   },
 
   async 'test-storage'() {
-    await tryBucket(needBucket());
-    console.log(`The bucket "${cfg.bucket.name}" works: something was stored, read back and removed.`);
+    const bucket = await needStorage().readyForBackups();
+    await tryBucket(bucket);
+    console.log(`The bucket "${bucket.name}" works and is private: something was stored, read back and removed.`);
   },
 
   async 'storage-sync'() {
-    const done = await createFiles(db, cfg, { bucket: needBucket(), log: console.log }).toBucket();
-    console.log(`${done.copied} file(s) copied to the bucket.`);
+    const done = await createFiles(db, cfg, { storage: needStorage(), log: console.log }).toBucket();
+    console.log(`${done.copied} file(s) copied to Wasabi, each to its own company’s bucket.`);
     if (done.failed) fail(`${done.failed} file(s) could not be copied.`);
   },
 
   async 'storage-backup'() {
     if (!BACKUP_NAME.test(args[0] ?? '')) fail('Usage: storage-backup <name> < file');
-    const bucket = needBucket();
+    const bucket = await needStorage().readyForBackups();
     if (!fs.fstatSync(0).isFile()) fail('Give it a file:  storage-backup <name> < file');
     const size = await bucket.put(`backups/${args[0]}`, () => fs.createReadStream('', { fd: 0, start: 0, autoClose: false }));
     if ((await bucket.size(`backups/${args[0]}`)) !== size) fail('The copy in the bucket is not complete.');
@@ -174,14 +175,14 @@ const commands = {
   },
 
   async 'storage-list'() {
-    const all = await needBucket().list('backups/');
+    const all = await needStorage().backups.list('backups/');
     for (const f of all) console.log(`${f.key.slice(8)}  ${(f.size / 1024 ** 2).toFixed(1)} MB`);
     if (!all.length) console.log('No backups in the bucket yet.');
   },
 
   async 'storage-get'() {
     if (!BACKUP_NAME.test(args[0] ?? '')) fail('Usage: storage-get <name> > file     (names: storage-list)');
-    await pipeline(await needBucket().get(`backups/${args[0]}`), process.stdout);
+    await pipeline(await needStorage().backups.get(`backups/${args[0]}`), process.stdout);
   },
 
   async migrate() {

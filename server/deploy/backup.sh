@@ -3,8 +3,8 @@
 # Installed as a timer by docs/SERVER-SETUP.md; can also be run by hand:  sudo /opt/ea-meet/server/deploy/backup.sh
 #
 # Backups are kept in /var/backups/ea-meet for 14 days. A backup on the same machine does not
-# help if the machine itself is lost. With a Wasabi bucket connected (deploy/setup-storage.sh),
-# the database and the pictures are also stored there each night, and shared files live there
+# help if the machine itself is lost. With Wasabi connected (deploy/setup-storage.sh),
+# the database and the pictures are also stored there each night, in a bucket of their own, and shared files live there
 # already, so they are not copied a second time on this disk.
 # Another place, instead or as well: set BACKUP_COPY in
 # /etc/ea-meet/backup.conf to a command that receives the backup folder as its last argument,
@@ -27,7 +27,7 @@ CONF="${EA_MEET_BACKUP_CONF:-/etc/ea-meet/backup.conf}"
 STAMP="$(date +%Y-%m-%d_%H%M%S)"
 mkdir -p "$DEST"
 BUCKET=""
-if [ -f "$ENV" ] && grep -qE '^WASABI_BUCKET=.' "$ENV"; then BUCKET=1; fi
+if [ -f "$ENV" ] && grep -qE '^WASABI_NAME=.' "$ENV"; then BUCKET=1; fi
 storage() { (cd "$APP/server" && runuser -u eameet -- "$(command -v node)" --env-file="$ENV" cli.mjs "$@"); }
 
 # 1. The database, as it is at one moment, in PostgreSQL's own compressed format.

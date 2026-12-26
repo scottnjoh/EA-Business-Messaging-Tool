@@ -167,7 +167,7 @@ const texts: LegalTexts = {
       { h: 'Companies that help us', body: [
         { rows: [
           ['Vultr', 'Rents us the server that holds EA Meet’s information.'],
-          ['Wasabi', 'Keeps shared files and our nightly backups for us. The files have no public address there.'],
+          ['Wasabi', 'Keeps shared files, each company’s in a separate place, and our nightly backups for us. Nothing has a public address there.'],
           ['MailerSend', 'Delivers our emails, so it sees the address and the email.'],
           ['Google and Cloudflare', 'Tell your device its network address when a call starts. Cloudflare also runs the address book (DNS) for our web address.'],
           ['GitHub', 'Holds the Windows app and its updates. It sees your network address when you open the download page, download the app, or when the app looks for updates.'],

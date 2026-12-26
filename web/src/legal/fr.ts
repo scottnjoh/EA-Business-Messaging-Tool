@@ -167,7 +167,7 @@ const texts: LegalTexts = {
       { h: 'Les entreprises qui nous aident', body: [
         { rows: [
           ['Vultr', 'Nous loue le serveur où se trouvent les informations d’EA Meet.'],
-          ['Wasabi', 'Conserve pour nous les fichiers partagés et nos sauvegardes de chaque nuit. Les fichiers n’y ont pas d’adresse publique.'],
+          ['Wasabi', 'Conserve pour nous les fichiers partagés, ceux de chaque entreprise à part, et nos sauvegardes de chaque nuit. Rien n’y a d’adresse publique.'],
           ['MailerSend', 'Achemine nos e-mails, et voit donc l’adresse et le message.'],
           ['Google et Cloudflare', 'Indiquent à votre appareil son adresse réseau au début d’un appel. Cloudflare gère aussi l’annuaire (DNS) de notre adresse web.'],
           ['GitHub', 'Héberge l’application Windows et ses mises à jour. Il voit votre adresse réseau lorsque vous ouvrez la page de téléchargement, téléchargez l’application, ou lorsque celle-ci cherche des mises à jour.'],

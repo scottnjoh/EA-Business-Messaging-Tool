@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
+import { inDesktopApp } from '../../lib/desktop';
 import { money } from '../../lib/format';
 import { lang, locale } from '../../lib/i18n';
 import type { SiteInfo } from '../../lib/types';
@@ -46,6 +47,8 @@ export function Home() {
         </div>
       </section>
 
+      <Film />
+
       <section className="part glow">
         <div className="site-in">
           <Head over="What it does">See what your team can do with EA Meet</Head>
@@ -84,7 +87,7 @@ export function Home() {
             <Step icon="download" title="Get the app" to="/download" go="Download">For Windows, Android and iPhone. On any other computer, EA Meet works in the browser.</Step>
             <Step icon="lock" title="Already with us?" to="/login" go="Sign in">Use the same email and password on every device.</Step>
           </div>
-          <p className="made">Pictures: made-up people and figures.</p>
+          <p className="made">Pictures and video: made-up people and figures.</p>
         </div>
       </section>
     </SiteLayout>
@@ -113,6 +116,32 @@ function Card({ img, alt, title, to, part, children }: { img: string; alt: strin
 
 function Step({ icon, title, to, go, children }: { icon: IconName; title: string; to: string; go: string; children: ReactNode }) {
   return <Link to={to} className="card"><span className="card-i"><Icon name={icon} size={20} /></span><h3>{title}</h3><p>{children}</p><Go>{go}</Go></Link>;
+}
+
+/**
+ * The short film, in the visitor's language. Nothing of it is downloaded until someone presses
+ * play. The Windows app is built without it (.github/workflows/desktop.yml), so it isn't shown there.
+ */
+function Film() {
+  const video = useRef<HTMLVideoElement>(null);
+  const [on, setOn] = useState(false);
+  if (inDesktopApp()) return null;
+  return (
+    <section className="part film" data-part="video">
+      <div className="site-in">
+        <div className="wide-c">
+          <div>
+            <h2>EA Meet in 20 seconds</h2>
+            <p>Another file lost in the group chats? See what changes when messages, calls and files are all in one place.</p>
+          </div>
+          <div className="film-v">
+            <video ref={video} src={`./site/video/${lang}.mp4`} poster="./site/video/poster.webp" width="720" height="1280" preload="none" playsInline controls={on} aria-label="EA Meet in 20 seconds" onPlay={() => setOn(true)} onEnded={() => { setOn(false); video.current?.load(); }} />
+            {on ? null : <button type="button" aria-label="Play the video" onClick={() => void video.current?.play().catch(() => setOn(true))}><Icon name="play" size={30} /></button>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 /** The two things a buyer asks first, as soon as they are true. */

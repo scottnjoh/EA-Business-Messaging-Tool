@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { camel } from '../lib/serverCompanies';
@@ -70,6 +70,22 @@ describe('the public website', () => {
     expect(await screen.findByText(/^More than 100 people\?/)).toBeInTheDocument();
     expect(screen.queryByLabelText('How many people?')).toBeNull();
     expect(screen.getByRole('link', { name: 'Write to us' })).toHaveAttribute('href', 'mailto:contact@cm-ea.com');
+  });
+
+  it('plays the short film only when someone presses play', async () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<App />);
+    const film = await screen.findByLabelText<HTMLVideoElement>('EA Meet in 20 seconds');
+    expect(film).toHaveAttribute('src', './site/video/en.mp4');
+    expect(film).toHaveAttribute('preload', 'none');
+    expect(play).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Play the video' }));
+    expect(play).toHaveBeenCalledOnce();
+    fireEvent.play(film);
+    expect(screen.queryByRole('button', { name: 'Play the video' })).toBeNull();
+    expect(film).toHaveAttribute('controls');
+    play.mockRestore();
   });
 
   it('says that storage is unlimited, and for whom', async () => {

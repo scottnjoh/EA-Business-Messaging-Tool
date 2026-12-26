@@ -108,6 +108,8 @@ jobs:
         run: |
           npm ci
           npx vite build
+          # The website's video isn't shown in the app: leave it out, so the installer stays small.
+          rm -rf dist/site/video
           # A released desktop app must talk to the real EA Meet server, never the built-in demo.
           if ! grep -Eq '^VITE_API_URL=https://[^[:space:]]+' .env.production; then
             if [ "${{ steps.plan.outputs.release }}" = "true" ]; then

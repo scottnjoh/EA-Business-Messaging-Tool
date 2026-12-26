@@ -72,6 +72,7 @@ function ServerPanel({ s, room }: { s: ServerState; room: ConsoleOverview['room'
       <dl className="con-dl">
         <dt>Database</dt><dd>{formatBytes(s.database)}</dd>
         <dt>Last backup</dt><dd>{s.lastBackup ? when(s.lastBackup) : 'Not recorded yet'}</dd>
+        <dt>Files at Wasabi</dt><dd>{s.bucket ? `${formatBytes(s.bucket.bytes)}${s.bucket.waiting ? `, ${s.bucket.waiting} waiting` : ''}` : 'Not set up'}</dd>
         <dt>Email</dt><dd>{s.mail === 'none' ? 'Not set up' : 'Set up'}</dd>
         <dt>Call relay</dt><dd>{s.relay ? 'On' : 'Not set up'}</dd>
         <dt>Running since</dt><dd>{when(s.startedAt)}</dd>

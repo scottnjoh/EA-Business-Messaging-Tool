@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { backend } from '../lib/backend';
 import { formatBytes } from '../lib/files';
 import { day, errText, money, plural } from '../lib/format';
+import { due } from '../lib/plans';
 import type { Order, PlatformCompany, PlatformOverview } from '../lib/types';
 import { ManageLayout, Panel, StateTag } from './Company';
 import { PlanForm, SettingsForm } from './PlatformForms';
@@ -60,14 +61,14 @@ export function PlatformPage() {
 }
 
 function Waiting({ c, o, onPaid }: { c: PlatformCompany; o: Order; onPaid(reference: string): Promise<void> }) {
-  const [ref, setRef] = useState('');
+  const [ref, setRef] = useState(o.clientReference ?? '');
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (window.confirm(`Has ${money(o.amount, o.currency)} from ${c.name} really arrived? Their plan starts now.`)) void onPaid(ref);
+    if (window.confirm(`Has ${money(due(o), o.currency)} from ${c.name} really arrived? Their plan starts now.`)) void onPaid(ref);
   };
   return (
     <form className="set-row wait" onSubmit={submit}>
-      <span><b>{c.name}: {money(o.amount, o.currency)}</b><small>{o.number}, {o.plan}, {plural(o.people, 'person', 'people')}, {plural(o.months, 'month')}, ordered {day(o.createdAt)}{c.contact ? `, ${c.contact}` : ''}</small></span>
+      <span><b>{c.name}: {money(due(o), o.currency)}</b><small>{o.number}, {o.plan}, {plural(o.people, 'person', 'people')}, {plural(o.months, 'month')}, ordered {day(o.createdAt)}{c.contact ? `, ${c.contact}` : ''}</small>{o.clientReference ? <small><b>They say it is paid. Reference: {o.clientReference}</b></small> : null}</span>
       <input className="mini" aria-label={`Payment reference for ${o.number}`} placeholder="Payment reference" maxLength={120} value={ref} onChange={(e) => setRef(e.target.value)} />
       <button type="submit" className="btn btn-primary btn-sm">Payment received</button>
     </form>

@@ -180,7 +180,7 @@ after(async () => {
 /** A fingerprint of a table's rows, leaving out what the move changes on purpose and what the old system didn't have. */
 const fingerprint = async (q, table) => {
   const r = await q(`select count(*)::int as n, md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as sum
-    from (select to_jsonb(t) - 'avatar_url' - 'logo_url' - 'stored_size' - 'company_id' - 'series_id' ${table === 'profiles' ? "|| jsonb_build_object('email', lower(t.email))" : ''} as x from public.${table} t) s`);
+    from (select to_jsonb(t) - 'avatar_url' - 'logo_url' - 'stored_size' - 'company_id' - 'series_id' - 'bucket_at' ${table === 'profiles' ? "|| jsonb_build_object('email', lower(t.email))" : ''} as x from public.${table} t) s`);
   return `${r.rows[0].n}:${r.rows[0].sum}`;
 };
 

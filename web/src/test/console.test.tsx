@@ -82,14 +82,14 @@ describe('console website', () => {
     expect(within(plan).getByText('Deactivated')).toBeInTheDocument();
     await user.click(within(plan).getByRole('button', { name: 'Record a payment' }));
     await user.click(within(plan).getByRole('button', { name: 'Save payment' }));
-    expect(within(plan).getByRole('alert')).toHaveTextContent('amount received');
-    // Only a size without a limit asks how many people they paid for.
-    expect(within(plan).queryByLabelText('People')).toBeNull();
-    await user.selectOptions(within(plan).getByLabelText('Server size'), 'enterprise');
+    expect(within(plan).getByRole('alert')).toHaveTextContent('how many people they paid for');
     await user.type(within(plan).getByLabelText('People'), '5');
     await user.click(within(plan).getByRole('button', { name: 'Save payment' }));
     expect(within(plan).getByRole('alert')).toHaveTextContent('7 people already');
-    await user.selectOptions(within(plan).getByLabelText('Server size'), 'business');
+    await user.clear(within(plan).getByLabelText('People'));
+    await user.type(within(plan).getByLabelText('People'), '9');
+    await user.click(within(plan).getByRole('button', { name: 'Save payment' }));
+    expect(within(plan).getByRole('alert')).toHaveTextContent('amount received');
     await user.type(within(plan).getByLabelText(/Amount received/), '210');
     await user.click(within(plan).getByRole('button', { name: 'Save payment' }));
     expect(await screen.findByText(/Payment recorded. Douala Print/)).toBeInTheDocument();
@@ -109,8 +109,7 @@ describe('console website', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('how many people');
     await user.type(screen.getByLabelText('How many people will use EA Meet?'), '30');
     await next();
-    expect(screen.getByRole('radio', { name: /^Business Up|^Business\s?Shared/ })).toBeChecked();
-    expect(screen.getByRole('radio', { name: /^Team/ })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /^Company/ })).toBeChecked();
     expect(screen.getByText(/places free/)).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Free trial, days (15 at most)'));
     await next();
@@ -145,20 +144,41 @@ describe('console website', () => {
     const server = await screen.findByRole('region', { name: 'Shared server' });
     const people = within(server).getByLabelText('Room for people');
     await user.clear(people);
-    await user.type(people, '100');
+    await user.type(people, '80');
     await user.click(within(server).getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Shared server saved.')).toBeInTheDocument();
     let o = (await demoClientAction('overview', {})) as ConsoleOverview;
-    expect(o.room.people).toBe(100);
+    expect(o.room.people).toBe(80);
     expect(attention(o, null).some((a) => a.text.startsWith('The shared server is full'))).toBe(true);
     expect(o.plans.every((p) => p.priceMonth === null)).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Use these prices' }));
     expect(await screen.findByText(/Prices saved/)).toBeInTheDocument();
     o = (await demoClientAction('overview', {})) as ConsoleOverview;
-    expect(o.plans.map((p) => p.priceMonth)).toEqual([9150, 18300, 45900, 91900, 183500, null]);
-    expect(o.plans.map((p) => p.priceYear ?? null)).toEqual([103000, 206000, 515000, 1030000, 2060000, null]);
+    expect(o.plans.map((p) => p.priceMonth)).toEqual([7000, null]);
+    expect(o.plans[0]).toMatchObject({ basePeople: 4, priceYear: 78750, extraMonth: 2000, extraYear: 22500 });
     expect(o.settings.currency).toBe('XAF');
     expect(screen.queryByRole('button', { name: 'Use these prices' })).toBeNull();
+  });
+
+  it('checks a payment a client reported, and prints the final invoice', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const user = await signIn('scotty@acme.com');
+    expect(await screen.findByText(/Atlas Studio says it has paid EA-1007. Reference: MP261226.0912.A48213/)).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Plans and payments' }));
+    const waiting = await screen.findByRole('region', { name: 'Waiting for payment' });
+    expect(within(waiting).getByLabelText('Payment reference for EA-1007')).toHaveValue('MP261226.0912.A48213');
+    await user.click(within(waiting).getByRole('button', { name: 'Not found' }));
+    expect(await screen.findByText('Atlas Studio was asked to check the reference.')).toBeInTheDocument();
+    expect(within(waiting).queryByRole('button', { name: 'Not found' })).toBeNull();
+
+    const mine = screen.getByRole('region', { name: 'Invoices' });
+    expect(mine).toHaveTextContent('Still missing: the legal name, the taxpayer number, a way to pay.');
+    await user.type(within(mine).getByLabelText('Legal name'), 'Elite Advisors');
+    await user.type(within(mine).getByLabelText('Taxpayer number (NIU)'), 'M01');
+    await user.type(within(mine).getByLabelText('MTN Mobile Money number'), '677');
+    await user.click(within(mine).getByRole('button', { name: 'Save invoice details' }));
+    expect(await screen.findByText('Invoice details saved.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Invoices' })).toHaveTextContent('Complete.');
   });
 
   it('sets the rule for clients that do not pay, and prices', async () => {

@@ -3,7 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { backend } from '../../lib/backend';
 import { DEMO_SIGN_IN_CODE } from '../../lib/demoBackend';
-import { errText } from '../../lib/format';
+import { errText, plural } from '../../lib/format';
+import { placesFor, planPrice } from '../../lib/plans';
 import { validateEmail, validateName, validateNewPassword } from '../../lib/validation';
 import { Icon } from '../../ui/Icon';
 import { Field } from '../AuthLayout';
@@ -21,7 +22,7 @@ export function SignUp() {
   const { session } = useAuth();
   const site = useSite();
   const contact = useContact();
-  const [created, setCreated] = useState<{ id: string; name: string } | null>(null);
+  const [created, setCreated] = useState<Made | null>(null);
 
   const stage = created ? 3 : !session ? 0 : session.needsPassword ? 1 : 2;
   useEffect(() => { document.querySelector('.site')?.scrollTo?.(0, 0); }, [stage]); // each step starts at its top
@@ -159,7 +160,8 @@ function AccountStep() {
   );
 }
 
-function CompanyStep({ onCreated }: { onCreated(ws: { id: string; name: string }): void }) {
+interface Made { id: string; name: string; plan: string; people: number }
+function CompanyStep({ onCreated }: { onCreated(ws: Made): void }) {
   const { refreshWorkspaces, switchWorkspace } = useAuth();
   const nav = useNavigate();
   const site = useSite();
@@ -198,7 +200,7 @@ function CompanyStep({ onCreated }: { onCreated(ws: { id: string; name: string }
     void run(async () => {
       const id = await backend.companies.create({ name: name.trim(), country: country.trim(), size: String(Number(size)), plan });
       await open(id);
-      onCreated({ id, name: name.trim() });
+      onCreated({ id, name: name.trim(), plan, people });
     });
   };
 
@@ -218,9 +220,9 @@ function CompanyStep({ onCreated }: { onCreated(ws: { id: string; name: string }
         <Field id="su-co" label="Company name" icon="home" autoComplete="organization" value={name} onChange={(v) => { setName(v.slice(0, 60)); setErr(null); }} />
         <Field id="su-country" label="Country" icon="globe" autoComplete="country-name" value={country} onChange={(v) => setCountry(v.slice(0, 60))} />
         <Field id="su-size" label="How many people will use EA Meet?" icon="users" inputMode="numeric" value={size} onChange={(v) => { setSize(v.replace(/\D/g, '').slice(0, 5)); setErr(null); }} />
-        <SizePicker plans={plans} people={people} value={plan} currency={currency} name="su-plan" onPick={setChosen} />
+        <SizePicker plans={plans} people={people} value={plan} currency={currency} unlimited={site && site !== 'error' ? site.unlimitedFiles : false} name="su-plan" onPick={setChosen} />
         {plans.find((p) => p.id === plan)?.server === 'own' ? <p className="hint">Your trial runs on the shared server. We contact you about setting up your own.</p> : null}
-        {trialDays ? <p className="hint">Your {trialDays}-day free trial starts now, for up to {site && site !== 'error' ? site.trialPeople : 0} people. You pay nothing now.</p> : null}
+        {trialDays ? <p className="hint">Your {trialDays}-day free trial starts now, for up to {site && site !== 'error' ? site.trialPeople : 0} people. You pay nothing now, and your quote comes next.</p> : null}
         {err ? <p className="form-err" role="alert">{err}</p> : null}
         <button type="submit" className="btn btn-primary btn-block" disabled={busy || !plans.length}>{busy ? 'One moment…' : 'Create company'}</button>
       </form>
@@ -228,11 +230,22 @@ function CompanyStep({ onCreated }: { onCreated(ws: { id: string; name: string }
   );
 }
 
-function TeamStep({ ws }: { ws: { id: string; name: string } }) {
+function TeamStep({ ws }: { ws: Made }) {
+  const site = useSite();
+  const info = site && site !== 'error' ? site : null;
+  const plan = info?.plans.find((p) => p.id === ws.plan);
   return (
     <>
       <h1>{ws.name} is ready</h1>
       <p>Invite your colleagues now, or do it later under Company and billing.</p>
+      {info && plan && plan.priceMonth ? (
+        <div className="quote">
+          <h2>Your quote</h2>
+          <p><b>{planPrice(plan, info.currency, ws.people)}</b><span>{`for ${plural(placesFor(plan, ws.people), 'person', 'people')}${info.unlimitedFiles ? ', with unlimited storage' : ''}`}{info.vatRate ? <> (before VAT)</> : null}</span></p>
+          <Link className="btn btn-ghost btn-sm" to={`/company?people=${ws.people}`}>Get the invoice</Link>
+          <small>You can also do this later: the free trial is running now.</small>
+        </div>
+      ) : null}
       <InvitePeople workspaceId={ws.id} />
       <DomainJoin workspaceId={ws.id} />
       <DownloadStep />

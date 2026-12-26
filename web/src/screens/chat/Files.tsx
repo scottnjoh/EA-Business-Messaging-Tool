@@ -5,7 +5,7 @@ import { useChat } from '../../lib/chat';
 import { saveWithDialog } from '../../lib/desktop';
 import { conversationTitle, daysAgo, timeLabel } from '../../lib/chatRules';
 import {
-  MAX_FILES_PER_MESSAGE, STORAGE_QUOTA_BYTES, fileBadge, fileProblem, formatBytes, isImage, type FileGroup,
+  MAX_FILES_PER_MESSAGE, STORAGE_QUOTA_BYTES, fileBadge, fileProblem, formatBytes, isImage, noLimit, type FileGroup,
 } from '../../lib/files';
 import type { Conversation, FileMeta } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
@@ -526,12 +526,13 @@ function Storage({ used, byGroup, className, style, label }: { used: number; byG
   const sum = (g: FileGroup) => byGroup(g).reduce((n, f) => n + f.size, 0);
   const { workspace } = useAuth();
   const quota = workspace?.company?.storageGb ? workspace.company.storageGb * 1024 ** 3 : STORAGE_QUOTA_BYTES;
-  const pct = (n: number) => `${Math.min(100, (n / quota) * 100).toFixed(2)}%`;
+  const free = noLimit(workspace?.company);
+  const pct = (n: number) => `${Math.min(100, (n / (free ? Math.max(used, 1) : quota)) * 100).toFixed(2)}%`; // no limit: the bar shows the kinds of files
   return (
     <div className={className} style={style}>
       <small>{label}</small>
-      <div><b>{formatBytes(used)}</b> <small>of {formatBytes(quota)}</small></div>
-      <div className="sbar" role="img" aria-label={`${formatBytes(used)} of ${formatBytes(quota)} used`}>
+      <div><b>{formatBytes(used)}</b> <small>{free ? 'no limit' : <>of {formatBytes(quota)}</>}</small></div>
+      <div className="sbar" role="img" aria-label={free ? `${formatBytes(used)} used, no limit` : `${formatBytes(used)} of ${formatBytes(quota)} used`}>
         {(['docs', 'images', 'audio', 'other'] as FileGroup[]).map((g) => {
           const n = sum(g);
           return n ? <i key={g} style={{ width: `max(${pct(n)}, 4px)`, background: GROUP_COLORS[g] }} /> : null;

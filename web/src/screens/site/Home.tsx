@@ -3,7 +3,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
 import { money } from '../../lib/format';
 import { lang, locale } from '../../lib/i18n';
-import type { Plan } from '../../lib/types';
+import { planFiles } from '../../lib/plans';
+import type { Plan, SiteInfo } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/iconPaths';
 import { BrandMark } from '../BrandMark';
@@ -32,6 +33,7 @@ export function Home() {
               {session ? <Link to="/app" className="btn btn-primary">Open EA Meet</Link> : <Link to="/signup" className="btn btn-primary">Try for free</Link>}
               {!session && info?.trialDays ? <span>{`${info.trialDays} days free for up to ${info.trialPeople} people. No payment details.`}</span> : null}
             </div>
+            {info ? <HeroPoints info={info} /> : null}
           </div>
           <CallPicture />
         </div>
@@ -56,7 +58,9 @@ export function Home() {
         </div>
       </section>
 
-      <Features />
+      {info?.unlimitedFiles ? <NoLimit info={info} /> : null}
+
+      <Features unlimited={info?.unlimitedFiles} />
 
       <section className="part glow" data-part="plans">
         <div className="site-in">
@@ -71,7 +75,7 @@ export function Home() {
           </div>
           {site === 'error' ? <p>The plans can’t be shown right now. Reload the page to try again.</p>
             : !info ? <p role="status">Loading plans…</p>
-              : <div className="cards of-plans">{info.plans.map((p) => <PlanCard key={p.id} plan={p} currency={info.currency} />)}</div>}
+              : <div className="cards of-plans">{info.plans.map((p) => <PlanCard key={p.id} plan={p} info={info} />)}</div>}
         </div>
       </section>
 
@@ -114,14 +118,47 @@ function Step({ icon, title, to, go, children }: { icon: IconName; title: string
   return <Link to={to} className="card"><span className="card-i"><Icon name={icon} size={20} /></span><h3>{title}</h3><p>{children}</p><Go>{go}</Go></Link>;
 }
 
-function PlanCard({ plan: p, currency }: { plan: Plan; currency: string }) {
+/** The two things a buyer asks first, as soon as they are true. */
+function HeroPoints({ info }: { info: SiteInfo }) {
+  const p = info.plans.find((x) => x.priceMonth);
+  if (!p && !info.unlimitedFiles) return null;
+  return (
+    <ul className="hero-p">
+      {info.unlimitedFiles ? <li><Icon name="check" size={18} />Unlimited storage for your files</li> : null}
+      {p ? <li><Icon name="check" size={18} />{p.basePeople ? `${money(p.priceMonth!, info.currency)} a month for up to ${p.basePeople} people` : `From ${money(p.priceMonth!, info.currency)} a month`}</li> : null}
+    </ul>
+  );
+}
+
+/** Only shown when files are really kept without a limit (docs/FILES.md). */
+function NoLimit({ info }: { info: SiteInfo }) {
+  return (
+    <section className="part nolimit" data-part="storage">
+      <div className="site-in">
+        <div>
+          <h2>Unlimited storage</h2>
+          <p>Keep every contract, photo and report. Your company never runs out of room, and never pays extra for it.</p>
+          <small>{`For companies with a paid plan. Each file can be up to 25 MB, and the free trial has ${info.trialGb} GB.`}</small>
+        </div>
+        <ul>
+          <li><b>No limit on your files</b><span>As many as your team shares, however much they add up to.</span></li>
+          <li><b>One price</b><span>You pay for people. Storage is always included.</span></li>
+          <li><b>Nothing to clean up</b><span>Nobody has to delete old work to make room for new work.</span></li>
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+function PlanCard({ plan: p, info }: { plan: Plan; info: SiteInfo }) {
+  const { currency, unlimitedFiles } = info;
   const own = p.server === 'own';
   return (
     <Link to="/pricing" className="card">
       <span className="card-i"><Icon name="users" size={20} /></span>
       <h3>{p.name}</h3>
-      <p>{own ? 'More people, on a server of your own.' : p.maxPeople === null ? `For any number of people, with ${p.storageGb} GB for files.` : `For up to ${p.maxPeople} people, with ${p.storageGb} GB for files.`}</p>
-      {p.priceMonth ? <p className="card-p"><b>{money(p.priceMonth, currency)}</b> a month</p> : null}
+      <p>{own ? 'More people, on a server of your own.' : p.maxPeople === null ? `For any number of people, with ${planFiles(p, unlimitedFiles)}.` : `For up to ${p.maxPeople} people, with ${planFiles(p, unlimitedFiles)}.`}</p>
+      {p.priceMonth ? <p className="card-p"><b>{money(p.priceMonth, currency)}</b> a month{p.basePeople ? <small>{`for up to ${p.basePeople} people, then ${money(p.extraMonth ?? 0, currency)} for each extra person`}</small> : null}</p> : null}
       <Go>Learn more</Go>
     </Link>
   );
@@ -166,7 +203,8 @@ const TABS: Tab[] = [
 ];
 
 /** Every feature by subject: tabs, a list that opens one line at a time, and a picture of the real app. */
-function Features() {
+const NO_LIMIT: [string, string] = ['Unlimited storage', 'No limit on how many files your company keeps, and nothing extra to pay.'];
+function Features({ unlimited }: { unlimited?: boolean }) {
   const [tab, setTab] = useState(TABS[0]);
   const [open, setOpen] = useState(0);
   const wanted = (useLocation().state as { part?: string } | null)?.part;
@@ -192,7 +230,7 @@ function Features() {
         </div>
         <div className="feat" role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab.id}`}>
           <div>
-            {tab.items.map(([title, text], i) => (
+            {(unlimited && tab.id === 'files' ? [NO_LIMIT, ...tab.items] : tab.items).map(([title, text], i) => (
               <div key={title} className={i === open ? 'fold on' : 'fold'}>
                 <h3><button type="button" aria-expanded={i === open} onClick={() => setOpen(i === open ? -1 : i)}>{title}<Icon name="down" size={18} /></button></h3>
                 {i === open ? <p>{text}</p> : null}

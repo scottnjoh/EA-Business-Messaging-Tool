@@ -40,6 +40,7 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
   /** As the owner: the database functions check once more that it is the owner. */
   const asOwner = async (user, sql, params) => (await db.asUser(user.id, (c) => c.query(sql, params))).rows[0]?.r;
   const billingLink = `${cfg.appUrl}/#/company`;
+  const invoiceLink = (o) => (o.seller ? `${cfg.appUrl}/#/invoice/${o.id}` : billingLink);
   /** `which` is the email's name in mail.mjs. It is written in the person's language. */
   const mailTo = async (to, which, values) => {
     if (!mail.ready || !to) return false;
@@ -64,13 +65,18 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       const s = fs.statfsSync(cfg.dataDir);
       disk = { total: s.blocks * s.bsize, free: s.bavail * s.bsize };
     } catch { /* not available on this system */ }
+    // Files at Wasabi: how much is there, and what should have been copied by now but wasn't.
+    const f = await db.one(`select coalesce(sum(stored_size) filter (where bucket_at is not null), 0)::text as there,
+      count(*) filter (where bucket_at is null and message_id is not null and deleted_at is null and created_at < now() - interval '1 hour')::int as waiting
+      from public.files where stored_size is not null`);
+    const bucket = cfg.bucket ? { name: cfg.bucket.name, bytes: Number(f.there), waiting: f.waiting } : null;
     let lastBackup = null;
     try {
       const at = new Date(fs.readFileSync(cfg.backupStamp, 'utf8').trim());
       if (!Number.isNaN(at.getTime())) lastBackup = at.toISOString();
     } catch { /* no backup yet, or made before backups wrote this down */ }
     return {
-      memory: { total: os.totalmem(), free: availableMemory() }, disk, database: size, load: os.loadavg()[0], cpus: os.cpus().length,
+      memory: { total: os.totalmem(), free: availableMemory() }, disk, bucket, database: size, load: os.loadavg()[0], cpus: os.cpus().length,
       startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(), lastBackup, mail: mail.mode, relay: !!(cfg.turn.urls.length || cfg.turn.turnixToken), ...stats(),
     };
   }
@@ -150,7 +156,7 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
     await post(adminEmail, () => (made.admin.known
       ? writeIn(adminEmail).then((t) => mail.send({ to: adminEmail, ...t.companyReady({ company: name, link: `${cfg.appUrl}/#/app` }) }))
       : sendInvite(made.admin.id, adminEmail, made.ws, user.id)));
-    if (made.order) await mailTo(adminEmail, 'paid', { order: made.order, company: name, link: billingLink });
+    if (made.order) await mailTo(adminEmail, 'paid', { order: made.order, company: name, link: invoiceLink(made.order) });
     for (const p of made.team) await post(p.email, () => (p.known ? askToJoin(user, made.ws, p, p.email) : sendInvite(p.id, p.email, made.ws, user.id)));
     return { companyId: made.co, name, emails };
   }
@@ -202,15 +208,28 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       const c = await needClient(b.id);
       const order = await asOwner(user, 'select public.platform_record_payment($1, $2, $3, $4, $5, $6) as r',
         [b.id, String(b.plan ?? ''), b.people == null ? null : whole(b.people), whole(b.months), num(b.amount), String(b.reference ?? '').slice(0, 120)]);
-      await mailTo(await contact(c.id), 'paid', { order, company: c.name, link: billingLink });
+      await mailTo(await contact(c.id), 'paid', { order, company: c.name, link: invoiceLink(order) });
       return { order };
     },
     async paid(user, b) {
       if (!isUuid(b.orderId)) throw new HttpError(400, 'Bad request');
       const order = await asOwner(user, 'select public.platform_mark_paid($1, $2) as r', [b.orderId, String(b.reference ?? '').slice(0, 120)]);
       const c = await db.one('select c.name, p.email from public.orders o join public.companies c on c.id = o.company_id left join public.profiles p on p.id = o.created_by where o.id = $1', [order.id]);
-      await mailTo(c.email, 'paid', { order, company: c.name, link: billingLink });
+      await mailTo(c.email, 'paid', { order, company: c.name, link: invoiceLink(order) });
       return { order };
+    },
+    /** The money for the reference a client gave isn't there: they are asked to check it. */
+    async notfound(user, b) {
+      if (!isUuid(b.orderId)) throw new HttpError(400, 'Bad request');
+      const said = await db.one('select client_reference as r, company_id as co from public.orders where id = $1', [b.orderId]);
+      const order = await asOwner(user, 'select public.platform_payment_not_found($1) as r', [b.orderId]);
+      const c = await needClient(said.co);
+      await mailTo(await contact(c.id), 'notFound', { order, reference: said.r, company: c.name, link: invoiceLink(order) });
+      return { order };
+    },
+    async seller(user, b) {
+      await asOwner(user, 'select public.platform_save_seller($1::jsonb, $2) as r', [JSON.stringify(b.seller ?? {}), num(b.vatRate)]);
+      return { ok: true };
     },
     async notes(_user, b) {
       await needClient(b.id);

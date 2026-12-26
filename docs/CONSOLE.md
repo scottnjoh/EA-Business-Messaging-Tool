@@ -11,7 +11,7 @@ password. It shows names, numbers and payments, never anyone's messages or files
 | **Clients** | Every client: active or deactivated, paid or not, people, messages, last used. Open one to record a payment, activate or deactivate it, give free days, send an invitation again, or keep notes |
 | **New client** | Brings a client on board in five steps: company, plan or free trial, admin and colleagues, channels, check. Everything is made in one go and the invitations go out. This also works while registration on the website is closed |
 | **Environments** | Development, Staging and Production: is each one running, a button to open it, and moving versions up or back |
-| **Plans and payments** | Orders waiting for money, the rule for clients that don't pay, prices, how to pay, registration |
+| **Plans and payments** | Payments to check, the rule for clients that don't pay, prices, your details on invoices, registration |
 
 ## Setting it up (once)
 

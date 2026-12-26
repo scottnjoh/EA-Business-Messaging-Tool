@@ -36,12 +36,17 @@ const plain = (s) => String(s ?? '').replace(/[\r\n<>]+/g, ' ').replace(/https?:
 const money = (o, locale = 'en-US') => {
   // The CFA franc has no cents, and people write it FCFA.
   const cfa = o.currency === 'XAF';
-  const digits = cfa && Number.isInteger(Number(o.amount)) ? 0 : 2;
-  const n = Number(o.amount).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const due = Number(o.total ?? o.amount); // with VAT, when there is any
+  const digits = cfa && Number.isInteger(due) ? 0 : 2;
+  const n = due.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   const cur = cfa ? 'FCFA' : o.currency;
   return locale === 'en-US' ? `${cur} ${n}` : `${n} ${cur}`;
 };
 const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** How to pay, one line each, from what the owner filled in for invoices. */
+const waysToPay = (s, words) => [['MTN Mobile Money', s.mtn, s.mtn_name], ['Orange Money', s.orange, s.orange_name]].filter(([, n]) => n)
+  .map(([kind, n, name]) => `${kind}: ${n}${name ? `, ${words.name} ${name}` : ''}`).concat(s.bank ? [`${words.bank}: ${String(s.bank).replace(/\s*\n\s*/g, ', ')}`] : []);
 
 const english = {
   /** Confirms an address before an account exists. */
@@ -65,28 +70,53 @@ const english = {
       footer: 'This link works for 7 days. If you weren’t expecting it, you can ignore this email.',
     }),
   }),
+  /** With the seller's details filled in, the order is a pro forma invoice; without, instructions the owner wrote. */
   order: ({ order: o, company, instructions, link }) => ({
-    subject: `EA Meet order ${o.number}: ${money(o)}`,
+    subject: `EA Meet ${o.seller ? 'pro forma invoice' : 'order'} ${o.number}: ${money(o)}`,
     ...layout({
-      heading: `Order ${o.number}`,
+      heading: `${o.seller ? 'Pro forma invoice' : 'Order'} ${o.number}`,
       lines: [
         `${plain(company)}: ${o.plan} plan, ${o.people} ${o.people === 1 ? 'person' : 'people'}, ${o.months} ${o.months === 1 ? 'month' : 'months'}.`,
         `To pay: ${money(o)}. Please give the order number ${o.number} with your payment.`,
-        ...(instructions ? String(instructions).split(/\n+/).filter(Boolean) : ['We’ll contact you with how to pay.']),
+        ...(o.seller ? waysToPay(o.seller, { name: 'in the name of', bank: 'Bank transfer' }) : instructions ? String(instructions).split(/\n+/).filter(Boolean) : ['We’ll contact you with how to pay.']),
+        ...(o.seller ? ['When you have paid, open the invoice and enter the reference from the message you get.'] : []),
       ],
-      button: 'Open Company and billing',
+      button: o.seller ? 'Open the invoice' : 'Open Company and billing',
       link,
       footer: 'Your plan starts when we have received your payment.',
     }),
   }),
   paid: ({ order: o, company, link }) => ({
-    subject: `Payment received for EA Meet order ${o.number}`,
+    subject: o.invoice_number ? `Payment received: EA Meet invoice ${o.invoice_number}` : `Payment received for EA Meet order ${o.number}`,
     ...layout({
       heading: 'Payment received',
-      lines: [`Thank you. We received ${money(o)} for ${plain(company)} (order ${o.number}).`, `Your ${o.plan} plan for ${o.people} ${o.people === 1 ? 'person' : 'people'} runs until ${date(o.paid_until)}.`],
-      button: 'Open Company and billing',
+      lines: [`Thank you. We received ${money(o)} for ${plain(company)} (order ${o.number}).`, `Your ${o.plan} plan for ${o.people} ${o.people === 1 ? 'person' : 'people'} runs until ${date(o.paid_until)}.`,
+        ...(o.invoice_number ? [`Your invoice is ${o.invoice_number}. You can print it or save it as a PDF.`] : [])],
+      button: o.invoice_number ? 'Open the invoice' : 'Open Company and billing',
       link,
       footer: 'Keep this email as your receipt.',
+    }),
+  }),
+  /** To the platform owner: a client says it has paid. */
+  toCheck: ({ order: o, company, link }) => ({
+    subject: `Check a payment: ${money(o)} from ${plain(company)}`,
+    ...layout({
+      heading: 'A client says it has paid',
+      lines: [`${plain(company)}: ${money(o)} for order ${o.number}.`, `Reference: ${plain(o.client_reference)}${o.client_paid_from ? `, paid from ${plain(o.client_paid_from)}` : ''}.`,
+        'Look for this payment in your mobile money messages or bank account. Then press “Payment received” in the console, and the account is active at once.'],
+      button: 'Open the console',
+      link,
+      footer: 'Anybody can type a reference, so nothing is active before you confirm.',
+    }),
+  }),
+  notFound: ({ order: o, reference, company, link }) => ({
+    subject: `We can’t find your payment for ${o.number}`,
+    ...layout({
+      heading: 'We can’t find your payment',
+      lines: [`We looked for ${money(o)} from ${plain(company)} for order ${o.number}, with the reference ${plain(reference)}, but we don’t see it.`, 'Please check the reference in the message you got when you paid, and enter it again.'],
+      button: o.seller ? 'Open the invoice' : 'Open Company and billing',
+      link,
+      footer: 'If the money has left your account, reply to us with a picture of the message.',
     }),
   }),
   /** For someone who already has an account: their new company was set up for them. */
@@ -158,7 +188,7 @@ const english = {
     }),
   }),
 };
-const french = frenchTemplates({ layout, plain, money });
+const french = frenchTemplates({ layout, plain, money, waysToPay });
 
 /** The emails by language: templates('fr').invite({ … }). Anything but French is English. */
 export const templates = (lang) => (lang === 'fr' ? french : english);

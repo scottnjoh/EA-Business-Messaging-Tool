@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { ClientDetail, ConsoleClient, ConsoleOverview } from '../lib/consoleClients';
 import { formatBytes } from '../lib/files';
 import { day, errText, money, plural } from '../lib/format';
+import { due, placesFor, priceFor, vatOn } from '../lib/plans';
 import type { Order, Plan } from '../lib/types';
+import { InvoicePaper } from '../screens/InvoicePaper';
 import { Icon } from '../ui/Icon';
 import { clientsApi } from './api';
 import { Activity } from './Charts';
@@ -69,7 +71,7 @@ export function ClientsPage({ o, run, go }: { o: ConsoleOverview; run: Run; go: 
                 <tr key={c.id}>
                   <td><button type="button" className="con-linkbtn" onClick={() => go('client', c.id)}>{c.name}</button><small>{c.contactName ?? c.contact}</small></td>
                   <td><OnTag c={c} /></td>
-                  <td className={pay.bad ? 'con-bad' : ''}>{pay.text}{c.openOrder ? <small>Order {c.openOrder.number} waiting</small> : null}</td>
+                  <td className={pay.bad ? 'con-bad' : ''}>{pay.text}{c.openOrder ? <small>{c.openOrder.clientReference ? `Says it has paid ${c.openOrder.number}` : `Order ${c.openOrder.number} waiting`}</small> : null}</td>
                   <td className="num">{c.people}{c.peopleLimit === null ? '' : ` of ${c.peopleLimit}`}</td>
                   <td className="num">{c.active7}</td>
                   <td className="num">{c.messages30.toLocaleString('en')}</td>
@@ -115,9 +117,9 @@ export function ClientPage({ c, o, run, go }: { c: ConsoleClient; o: ConsoleOver
           <p className="plan-now"><b>{c.plan ?? 'No plan'}</b><OnTag c={c} /></p>
           <p className={pay.bad ? 'con-bad' : 'set-p'}>{pay.text}.{c.state === 'suspended' ? (c.pauseReason === 'unpaid' ? ' Deactivated because it hasn’t paid: it starts again when you record a payment.' : ' Deactivated by you: a payment alone does not start it again.') : ''}</p>
           <div className="usage"><span>People</span><b>{c.people}{c.peopleLimit === null ? '' : ` of ${c.peopleLimit}`}</b></div>
-          <div className="usage"><span>Files</span><b>{formatBytes(c.storageUsed)}{c.storageGb === null ? '' : ` of ${c.storageGb} GB`}</b></div>
+          <div className="usage"><span>Files</span><b>{formatBytes(c.storageUsed)}{c.storageGb === null ? ', no limit' : ` of ${c.storageGb} GB`}</b></div>
           {c.openOrder ? <OpenOrder o={c.openOrder} name={c.name} run={run} /> : null}
-          {paying ? <PaymentForm c={c} plans={o.plans} currency={o.settings.currency} run={run} onClose={() => setPaying(false)} /> : (
+          {paying ? <PaymentForm c={c} plans={o.plans} currency={o.settings.currency} vatRate={o.settings.vatRate} run={run} onClose={() => setPaying(false)} /> : (
             <div className="set-btns">
               <button type="button" className="btn btn-primary btn-sm" onClick={() => setPaying(true)}>Record a payment</button>
             </div>
@@ -154,58 +156,73 @@ export function ClientPage({ c, o, run, go }: { c: ConsoleClient; o: ConsoleOver
 }
 
 function OrderList({ list }: { list: Order[] }) {
+  const [shown, setShown] = useState<string | null>(null);
+  const inv = list.find((x) => x.id === shown);
   const say = { open: 'Waiting for payment', paid: 'Paid', cancelled: 'Cancelled' };
   return (
+    <>
     <div className="tbl"><table>
       <thead><tr><th>Order</th><th>For</th><th className="num">Amount</th><th>Status</th></tr></thead>
       <tbody>{list.map((x) => (
-        <tr key={x.id}><td><b>{x.number}</b><small>{day(x.createdAt)}</small></td><td>{x.plan}<small>{plural(x.people, 'person', 'people')}, {plural(x.months, 'month')}</small></td><td className="num">{money(x.amount, x.currency)}</td>
+        <tr key={x.id}><td>{x.seller && x.status !== 'cancelled' ? <button type="button" className="con-linkbtn" aria-expanded={x.id === shown} onClick={() => setShown(x.id === shown ? null : x.id)}>{x.invoiceNumber ?? x.number}</button> : <b>{x.number}</b>}<small>{day(x.createdAt)}</small></td><td>{x.plan}<small>{plural(x.people, 'person', 'people')}, {plural(x.months, 'month')}</small></td><td className="num">{money(due(x), x.currency)}</td>
           <td>{say[x.status]}<small>{[x.reference, x.paidUntil ? `until ${day(x.paidUntil)}` : null].filter(Boolean).join(', ')}</small></td></tr>
       ))}</tbody>
     </table></div>
+    {inv ? <><InvoicePaper o={inv} /><button type="button" className="btn btn-ghost btn-sm no-print" onClick={() => window.print()}>Print or save as PDF</button></> : null}
+    </>
   );
 }
 
 /** An order the client placed: press the button when the money is there. */
 export function OpenOrder({ o, name, run }: { o: Order; name: string; run: Run }) {
-  const [ref, setRef] = useState('');
+  const [ref, setRef] = useState(o.clientReference ?? '');
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (window.confirm(`Has ${money(o.amount, o.currency)} from ${name} really arrived? Their plan starts now.`)) void run(() => clientsApi.paid(o.id, ref), `${name} is paid. They got a receipt by email.`);
+    if (window.confirm(`Has ${money(due(o), o.currency)} from ${name} really arrived? Their plan starts now.`)) void run(() => clientsApi.paid(o.id, ref), `${name} is paid. They got ${o.seller ? 'the final invoice' : 'a receipt'} by email.`);
+  };
+  const missing = () => {
+    if (window.confirm(`Tell ${name} that you can’t find the payment ${o.clientReference}? They get an email and can enter the reference again.`)) void run(() => clientsApi.notFound(o.id), `${name} was asked to check the reference.`);
   };
   return (
     <form className="set-row wait" onSubmit={submit}>
-      <span><b>{name}: {money(o.amount, o.currency)}</b><small>{o.number}, {o.plan}, {plural(o.people, 'person', 'people')}, {plural(o.months, 'month')}, ordered {day(o.createdAt)}</small></span>
+      <span><b>{name}: {money(due(o), o.currency)}</b><small>{o.number}, {o.plan}, {plural(o.people, 'person', 'people')}, {plural(o.months, 'month')}, ordered {day(o.createdAt)}</small>{o.clientReference ? <small className="says">Says it has paid{o.clientPaidFrom ? ` from ${o.clientPaidFrom}` : ''}. Reference: <b>{o.clientReference}</b></small> : null}</span>
       <input className="mini" aria-label={`Payment reference for ${o.number}`} placeholder="Payment reference" maxLength={120} value={ref} onChange={(e) => setRef(e.target.value)} />
       <button type="submit" className="btn btn-primary btn-sm">Payment received</button>
+      {o.clientReference ? <button type="button" className="btn btn-ghost btn-sm" onClick={missing}>Not found</button> : null}
     </form>
   );
 }
 
 /** The amount in words a person would check: what the numbers mean, or what is wrong with them. */
 export function readPayment(f: { people: string; months: string; amount: string }, atLeast: number, plan: Plan | undefined): string | { people: number; months: number; amount: number } {
-  // A size with a limit opens all its places; only one without a limit needs a number.
-  const [people, months, amount] = [plan?.maxPeople ?? Number(f.people), Number(f.months), Number(f.amount.replace(/[\s,]/g, ''))];
+  // A plan with one fixed price opens all its places; the others need the number of people.
+  const asked = Number(f.people);
+  const fixed = plan && !plan.basePeople && plan.maxPeople !== null;
+  const [people, months, amount] = [fixed ? plan.maxPeople! : plan && asked >= 1 ? placesFor({ ...plan, maxPeople: null }, asked) : asked, Number(f.months), Number(f.amount.replace(/[\s,]/g, ''))];
   if (!Number.isInteger(people) || people < 1) return 'Enter how many people they paid for.';
-  if (people < atLeast) return `They have ${plural(atLeast, 'person', 'people')} already. ${plan?.maxPeople ? `${plan.name} is for up to ${plan.maxPeople}: choose a bigger size.` : 'Enter at least that many.'}`;
+  if (people < atLeast) return `They have ${plural(atLeast, 'person', 'people')} already. ${fixed ? `${plan.name} is for up to ${plan.maxPeople}: choose a bigger plan.` : 'Enter at least that many.'}`;
+  if (plan?.maxPeople && people > plan.maxPeople) return `${plan.name} is for up to ${plan.maxPeople} people: choose a bigger plan.`;
   if (f.amount.trim() === '' || !(amount >= 0)) return 'Enter the amount received as a number.';
   return { people, months, amount };
 }
 
-export function PaymentFields({ f, set, plans, currency, pickSize = true }: { pickSize?: boolean; f: { plan: string; people: string; months: string; amount: string; reference: string }; set(x: Partial<typeof f>): void; plans: Plan[]; currency: string }) {
+export function PaymentFields({ f, set, plans, currency, vatRate = 0, pickSize = true }: { pickSize?: boolean; vatRate?: number; f: { plan: string; people: string; months: string; amount: string; reference: string }; set(x: Partial<typeof f>): void; plans: Plan[]; currency: string }) {
   const plan = plans.find((p) => p.id === f.plan);
+  const [n, m] = [Number(f.people), Number(f.months)];
+  const net = plan && (n >= 1 || !plan.basePeople) ? (m === 12 ? priceFor(plan, n, true) : priceFor(plan, n) === null ? null : priceFor(plan, n)! * m) : null;
   return (
-    <div className="of-r">
-      {pickSize ? <label>Server size<select value={f.plan} onChange={(e) => set({ plan: e.target.value })}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.maxPeople ? `up to ${p.maxPeople}` : 'no limit'})</option>)}</select></label> : null}
-      {plan && plan.maxPeople === null ? <label>People<input inputMode="numeric" value={f.people} onChange={(e) => set({ people: e.target.value })} /></label> : null}
+    <><div className="of-r">
+      {pickSize ? <label>Plan<select value={f.plan} onChange={(e) => set({ plan: e.target.value })}>{plans.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.maxPeople ? `up to ${p.maxPeople}` : 'no limit'})</option>)}</select></label> : null}
+      {plan && (plan.maxPeople === null || plan.basePeople) ? <label>People<input inputMode="numeric" value={f.people} onChange={(e) => set({ people: e.target.value })} /></label> : null}
       <label>For<select value={f.months} onChange={(e) => set({ months: e.target.value })}>{[1, 3, 6, 12].map((m) => <option key={m} value={m}>{plural(m, 'month')}</option>)}</select></label>
       <label>Amount received ({currency})<input inputMode="decimal" value={f.amount} onChange={(e) => set({ amount: e.target.value })} /></label>
       <label>Payment reference<input maxLength={120} placeholder="Optional" value={f.reference} onChange={(e) => set({ reference: e.target.value })} /></label>
     </div>
+    {net !== null ? <p className="set-p">{`At today’s prices this is ${money(net + vatOn(net, vatRate, currency), currency)}${vatRate ? ', with VAT' : ''}.`}</p> : null}</>
   );
 }
 
-function PaymentForm({ c, plans, currency, run, onClose }: { c: ConsoleClient; plans: Plan[]; currency: string; run: Run; onClose(): void }) {
+function PaymentForm({ c, plans, currency, vatRate, run, onClose }: { c: ConsoleClient; plans: Plan[]; currency: string; vatRate?: number; run: Run; onClose(): void }) {
   const [f, setF] = useState({ plan: c.planId ?? plans[0]?.id ?? '', people: c.payment === 'paid' ? String(Math.max(c.people, c.peopleLimit ?? 1)) : '', months: '1', amount: '', reference: '' });
   const [err, setErr] = useState<string | null>(null);
   const submit = async (e: FormEvent) => {
@@ -217,7 +234,7 @@ function PaymentForm({ c, plans, currency, run, onClose }: { c: ConsoleClient; p
   };
   return (
     <form className="of con-payf" onSubmit={(e) => void submit(e)} noValidate aria-label="Record a payment">
-      <PaymentFields f={f} set={(x) => { setErr(null); setF({ ...f, ...x }); }} plans={plans} currency={currency} />
+      <PaymentFields f={f} set={(x) => { setErr(null); setF({ ...f, ...x }); }} plans={plans} currency={currency} vatRate={vatRate} />
       {err ? <p className="form-err" role="alert">{err}</p> : null}
       <div className="set-btns"><button type="submit" className="btn btn-primary btn-sm">Save payment</button><button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button></div>
     </form>

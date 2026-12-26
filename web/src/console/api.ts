@@ -1,7 +1,7 @@
 import { demoConsole } from '../lib/console';
 import { demoClientAction, type ClientDetail, type ConsoleOverview, type ConsoleSettings, type Instance, type NewClient, type Onboarded } from '../lib/consoleClients';
-import { camel } from '../lib/serverCompanies';
-import type { Plan, PlatformSettings } from '../lib/types';
+import { camel, planRow } from '../lib/serverCompanies';
+import type { Plan, PlatformSettings, Seller } from '../lib/types';
 import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
 
 /**
@@ -133,10 +133,13 @@ export const clientsApi = {
   /** pause = deactivate, resume = activate. */
   act: (id: string, what: 'pause' | 'resume') => ask('company', { id, do: what }),
   payment: (id: string, p: { plan: string; people?: number; months: number; amount: number; reference: string }) => ask('payment', { id, ...p }),
+  notFound: (orderId: string) => ask('notfound', { orderId }),
+  /** Who sells, as printed on invoices, and the VAT rate in percent. */
+  seller: (x: Seller, vatRate: number) => ask('seller', { seller: { name: x.name, address: x.address, rccm: x.rccm, niu: x.niu, phone: x.phone, email: x.email, mtn: x.mtn, mtn_name: x.mtnName, orange: x.orange, orange_name: x.orangeName, bank: x.bank }, vatRate }),
   paid: (orderId: string, reference: string) => ask('paid', { orderId, reference }),
   notes: (id: string, notes: string) => ask('notes', { id, notes }),
   rule: (on: boolean, days: number) => ask('rule', { on, days }),
-  savePlan: (p: Plan) => ask('plan', { plan: { id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, price_year: p.priceYear ?? null, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true } }),
+  savePlan: (p: Plan) => ask('plan', { plan: planRow(p) }),
   saveSettings: (s: PlatformSettings | ConsoleSettings) => ask('settings', {
     settings: { signup_open: s.signupOpen, trial_days: s.trialDays, trial_people: s.trialPeople, trial_gb: s.trialGb, currency: s.currency, payment_instructions: s.paymentInstructions, contact_email: s.contactEmail, server_people: s.serverPeople, server_gb: s.serverGb },
   }),

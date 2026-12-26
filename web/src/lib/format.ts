@@ -11,5 +11,7 @@ export function money(amount: number, currency: string): string {
   }
 }
 export const day = (iso: string) => new Date(iso).toLocaleDateString(lang === 'fr' ? 'fr' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+/** 19.25 in English, 19,25 in French. */
+export const decimal = (n: number) => n.toLocaleString(lang);
 export const plural = (n: number, one: string, many = `${one}s`) => count(n, one, many);
 export const errText = (e: unknown, fallback = 'Something went wrong. Try again.') => (e instanceof Error && e.message ? said(e.message) : fallback);

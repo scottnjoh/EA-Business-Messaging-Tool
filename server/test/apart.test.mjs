@@ -10,7 +10,7 @@ let s, owner, a, a2, b, ids, chat, dm, file, msg;
 
 const company = async (email, name) => {
   const p = await s.person(email, `Person of ${name}`);
-  p.ws = await s.rpc(p.token, 'create_company', { company_name: name, country: 'Cameroon', size: '1-10', plan: 'starter' });
+  p.ws = await s.rpc(p.token, 'create_company', { company_name: name, country: 'Cameroon', size: '1-10', plan: 'company' });
   return p;
 };
 /** Everything that belongs to company A, as one text, read as the server itself. */

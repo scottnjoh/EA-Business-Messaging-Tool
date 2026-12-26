@@ -7,7 +7,7 @@ import { canBlur } from '../lib/camera';
 import { useChat } from '../lib/chat';
 import { lang, LANGUAGES, setLanguage, type Lang } from '../lib/i18n';
 import { conversationTitle } from '../lib/chatRules';
-import { formatBytes, STORAGE_QUOTA_BYTES } from '../lib/files';
+import { formatBytes, noLimit, STORAGE_QUOTA_BYTES } from '../lib/files';
 import { useInstallOffer } from '../lib/install';
 import { checkForUpdate, inDesktopApp, installUpdate, useAutostart, useDesktopUpdate, useDesktopVersion } from '../lib/desktop';
 import { setPrefs, usePrefs, type NotifyLevel, type TextSize } from '../lib/prefs';
@@ -574,7 +574,7 @@ function WorkspaceSettings() {
           <div className="wstats">
             <div><b>{people.length}</b><span>Members</span></div>
             <div><b>{people.filter((p) => p.role === 'admin').length}</b><span>Admins</span></div>
-            <div><b>{used === null ? '—' : formatBytes(used)}</b><span>of {formatBytes(ws.company?.storageGb ? ws.company.storageGb * 1024 ** 3 : STORAGE_QUOTA_BYTES)} files</span></div>
+            <div><b>{used === null ? '—' : formatBytes(used)}</b><span>{noLimit(ws.company) ? 'Files, no limit' : <>of {formatBytes(ws.company?.storageGb ? ws.company.storageGb * 1024 ** 3 : STORAGE_QUOTA_BYTES)} files</>}</span></div>
           </div>
         </div>
         {isAdmin ? (

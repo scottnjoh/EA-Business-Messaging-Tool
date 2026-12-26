@@ -29,6 +29,8 @@ const values = {
   join: { link: 'https://x/l', workspace: 'Acme', inviter: 'Ann' },
   order: { order: { number: 'EA-1', currency: 'USD', amount: 1200.5, plan: 'Team', people: 1, months: 3 }, company: 'Acme', instructions: '', link: 'https://x/l' },
   paid: { order: { number: 'EA-1', currency: 'USD', amount: 1200.5, plan: 'Team', people: 5, paid_until: '2027-02-01' }, company: 'Acme', link: 'https://x/l' },
+  toCheck: { order: { number: 'EA-1', currency: 'XAF', amount: 9000, total: 10733, plan: 'Company', people: 5, client_reference: 'MP123', client_paid_from: '677000000' }, company: 'Acme', link: 'https://x/l' },
+  notFound: { order: { number: 'EA-1', currency: 'XAF', amount: 9000, plan: 'Company', people: 5 }, reference: 'MP123', company: 'Acme', link: 'https://x/l' },
   companyReady: { company: 'Acme', link: 'https://x/l' },
   ending: { company: 'Acme', endsAt: '2027-02-01', trial: true, link: 'https://x/l' },
   paused: { company: 'Acme', unpaid: true, link: 'https://x/l' },
@@ -45,12 +47,12 @@ test('every email exists in both languages, with the same link, code and names',
     const en = templates('en')[name](v);
     const fr = templates('fr')[name](v);
     assert.notEqual(en.subject, fr.subject, name);
-    for (const part of [v.link, v.code, v.company, v.workspace, v.order?.number, v.order?.plan].filter(Boolean)) {
+    for (const part of [v.link, v.code, v.company, v.workspace, v.order?.number, name === 'order' || name === 'paid' ? v.order.plan : '', v.reference, v.order?.client_reference].filter(Boolean)) {
       assert.ok(en.text.includes(part) && fr.text.includes(part) && fr.html.includes(part), `${name}: ${part}`);
     }
     assert.doesNotMatch(`${en.text}${en.html}${fr.text}${fr.html}`, /undefined|NaN|\[object/, name);
     assert.match(fr.html, /<html lang="fr">/);
-    assert.doesNotMatch(fr.text, /\b(the|your|you|this|and)\b/i, name);
+    assert.doesNotMatch(fr.text.replace('« Payment received »', ''), /\b(the|your|you|this|and)\b/i, name);
   }
   assert.match(templates('fr').paid(values.paid).text, /1\s200,50 USD .*\n.*5 personnes est valable jusqu’au 1er février 2027/u);
   assert.equal(templates(null), templates('en'));

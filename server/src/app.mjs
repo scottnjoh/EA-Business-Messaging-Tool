@@ -18,6 +18,7 @@ import { listen } from './pg.mjs';
 import { createAuth, cleanEmail, validEmail } from './auth.mjs';
 import { createMailer, templates } from './mail.mjs';
 import { createHub } from './realtime.mjs';
+import { createBucket } from './bucket.mjs';
 import { createFiles } from './files.mjs';
 import { createCalls } from './calls.mjs';
 import { createConsole } from './console.mjs';
@@ -37,7 +38,13 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const mail = mailer ?? createMailer(cfg.mail, cfg.dataDir);
   const hub = createHub(db, (...a) => log('live:', ...a));
   const alerts = createAlerts({ db, cfg, hub, fetchImpl, log });
-  const files = createFiles(db, cfg);
+  const bucket = cfg.bucket ? createBucket(cfg.bucket) : null;
+  const files = createFiles(db, cfg, { bucket, log });
+  // The database lets paying companies store without a limit, and the website says so, only while a bucket is connected.
+  await db.q('update app.platform_settings set files_elsewhere = $1 where files_elsewhere <> $1', [!!bucket]);
+  if (!bucket && (await db.one('select 1 as n from public.files where bucket_at is not null and deleted_at is null limit 1'))) {
+    log('warning: some shared files are only in the Wasabi bucket, but no bucket is set, so they can’t be opened (deploy/setup-storage.sh)');
+  }
   const calls = createCalls(db, cfg, fetchImpl);
   let functions = await loadFunctions(db);
   const listener = listen(db.opts, 'ea_meet', (p) => { void hub.onDatabaseEvent(p); void alerts.onDatabaseEvent(p); }, () => hub.resync());
@@ -52,6 +59,9 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const tidy = setInterval(() => void tidyUp(), 6 * 3_600_000);
   tidy.unref();
   setTimeout(() => void tidyUp(), 60_000).unref();
+
+  const copying = bucket ? setInterval(() => void files.toBucket().catch((e) => log('files: could not copy to the bucket:', e.message)), 60_000) : null;
+  copying?.unref();
 
   const ipOf = (req) => {
     const fwd = cfg.trustProxy ? String(req.headers['x-forwarded-for'] ?? '').split(',').pop().trim() : '';
@@ -339,6 +349,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
       clearInterval(tidy);
       clearInterval(hourly);
       clearInterval(laterTimer);
+      if (copying) clearInterval(copying);
       await sending;
       listener.stop();
       hub.stop();

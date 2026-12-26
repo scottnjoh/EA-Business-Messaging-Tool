@@ -41,7 +41,7 @@ test('only the owner can do any of it', async () => {
   for (const a of ['overview', 'instances', 'client', 'onboard', 'resend', 'company', 'payment', 'paid', 'notes', 'rule', 'plan', 'settings']) assert.equal((await con(a, { id: owner.id }, zed)).status, 403, a);
   assert.equal((await con('constructor')).status, 400);
   await assert.rejects(s.rpc(zed.token, 'platform_set_auto_pause', { on_: true, days: 1 }), /Only the platform owner/);
-  await assert.rejects(s.rpc(zed.token, 'platform_record_payment', { co: owner.id, plan: 'starter', people: 1, months: 1, amount: 0, reference: '' }), /not available/);
+  await assert.rejects(s.rpc(zed.token, 'platform_record_payment', { co: owner.id, plan: 'company', people: 1, months: 1, amount: 0, reference: '' }), /not available/);
 });
 
 test('onboarding makes the whole client in one go, works while registration is closed, and keeps the owner out', async () => {
@@ -183,7 +183,7 @@ test('numbers for the overview, the server and the three instances', async () =>
   assert.equal(o.days.length, 30);
   assert.equal(o.days.at(-1).people, 3, 'owner, Zed and Nina used it today');
   assert.deepEqual([o.settings.auto_pause, o.settings.grace_days, 'only_one' in o.settings], [true, 5, false]);
-  assert.deepEqual(o.plans.map((p) => p.id), ['micro', 'starter', 'team', 'business', 'business-plus', 'enterprise']);
+  assert.deepEqual(o.plans.map((p) => p.id), ['company', 'micro', 'starter', 'team', 'business', 'business-plus', 'enterprise']);
   // Zed's 10 places, Nova's 50, and the house by its people.
   assert.deepEqual([o.room.people, o.room.people_given, o.room.gb], [50, 10 + 50 + o.clients.find((c) => c.house).people, 30]);
   assert.ok(o.system.disk.total > o.system.disk.free && o.system.database > 1e6 && o.system.memory.free > 0);
@@ -199,7 +199,7 @@ test('numbers for the overview, the server and the three instances', async () =>
 
 test('plans and settings can be changed from the console', async () => {
   const o = await ok('overview');
-  await ok('plan', { plan: { ...o.plans[0], price_month: 4 } });
+  await ok('plan', { plan: { ...o.plans[0], price_month: 4, extra_month: 1 } });
   await ok('settings', { settings: { ...o.settings, currency: 'XAF', server_people: undefined, server_gb: 200 } });
   const after = await ok('overview');
   assert.deepEqual([after.plans[0].price_month, after.settings.currency, after.settings.auto_pause], [4, 'XAF', true]);

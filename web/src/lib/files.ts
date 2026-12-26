@@ -3,6 +3,8 @@ import { decimal } from './i18n';
 
 /** File rules shared by the screens; the database checks the same limits (..._files.sql). */
 export const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/** A paying client whose files have no limit. (The company that runs EA Meet has no plan at all.) */
+export const noLimit = (c?: { house: boolean; storageGb: number | null }) => !!c && !c.house && c.storageGb === null;
 export const MAX_FILES_PER_MESSAGE = 10;
 /** Room set aside for shared files on the server's disk (the Files screen shows how much is used). */
 export const STORAGE_QUOTA_BYTES = 10 * 1024 ** 3;

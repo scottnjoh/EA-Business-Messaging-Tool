@@ -18,7 +18,7 @@ const texts: LegalTexts = {
         '**Pour inscrire une entreprise :**',
         { steps: ['Saisissez votre e-mail professionnel, puis le code que nous vous envoyons.', 'Indiquez votre nom et choisissez votre mot de passe.', 'Indiquez le nom et la taille de votre entreprise. Vérifiez-les, corrigez-les si nécessaire, puis appuyez sur **Créer l’entreprise**.'] },
         '**Pour commander une formule,** un administrateur de votre entreprise :',
-        { steps: ['Ouvre **Entreprise et facturation** et choisit le nombre de personnes et de mois.', 'Voit le prix total et peut encore tout modifier.', 'Appuie sur **Commander**. C’est à ce moment que la commande est passée.'] },
+        { steps: ['Ouvre **Entreprise et facturation** et choisit le nombre de personnes et de mois.', 'Voit le prix total et peut encore tout modifier.', 'Appuie sur **Obtenir ma facture**. C’est à ce moment que la commande est passée.'] },
         'Nous confirmons chaque commande immédiatement, à l’écran et par e-mail, avec son numéro et la façon de payer. La formule commence à l’arrivée de votre paiement, ce que nous confirmons par e-mail.',
         'Vous pouvez accepter ces conditions en français ou en anglais. Vous pouvez les imprimer ou les enregistrer avec le bouton en haut de cette page. Vos administrateurs retrouvent toutes les commandes passées dans **Entreprise et facturation**, et nous envoyons un relevé écrit d’une commande sur demande.',
       ] },
@@ -167,6 +167,7 @@ const texts: LegalTexts = {
       { h: 'Les entreprises qui nous aident', body: [
         { rows: [
           ['Vultr', 'Nous loue le serveur où se trouvent les informations d’EA Meet.'],
+          ['Wasabi', 'Conserve pour nous les fichiers partagés et nos sauvegardes de chaque nuit. Les fichiers n’y ont pas d’adresse publique.'],
           ['MailerSend', 'Achemine nos e-mails, et voit donc l’adresse et le message.'],
           ['Google et Cloudflare', 'Indiquent à votre appareil son adresse réseau au début d’un appel. Cloudflare gère aussi l’annuaire (DNS) de notre adresse web.'],
           ['GitHub', 'Héberge l’application Windows et ses mises à jour. Il voit votre adresse réseau lorsque vous ouvrez la page de téléchargement, téléchargez l’application, ou lorsque celle-ci cherche des mises à jour.'],

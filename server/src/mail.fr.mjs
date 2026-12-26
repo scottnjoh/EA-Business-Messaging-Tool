@@ -1,5 +1,5 @@
 // The emails of mail.mjs in French. Same names and same values; keep the two in step (a test checks it).
-export const frenchTemplates = ({ layout: base, plain, money: amount }) => {
+export const frenchTemplates = ({ layout: base, plain, money: amount, waysToPay }) => {
   const layout = (o) => base({ ...o, lang: 'fr' });
   const money = (o) => amount(o, 'fr-FR');
   const date = (d) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).replace(/^1 /, '1er ');
@@ -27,27 +27,50 @@ export const frenchTemplates = ({ layout: base, plain, money: amount }) => {
       }),
     }),
     order: ({ order: o, company, instructions, link }) => ({
-      subject: `Commande EA Meet ${o.number} : ${money(o)}`,
+      subject: `${o.seller ? 'Facture pro forma' : 'Commande'} EA Meet ${o.number} : ${money(o)}`,
       ...layout({
-        heading: `Commande ${o.number}`,
+        heading: `${o.seller ? 'Facture pro forma' : 'Commande'} ${o.number}`,
         lines: [
           `${plain(company)} : formule ${o.plan}, ${people(o.people)}, ${o.months} mois.`,
           `À payer : ${money(o)}. Merci d’indiquer le numéro de commande ${o.number} avec votre paiement.`,
-          ...(instructions ? String(instructions).split(/\n+/).filter(Boolean) : ['Nous vous contacterons pour vous expliquer comment payer.']),
+          ...(o.seller ? waysToPay(o.seller, { name: 'au nom de', bank: 'Virement bancaire' }) : instructions ? String(instructions).split(/\n+/).filter(Boolean) : ['Nous vous contacterons pour vous expliquer comment payer.']),
+          ...(o.seller ? ['Une fois le paiement fait, ouvrez la facture et saisissez la référence reçue par message.'] : []),
         ],
-        button: billing,
+        button: o.seller ? 'Ouvrir la facture' : billing,
         link,
         footer: 'Votre formule commence dès que nous avons reçu votre paiement.',
       }),
     }),
     paid: ({ order: o, company, link }) => ({
-      subject: `Paiement reçu pour la commande EA Meet ${o.number}`,
+      subject: o.invoice_number ? `Paiement reçu : facture EA Meet ${o.invoice_number}` : `Paiement reçu pour la commande EA Meet ${o.number}`,
       ...layout({
         heading: 'Paiement reçu',
-        lines: [`Merci. Nous avons reçu ${money(o)} pour ${plain(company)} (commande ${o.number}).`, `Votre formule ${o.plan} pour ${people(o.people)} est valable jusqu’au ${date(o.paid_until)}.`],
-        button: billing,
+        lines: [`Merci. Nous avons reçu ${money(o)} pour ${plain(company)} (commande ${o.number}).`, `Votre formule ${o.plan} pour ${people(o.people)} est valable jusqu’au ${date(o.paid_until)}.`,
+          ...(o.invoice_number ? [`Votre facture porte le numéro ${o.invoice_number}. Vous pouvez l’imprimer ou l’enregistrer en PDF.`] : [])],
+        button: o.invoice_number ? 'Ouvrir la facture' : billing,
         link,
         footer: 'Conservez cet e-mail : c’est votre reçu.',
+      }),
+    }),
+    toCheck: ({ order: o, company, link }) => ({
+      subject: `Paiement à vérifier : ${money(o)} de ${plain(company)}`,
+      ...layout({
+        heading: 'Un client dit avoir payé',
+        lines: [`${plain(company)} : ${money(o)} pour la commande ${o.number}.`, `Référence : ${plain(o.client_reference)}${o.client_paid_from ? `, payé depuis ${plain(o.client_paid_from)}` : ''}.`,
+          'Cherchez ce paiement dans vos messages mobile money ou sur votre compte bancaire. Appuyez ensuite sur « Payment received » dans la console : le compte est actif aussitôt.'],
+        button: 'Ouvrir la console',
+        link,
+        footer: 'N’importe qui peut saisir une référence : rien n’est activé avant votre confirmation.',
+      }),
+    }),
+    notFound: ({ order: o, reference, company, link }) => ({
+      subject: `Nous ne trouvons pas votre paiement pour ${o.number}`,
+      ...layout({
+        heading: 'Nous ne trouvons pas votre paiement',
+        lines: [`Nous avons cherché ${money(o)} de ${plain(company)} pour la commande ${o.number}, avec la référence ${plain(reference)}, sans le trouver.`, 'Vérifiez la référence dans le message reçu au moment du paiement, puis saisissez-la de nouveau.'],
+        button: o.seller ? 'Ouvrir la facture' : billing,
+        link,
+        footer: 'Si l’argent a quitté votre compte, répondez-nous avec une photo du message.',
       }),
     }),
     companyReady: ({ company, link }) => ({

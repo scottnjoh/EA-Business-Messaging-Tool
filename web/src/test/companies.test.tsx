@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { App } from '../App';
 import { camel } from '../lib/serverCompanies';
 import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
+import type { PlatformSettings } from '../lib/types';
 
 const go = (hash: string) => { window.location.hash = hash; };
 afterEach(cleanup);
@@ -37,16 +38,13 @@ async function register(email: string, company: string) {
   await user.type(await screen.findByLabelText('Company name'), company);
   await user.click(screen.getByRole('button', { name: 'Create company' }));
   expect(screen.getByRole('alert')).toHaveTextContent('how many people');
-  // The number of people picks the server size; a smaller one can't be chosen.
-  await user.type(screen.getByLabelText('How many people will use EA Meet?'), '12');
-  expect(screen.getByRole('radio', { name: /^Team/ })).toBeChecked();
-  expect(screen.getByRole('radio', { name: /^Starter/ })).toBeDisabled();
-  await user.clear(screen.getByLabelText('How many people will use EA Meet?'));
-  await user.type(screen.getByLabelText('How many people will use EA Meet?'), '4');
-  expect(screen.getByRole('radio', { name: /^Micro/ })).toBeChecked();
+  // The number of people picks the plan; one that is too small can't be chosen.
+  await user.type(screen.getByLabelText('How many people will use EA Meet?'), '150');
+  expect(screen.getByRole('radio', { name: /^Enterprise/ })).toBeChecked();
+  expect(screen.getByRole('radio', { name: /^Company/ })).toBeDisabled();
   await user.clear(screen.getByLabelText('How many people will use EA Meet?'));
   await user.type(screen.getByLabelText('How many people will use EA Meet?'), '8');
-  expect(screen.getByRole('radio', { name: /^Starter/ })).toBeChecked();
+  expect(screen.getByRole('radio', { name: /^Company/ })).toBeChecked();
   await user.click(screen.getByRole('button', { name: 'Create company' }));
   await screen.findByRole('heading', { name: `${company} is ready` });
 }
@@ -60,13 +58,18 @@ describe('the public website', () => {
     expect(within(nav).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '#/login');
     expect(within(nav).getByRole('link', { name: 'Try for free' })).toHaveAttribute('href', '#/signup');
     expect(within(nav).getByRole('link', { name: 'Get the app' })).toHaveAttribute('href', '#/download');
-    expect(await screen.findByRole('link', { name: /^Micro For up to 5 people, with 1 GB for files/ })).toHaveAttribute('href', '#/pricing');
+    expect(await screen.findByRole('link', { name: /^Company For up to 100 people, with unlimited storage for files/ })).toHaveAttribute('href', '#/pricing');
     // No price is made up: until the owner sets one, there is an address to write to.
     await user.click(within(nav).getByRole('link', { name: 'Plans and prices' }));
-    const sizes = (await screen.findByRole('columnheader', { name: 'Room for files' })).closest('table')!;
-    expect(within(sizes).getAllByRole('rowheader').map((x) => x.textContent)).toEqual(['Up to 5', 'Up to 10', 'Up to 25', 'Up to 50', 'Up to 100', 'More than 100']);
-    expect(within(sizes).queryByRole('columnheader', { name: 'Price a month' })).toBeNull();
+    expect(await screen.findByText(/^More than 100 people\?/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('How many people?')).toBeNull();
     expect(screen.getByRole('link', { name: 'Write to us' })).toHaveAttribute('href', 'mailto:contact@cm-ea.com');
+  });
+
+  it('says that storage is unlimited, and for whom', async () => {
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Unlimited storage' })).toBeInTheDocument();
+    expect(screen.getByText(/For companies with a paid plan.*the free trial has 1 GB/)).toBeInTheDocument();
   });
 
   it('shows every feature by subject, and a card leads to its subject', async () => {
@@ -118,10 +121,11 @@ describe('the public website', () => {
 });
 
 describe('companies', () => {
-  it('registers a company, orders a plan and is active once the owner confirms the payment', async () => {
+  it('registers a company, gets an invoice, reports the payment, and is active once the owner has found the money', async () => {
     const user = userEvent.setup();
     const view = render(<App />);
     await register('nadia@northwind.com', 'Northwind');
+    expect(screen.queryByText('Your quote')).toBeNull(); // no price yet, so nothing is promised
     await user.click(screen.getAllByRole('link', { name: 'Open EA Meet' })[0]);
     expect(await screen.findByText('Free trial: 15 days left')).toBeInTheDocument();
     go('#/company');
@@ -130,60 +134,100 @@ describe('companies', () => {
     expect(await screen.findByText('Only the platform owner can do that')).toBeInTheDocument();
     view.unmount();
 
-    // The platform owner sets a price.
+    // The platform owner sets the price.
     localStorage.removeItem('parley.demo.session');
     const owner = render(<App />);
     await signIn('scotty@acme.com');
     go('#/platform');
-    const starter = await screen.findByRole('form', { name: 'Starter plan' });
-    await user.type(within(starter).getByLabelText(/Price a month/), '15');
-    const year = within(starter).getByLabelText(/Price a year/);
-    await user.type(year, '181');
-    await user.click(within(starter).getByRole('button', { name: 'Save Starter' }));
-    expect(within(starter).getByRole('alert')).toHaveTextContent('can’t cost more than twelve months');
-    await user.clear(year);
-    await user.type(year, '150');
-    await user.click(within(starter).getByRole('button', { name: 'Save Starter' }));
-    expect(await screen.findByText('Starter saved.')).toBeInTheDocument();
+    const form = await screen.findByRole('form', { name: 'Company plan' });
+    const type = async (label: string | RegExp, text: string) => { const f = within(form).getByLabelText(label); await user.clear(f); await user.type(f, text); };
+    const save = () => user.click(within(form).getByRole('button', { name: 'Save Company' }));
+    await type(/^Price a month/, '7000');
+    await save();
+    expect(within(form).getByRole('alert')).toHaveTextContent('both prices');
+    await type(/^Each extra person, a month/, '2000');
+    await type(/^Price a year/, '84001');
+    await save();
+    expect(within(form).getByRole('alert')).toHaveTextContent('can’t cost more than twelve months');
+    await type(/^Price a year/, '78750');
+    await type(/^Each extra person, a year/, '22500');
+    await save();
+    expect(await screen.findByText('Company saved.')).toBeInTheDocument();
     owner.unmount();
 
     const { backend } = await import('../lib/backend');
     const asUser = async (email: string) => { await backend.signOut(); await backend.signIn(email, DEMO_PASSWORD, true); };
-    // The website: monthly first, yearly with one press.
+    const set = (x: Partial<PlatformSettings>) => backend.companies.platform().then((d) => backend.companies.saveSettings({ ...d.settings, ...x }));
+    await set({ currency: 'XAF', vatRate: 19.25, seller: { name: 'Elite Advisors SARL', niu: 'M01', mtn: '677 00 00 00', mtnName: 'ELITE ADVISORS' } });
+
+    // The website: the price for the visitor's own number of people, by the month or by the year.
     await backend.signOut();
     go('#/pricing');
     const visitor = render(<App />);
-    expect(await screen.findByText('USD 15')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Yearly, 16% cheaper' }));
-    expect(screen.getByRole('columnheader', { name: 'Price a year' })).toBeInTheDocument();
-    expect(screen.getByText('USD 150')).toBeInTheDocument();
+    const how = await screen.findByLabelText('How many people?');
+    const out = screen.getByRole('status');
+    expect(out).toHaveTextContent('FCFA 19,000 a month'); // 10 people
+    await user.click(screen.getByRole('button', { name: '4' }));
+    expect(out).toHaveTextContent('FCFA 7,000 a month');
+    await user.clear(how);
+    await user.type(how, '101');
+    expect(within(out).getByRole('link', { name: 'Ask us for a price' })).toBeInTheDocument();
+    await user.clear(how);
+    await user.type(how, '8');
+    await user.click(screen.getByRole('button', { name: 'Yearly, 6% cheaper' }));
+    expect(out).toHaveTextContent('FCFA 168,750 a year');
+    expect(screen.getByText('Then FCFA 22,500 a year for each extra person.')).toBeInTheDocument();
+    expect(screen.getByText('Prices are before VAT (19.25%).')).toBeInTheDocument();
     visitor.unmount();
+
+    // The client: the invoice, then the reference of the payment.
     await asUser('nadia@northwind.com');
     const admin = render(<App />);
+    go('#/company?people=8');
+    await screen.findByLabelText('Pay for');
+    expect(screen.getByLabelText('How many people?')).toHaveValue(8);
+    expect(screen.getByText('FCFA 201,234')).toBeInTheDocument(); // 168,750 and 19.25% VAT
+    expect(screen.getByText(/You save FCFA 11,250/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Pay for'), '1');
+    expect(screen.getByText('FCFA 17,888')).toBeInTheDocument();
+    const legal = screen.getByLabelText('Company’s legal name');
+    await user.clear(legal);
+    await user.type(legal, 'Northwind SARL');
+    await user.click(screen.getByRole('button', { name: 'Get my invoice' }));
+    const paper = await screen.findByRole('article', { name: /^Pro forma invoice EAM-/ });
+    for (const x of ['Elite Advisors SARL', 'Northwind SARL', 'FCFA 15,000', 'FCFA 2,888', 'FCFA 17,888']) expect(within(paper).getByText(x)).toBeInTheDocument();
+    expect(screen.getByText('677 00 00 00')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'I have paid' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the reference');
+    await user.type(screen.getByLabelText('Payment reference'), 'mp2612.a1');
+    await user.click(screen.getByRole('button', { name: 'I have paid' }));
+    expect(await screen.findByText('We are checking your payment')).toBeInTheDocument();
+    expect(screen.getByText('MP2612.A1')).toBeInTheDocument();
+    const link = window.location.hash;
     go('#/company');
-    const people = await screen.findByLabelText('How many people?');
-    await user.clear(people);
-    await user.type(people, '8');
-    // A year at once costs less than 12 × 15, and the price is for the company, whatever the number of people.
-    expect(screen.getByText('USD 150')).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '1 year, 16% cheaper' })).toBeInTheDocument();
-    expect(screen.getByText(/You save USD 30/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Place order' }));
-    expect(await screen.findByRole('heading', { name: 'How to pay' })).toBeInTheDocument();
+    expect(await screen.findByText('Free trial')).toBeInTheDocument(); // a reference alone starts nothing
+    expect(screen.queryByRole('button', { name: 'Cancel this order' })).toBeNull();
     admin.unmount();
 
     await asUser('scotty@acme.com');
     const back = render(<App />);
     go('#/platform');
+    expect(await screen.findByText(/They say it is paid. Reference: MP2612.A1/)).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Payment received' }));
     expect(await screen.findByText(/Northwind is paid/)).toBeInTheDocument();
+    go(link);
+    expect(await screen.findByRole('heading', { name: 'We can’t show this invoice' })).toBeInTheDocument(); // not an admin there
     back.unmount();
 
     await asUser('nadia@northwind.com');
     render(<App />);
     go('#/company');
-    expect(await screen.findByText('1 of 10')).toBeInTheDocument();
+    expect(await screen.findByText('1 of 8')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
+    expect(screen.getByText('0 B, no limit')).toBeInTheDocument();
+    expect(await screen.findByLabelText('How many people?')).toHaveValue(8); // renewing keeps the places they paid for
+    await user.click(screen.getByRole('link', { name: /^EA-\d{4}-0001$/ }));
+    expect(await screen.findByRole('article', { name: /^Invoice EA-\d{4}-0001$/ })).toHaveTextContent('reference MP2612.A1');
   }, 40_000);
 
   it('invites many colleagues at once and lets the company’s email domain join', async () => {

@@ -18,7 +18,7 @@ const texts: LegalTexts = {
         '**To register a company:**',
         { steps: ['Enter your work email and the code we send you.', 'Choose your name and password.', 'Enter your company’s name and size. Check them, correct them if needed, then press **Create company**.'] },
         '**To order a plan,** an admin of your company:',
-        { steps: ['Opens **Company and billing** and chooses the number of people and months.', 'Sees the total price, and can still change everything.', 'Presses **Place order**. That is the moment you order.'] },
+        { steps: ['Opens **Company and billing** and chooses the number of people and months.', 'Sees the total price, and can still change everything.', 'Presses **Get my invoice**. That is the moment you order.'] },
         'We confirm each order at once, on the screen and by email, with its number and how to pay. The plan starts when your payment has arrived, and we confirm that by email.',
         'You can agree to these terms in French or English. You can print or save them with the button at the top of this page. Your admins find all past orders under **Company and billing**, and we send a written record of an order if you ask for it.',
       ] },
@@ -167,6 +167,7 @@ const texts: LegalTexts = {
       { h: 'Companies that help us', body: [
         { rows: [
           ['Vultr', 'Rents us the server that holds EA Meet’s information.'],
+          ['Wasabi', 'Keeps shared files and our nightly backups for us. The files have no public address there.'],
           ['MailerSend', 'Delivers our emails, so it sees the address and the email.'],
           ['Google and Cloudflare', 'Tell your device its network address when a call starts. Cloudflare also runs the address book (DNS) for our web address.'],
           ['GitHub', 'Holds the Windows app and its updates. It sees your network address when you open the download page, download the app, or when the app looks for updates.'],

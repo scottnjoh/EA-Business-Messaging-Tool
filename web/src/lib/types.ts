@@ -33,7 +33,7 @@ export interface Workspace {
 /** trial and active: everything works. ended: no new people or files. suspended: read only. */
 export type CompanyState = 'active' | 'trial' | 'ended' | 'suspended';
 
-/** A server size companies can choose. Price per company per month; null = not decided yet ("ask us"). */
+/** A plan companies can choose. Price per company per month; null = not decided yet ("ask us"). */
 export interface Plan {
   id: string;
   name: string;
@@ -41,6 +41,10 @@ export interface Plan {
   priceMonth: number | null;
   /** For a year paid at once; empty = twelve times the monthly price. */
   priceYear?: number | null;
+  /** The price covers this many people; each one more costs extraMonth or extraYear. Null = one price whatever the number. */
+  basePeople?: number | null;
+  extraMonth?: number | null;
+  extraYear?: number | null;
   maxPeople: number | null;
   storageGb: number;
   /** A place on the shared server, or a server of their own (by agreement). */
@@ -57,8 +61,29 @@ export interface SiteInfo {
   trialGb: number;
   currency: string;
   contactEmail: string;
+  /** Paying clients have no storage limit (docs/FILES.md). Never claimed before it is true. */
+  unlimitedFiles?: boolean;
+  /** Percent added to the prices on invoices; 0 = none. */
+  vatRate?: number;
   plans: Plan[];
 }
+
+/** Who sells, as printed on invoices, and where to pay. */
+export interface Seller {
+  name?: string;
+  address?: string;
+  rccm?: string;
+  niu?: string;
+  phone?: string;
+  email?: string;
+  mtn?: string;
+  mtnName?: string;
+  orange?: string;
+  orangeName?: string;
+  bank?: string;
+}
+/** Who buys, as printed on invoices. */
+export interface Billing { name?: string; address?: string; niu?: string; rccm?: string; country?: string }
 
 export interface Order {
   id: string;
@@ -68,7 +93,20 @@ export interface Order {
   months: number;
   unitPrice: number;
   currency: string;
+  /** Without VAT. */
   amount: number;
+  vatRate?: number;
+  vat?: number;
+  /** What there is to pay. */
+  total?: number;
+  /** Set = the order is a pro forma invoice, and a final one once it is paid. */
+  seller?: Seller | null;
+  buyer?: Billing | null;
+  invoiceNumber?: string | null;
+  /** What the client says it paid with. Nothing is active because of it. */
+  clientReference?: string | null;
+  clientPaidFrom?: string | null;
+  clientSaidAt?: string | null;
   status: 'open' | 'paid' | 'cancelled';
   reference: string | null;
   createdAt: string;
@@ -96,6 +134,10 @@ export interface CompanyOverview {
   myDomain: string | null;
   paymentInstructions: string;
   contactEmail: string;
+  billing?: Billing;
+  vatRate?: number;
+  /** Orders are invoices: the seller's details are filled in. */
+  invoicing?: boolean;
   orders: Order[];
 }
 
@@ -111,6 +153,8 @@ export interface PlatformSettings {
   /** How many people and GB the shared server has room for. */
   serverPeople?: number;
   serverGb?: number;
+  seller?: Seller;
+  vatRate?: number;
 }
 
 /** What the platform owner sees of each company: numbers and orders, never messages. */
@@ -154,7 +198,9 @@ export interface CompaniesApi {
   acceptInvite(token: string): Promise<string>;
   overview(workspaceId: string): Promise<CompanyOverview>;
   setDomainJoin(workspaceId: string, allow: boolean): Promise<void>;
-  order(workspaceId: string, o: { plan: string; people?: number; months: number }): Promise<Order>;
+  order(workspaceId: string, o: { plan: string; people?: number; months: number; billing?: Billing }): Promise<Order>;
+  /** "I have paid": tells the owner the reference of the payment. */
+  reportPayment(workspaceId: string, orderId: string, reference: string, paidFrom: string): Promise<Order>;
   cancelOrder(workspaceId: string, orderId: string): Promise<void>;
   platform(): Promise<PlatformOverview>;
   savePlan(plan: Plan): Promise<void>;

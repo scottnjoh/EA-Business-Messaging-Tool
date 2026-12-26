@@ -22,7 +22,7 @@ async function verified(email, name = 'Someone', password = 'Passw0rd') {
   }
   return { id: v.body.user.id, email, token: v.body.token };
 }
-const register = async (who, name, plan = 'starter') => ({ ...who, ws: await s.rpc(who.token, 'create_company', { company_name: name, country: 'Cameroon', size: '1-10', plan }) });
+const register = async (who, name, plan = 'company') => ({ ...who, ws: await s.rpc(who.token, 'create_company', { company_name: name, country: 'Cameroon', size: '1-10', plan }) });
 const general = async (p) => (await s.rpc(p.token, 'list_conversations', { ws: p.ws })).find((c) => c.name === 'general').id;
 const companyId = async (ws) => (await s.app.db.one('select company_id as id from public.workspaces where id = $1', [ws])).id;
 
@@ -34,7 +34,7 @@ before(async () => {
   owner = await s.person('owner@house.com', 'Olive Owner');
   owner.ws = (await s.rpc(owner.token, 'list_workspaces'))[0].workspaces.id;
   acme = await register(await verified('ann@acme.com', 'Ann Acme'), 'Acme Ltd');
-  globex = await register(await verified('gus@globex.com', 'Gus Globex'), 'Globex', 'business');
+  globex = await register(await verified('gus@globex.com', 'Gus Globex'), 'Globex');
 });
 after(async () => { await s.stop(); stopCluster(); });
 
@@ -42,7 +42,7 @@ test('the website’s information is public and has no invented prices', async (
   const { status, body } = await s.call('GET', '/api/site');
   assert.equal(status, 200);
   assert.equal(body.signup_open, true);
-  assert.deepEqual(body.plans.map((p) => [p.id, p.price_month]), [['micro', null], ['starter', null], ['team', null], ['business', null], ['business-plus', null], ['enterprise', null]]);
+  assert.deepEqual(body.plans.map((p) => [p.id, p.price_month]), [['company', null], ['enterprise', null]]);
   assert.equal(JSON.stringify(body).includes('payment_instructions'), false);
 });
 
@@ -52,12 +52,12 @@ test('registering makes a company with its own workspace, #general and a trial',
   assert.equal(w.role, 'admin');
   assert.deepEqual([w.company.house, w.company.state], [false, 'trial']);
   const c = await s.rpc(acme.token, 'company_overview', { ws: acme.ws });
-  assert.deepEqual([c.people, c.people_limit, c.plan_id], [1, 10, 'starter']);
+  assert.deepEqual([c.people, c.people_limit, c.plan_id], [1, 25, 'company']);
   assert.ok(new Date(c.trial_ends_at) > Date.now() + 14 * 86400_000);
   assert.ok(new Date(c.trial_ends_at) < Date.now() + 15.1 * 86400_000, 'a free trial is 15 days at most');
   assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'ann@acme.com', password: 'Passw0rd' } })).status, 200);
   assert.equal((await s.rpc(acme.token, 'my_profile')).role, 'member', 'a client never becomes the platform owner');
-  for (const bad of ['', 'x', 'Visit http://evil.example', 'www.evil.com', '<b>x</b>']) await refused(s.rpc(acme.token, 'create_company', { company_name: bad, country: '', size: '', plan: 'starter' }));
+  for (const bad of ['', 'x', 'Visit http://evil.example', 'www.evil.com', '<b>x</b>']) await refused(s.rpc(acme.token, 'create_company', { company_name: bad, country: '', size: '', plan: 'company' }));
   await refused(s.rpc(acme.token, 'create_company', { company_name: 'Fine', country: '', size: '', plan: 'nope' }), /Choose a plan/);
 });
 
@@ -88,7 +88,7 @@ test('companies can’t see or touch each other', async () => {
     await refused(s.rpc(other.token, 'open_dm', { ws: acme.ws, other: acme.id }));
     await refused(s.rpc(other.token, 'company_overview', { ws: acme.ws }), /Only company admins/);
     await refused(s.rpc(other.token, 'set_domain_join', { ws: acme.ws, allow: true }));
-    await refused(s.rpc(other.token, 'place_order', { ws: acme.ws, plan: 'starter', people: 5, months: 1 }));
+    await refused(s.rpc(other.token, 'place_order', { ws: acme.ws, plan: 'company', people: 5, months: 1 }));
     await refused(s.rpc(other.token, 'create_workspace', { ws_name: 'Sneaky', beside: acme.ws }));
     assert.equal((await s.call('POST', '/api/invite', { token: other.token, json: { email: 'x@y.com', workspaceId: acme.ws } })).status, 403);
   }
@@ -184,12 +184,13 @@ test('client admins add workspaces to their own company only', async () => {
 });
 
 test('ordering and paying: prices from the owner, plan starts when paid, limits follow', async () => {
-  await refused(s.rpc(acme.token, 'place_order', { ws: acme.ws, plan: 'starter', people: 3, months: 1 }), /price for Starter isn’t set/);
+  await refused(s.rpc(acme.token, 'place_order', { ws: acme.ws, plan: 'company', people: 3, months: 1 }), /price for Company isn’t set/);
+  await refused(s.rpc(acme.token, 'place_order', { ws: acme.ws, plan: 'starter', people: 3, months: 1 }), /Choose a plan/); // no longer sold
   await s.rpc(owner.token, 'platform_save_plan', { plan: { id: 'starter', name: 'Starter', summary: 'Small', price_month: '7.50', max_people: '3', storage_gb: 1, listed: true } });
   await refused(s.rpc(owner.token, 'platform_save_settings', { settings: { signup_open: true, trial_days: 16, trial_people: 25, trial_gb: 1, currency: 'xaf', payment_instructions: 'Pay by bank transfer.', contact_email: 'billing@house.com' } }), /15 days at most/);
   await s.rpc(owner.token, 'platform_save_settings', { settings: { signup_open: true, trial_days: 14, trial_people: 25, trial_gb: 1, currency: 'xaf', payment_instructions: 'Pay by bank transfer.', contact_email: 'billing@house.com' } });
   const order = (json, who = acme) => s.call('POST', '/api/billing/order', { token: who.token, json: { workspaceId: who.ws, plan: 'starter', people: 3, months: 6, ...json } });
-  assert.equal((await order({ people: undefined })).body.people, 3, 'the size says how many places');
+  assert.equal((await order()).body.people, 3, 'a fixed size says how many places');
   assert.equal((await order({ months: 2 })).status, 400);
   assert.equal((await order({ people: -5 })).status, 400);
   assert.equal((await order({ people: 2.5 })).status, 400);
@@ -281,5 +282,5 @@ test('the owner sees companies and orders, not their messages; registration can 
   await s.rpc(owner.token, 'platform_save_settings', { settings: { ...p.settings, signup_open: false } });
   assert.equal((await s.call('POST', '/api/signup/code', { json: { email: 'late@late.com' } })).status, 403);
   assert.equal((await s.call('GET', '/api/site')).body.signup_open, false);
-  await refused(s.rpc(globex.token, 'create_company', { company_name: 'Second', country: '', size: '', plan: 'starter' }), /can’t register/);
+  await refused(s.rpc(globex.token, 'create_company', { company_name: 'Second', country: '', size: '', plan: 'company' }), /can’t register/);
 });

@@ -1,15 +1,16 @@
 import { BrandMark } from './BrandMark';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { backend } from '../lib/backend';
 import { formatBytes } from '../lib/files';
-import { day, errText, money, plural } from '../lib/format';
-import type { CompanyOverview, CompanyState, Order } from '../lib/types';
+import { day, decimal, errText, money, plural } from '../lib/format';
+import type { Billing, CompanyOverview, CompanyState, Order } from '../lib/types';
 import { Icon } from '../ui/Icon';
+import { HowToPay, ReportPayment } from './InvoicePaper';
 import { InvitePeople } from './InvitePeople';
 import { DomainJoin } from './site/SignUp';
-import { yearPrice, yearSaves } from '../lib/plans';
+import { due, placesFor, priceFor, vatOn, yearSaves } from '../lib/plans';
 import { SizePicker, sizeFor } from './SizePicker';
 import { useSite, useTitle } from './site/SiteLayout';
 
@@ -65,7 +66,7 @@ export function CompanyPage() {
           ) : <PlanStatus c={c} />}
         </Panel>
         {!c.house ? (
-          <Panel title={open ? 'Waiting for your payment' : c.state === 'active' ? 'Renew or change' : 'Choose a server size'}>
+          <Panel title={open ? 'Waiting for your payment' : c.state === 'active' ? 'Renew or change' : 'Choose your plan'}>
             {open ? <OpenOrder o={open} c={c} wsId={ws.id} onChange={load} /> : <OrderForm c={c} wsId={ws.id} onDone={load} />}
           </Panel>
         ) : null}
@@ -92,7 +93,7 @@ function PlanStatus({ c }: { c: CompanyOverview }) {
               : `Your account is paused: you can read, but not send.${c.contactEmail ? ` Write to ${c.contactEmail}.` : ''}`}
       </p>
       <Meter label="People" value={c.people} max={c.peopleLimit} text={c.peopleLimit === null ? `${c.people}` : `${c.people} of ${c.peopleLimit}`} />
-      <Meter label="Files" value={c.storageUsed} max={c.storageGb === null ? null : c.storageGb * 1024 ** 3} text={`${formatBytes(c.storageUsed)}${c.storageGb === null ? '' : ` of ${c.storageGb} GB`}`} />
+      <Meter label="Files" value={c.storageUsed} max={c.storageGb === null ? null : c.storageGb * 1024 ** 3} text={c.storageGb === null ? `${formatBytes(c.storageUsed)}, no limit` : `${formatBytes(c.storageUsed)} of ${c.storageGb} GB`} />
     </>
   );
 }
@@ -108,7 +109,11 @@ function OrderForm({ c, wsId, onDone }: { c: CompanyOverview; wsId: string; onDo
   const info = site && site !== 'error' ? site : null;
   const plans = info?.plans ?? [];
   const [planId, setPlanId] = useState(c.planId ?? '');
-  const [people, setPeople] = useState(String(c.people));
+  const nav = useNavigate();
+  const [asked] = useSearchParams(); // the number from the registration
+  // Renewing starts from the number they paid for last, so that nobody loses places without noticing.
+  const [people, setPeople] = useState(String(Math.max(c.people, Number(asked.get('people')) || (c.orders.find((o) => o.status === 'paid')?.people ?? 0))));
+  const [bill, setBill] = useState<Billing>({ name: c.billing?.name ?? c.name, address: c.billing?.address ?? '', niu: c.billing?.niu ?? '', rccm: c.billing?.rccm ?? '' });
   const [months, setMonths] = useState(12);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -123,29 +128,51 @@ function OrderForm({ c, wsId, onDone }: { c: CompanyOverview; wsId: string; onDo
     setBusy(true);
     setErr(null);
     try {
-      await backend.companies.order(wsId, { plan: plan.id, people: n, months });
-      onDone();
+      const o = await backend.companies.order(wsId, { plan: plan.id, people: n, months, ...(c.invoicing ? { billing: bill } : {}) });
+      if (o.seller) nav(`/invoice/${o.id}`);
+      else onDone();
     } catch (x) {
       setErr(errText(x));
       setBusy(false);
     }
   };
+  const places = placesFor(plan, valid ? n : 1);
+  const month = priceFor(plan, places);
+  const net = month === null ? null : months === 12 ? priceFor(plan, places, true)! : month * months;
+  const vat = net === null ? 0 : vatOn(net, info.vatRate, info.currency);
+  const field = (k: keyof Billing) => ({ value: bill[k] ?? '', onChange: (e: { target: { value: string } }) => setBill({ ...bill, [k]: e.target.value }) });
   return (
     <form onSubmit={submit} noValidate className="of">
       <div className="of-r">
         <label>How many people?<input type="number" min={1} max={100000} value={people} onChange={(e) => { setPeople(e.target.value); setErr(null); }} /></label>
         <label>Pay for<select value={months} onChange={(e) => setMonths(Number(e.target.value))}>{[1, 3, 6].map((m) => <option key={m} value={m}>{plural(m, 'month')}</option>)}<option value={12}>{yearSaves(plan) ? `1 year, ${yearSaves(plan)}% cheaper` : '1 year'}</option></select></label>
       </div>
-      <SizePicker plans={plans} people={Math.max(valid ? n : 1, c.people)} value={plan.id} currency={info.currency} name="of-plan" yearly={months === 12} onPick={(id) => { setPlanId(id); setErr(null); }} />
-      {plan.priceMonth === null ? (
+      <SizePicker plans={plans} people={Math.max(valid ? n : 1, c.people)} value={plan.id} currency={info.currency} unlimited={info.unlimitedFiles} name="of-plan" yearly={months === 12} onPick={(id) => { setPlanId(id); setErr(null); }} />
+      {net === null || month === null ? (
         <p className="set-p">{info.contactEmail ? <>Write to <a className="link" href={`mailto:${info.contactEmail}`}>{info.contactEmail}</a> for the price of {plan.name}.</> : `The price of ${plan.name} isn’t published yet. Your trial works meanwhile.`}</p>
       ) : (
         <>
-          <p className="of-total"><span>{months === 12 ? `${plan.name}, 1 year` : <>{plan.name}: {money(plan.priceMonth, info.currency)} × {plural(months, 'month')}</>}</span><b>{money(months === 12 ? yearPrice(plan)! : plan.priceMonth * months, info.currency)}</b></p>
-          {months === 12 && yearSaves(plan) ? <p className="set-p">You save {money(plan.priceMonth * 12 - yearPrice(plan)!, info.currency)} compared with twelve monthly payments.</p> : null}
+          {plan.basePeople && n < plan.basePeople ? <p className="set-p">{`The price covers up to ${plan.basePeople} people.`}</p> : null}
+          {c.invoicing ? (
+            <fieldset className="bill">
+              <legend>On the invoice</legend>
+              <div className="of-r">
+                <label>Company’s legal name<input maxLength={300} autoComplete="organization" {...field('name')} /></label>
+                <label>Address<input maxLength={300} autoComplete="street-address" {...field('address')} /></label>
+                <label>Taxpayer number, NIU (optional)<input maxLength={60} autoComplete="off" {...field('niu')} /></label>
+                <label>Trade register, RCCM (optional)<input maxLength={60} autoComplete="off" {...field('rccm')} /></label>
+              </div>
+            </fieldset>
+          ) : null}
+          <dl className="of-sum">
+            <div><dt>{months === 12 ? `${plural(places, 'person', 'people')}, 1 year` : `${plural(places, 'person', 'people')}: ${money(month, info.currency)} × ${plural(months, 'month')}`}</dt><dd>{money(net, info.currency)}</dd></div>
+            {vat ? <div><dt>{`VAT ${decimal(info.vatRate!)}%`}</dt><dd>{money(vat, info.currency)}</dd></div> : null}
+            <div className="of-due"><dt>To pay</dt><dd>{money(net + vat, info.currency)}</dd></div>
+          </dl>
+          {months === 12 && month * 12 > net ? <p className="set-p">You save {money(month * 12 - net, info.currency)} compared with twelve monthly payments.</p> : null}
           {err ? <p className="form-err" role="alert">{err}</p> : null}
-          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Placing the order…' : 'Place order'}</button>
-          <p className="hint" style={{ margin: '10px 0 0' }}>You see how to pay next. Nothing is charged automatically.</p>
+          <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'One moment…' : c.invoicing ? 'Get my invoice' : 'Place order'}</button>
+          <p className="hint" style={{ margin: '10px 0 0' }}>You see how to pay next, by mobile money or bank. Nothing is charged automatically.</p>
         </>
       )}
     </form>
@@ -165,12 +192,22 @@ function OpenOrder({ o, c, wsId, onChange }: { o: Order; c: CompanyOverview; wsI
   };
   return (
     <>
-      <p className="of-total"><span>Order {o.number}: {o.plan}, {plural(o.people, 'person', 'people')}, {plural(o.months, 'month')}</span><b>{money(o.amount, o.currency)}</b></p>
-      <h3>How to pay</h3>
-      {c.paymentInstructions ? <p className="set-p pre">{c.paymentInstructions}</p> : <p className="set-p">We’ll contact you with how to pay.</p>}
-      <p className="set-p">Give the order number <b>{o.number}</b> with your payment. Your plan starts when it has arrived.</p>
+      <p className="of-total"><span>Order {o.number}: {o.plan}, {plural(o.people, 'person', 'people')}, {plural(o.months, 'month')}</span><b>{money(due(o), o.currency)}</b></p>
+      {o.seller ? (
+        <>
+          <p className="set-p">{o.clientReference ? 'We are checking your payment. You get an email when your plan starts.' : 'Your invoice is ready. Pay it, then enter the reference of the payment there.'}</p>
+          <Link to={`/invoice/${o.id}`} className="btn btn-primary btn-sm" style={{ margin: '12px 8px 0 0' }}>Open the invoice</Link>
+        </>
+      ) : (
+        <>
+          <h3>How to pay</h3>
+          <HowToPay o={o} text={c.paymentInstructions} />
+          <h3>When you have paid</h3>
+          <ReportPayment key={o.clientReference} o={o} onSend={async (ref, from) => { await backend.companies.reportPayment(wsId, o.id, ref, from); onChange(); }} />
+        </>
+      )}
       {err ? <p className="form-err" role="alert">{err}</p> : null}
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void cancel()}>Cancel this order</button>
+      {o.clientReference ? null : <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: 12 }} onClick={() => void cancel()}>Cancel this order</button>}
     </>
   );
 }
@@ -181,7 +218,7 @@ function Orders({ list }: { list: Order[] }) {
     <div className="tbl"><table>
       <thead><tr><th>Order</th><th>Date</th><th>For</th><th className="num">Amount</th><th>Status</th></tr></thead>
       <tbody>{list.map((o) => (
-        <tr key={o.id}><td>{o.number}</td><td>{day(o.createdAt)}</td><td>{o.plan}, {plural(o.people, 'person', 'people')}, {plural(o.months, 'month')}</td><td className="num">{money(o.amount, o.currency)}</td>
+        <tr key={o.id}><td>{o.seller && o.status !== 'cancelled' ? <Link className="link" to={`/invoice/${o.id}`}>{o.invoiceNumber ?? o.number}</Link> : o.number}</td><td>{day(o.createdAt)}</td><td>{o.plan}, {plural(o.people, 'person', 'people')}, {plural(o.months, 'month')}</td><td className="num">{money(due(o), o.currency)}</td>
           <td>{status[o.status]}{o.paidUntil ? ` (until ${day(o.paidUntil)})` : ''}</td></tr>
       ))}</tbody>
     </table></div>

@@ -1,5 +1,5 @@
-import { DEMO_PLANS, yearPrice } from './plans';
-import type { CompaniesApi, CompanyState, Order, Plan, PlatformSettings, Workspace } from './types';
+import { DEMO_PLANS, placesFor, priceFor, vatOn } from './plans';
+import type { Billing, CompaniesApi, CompanyState, Order, Plan, PlatformSettings, Workspace } from './types';
 
 /**
  * Companies, plans and orders for the in-browser preview. The rules mirror the server's
@@ -21,6 +21,7 @@ export interface DemoCompany {
   createdBy: string | null;
   createdAt: string;
   orders: Order[];
+  billing?: Billing;
 }
 interface Store {
   settings: PlatformSettings;
@@ -28,7 +29,7 @@ interface Store {
   companies: DemoCompany[];
 }
 
-const KEY = 'eameet.demo.companies.v1';
+const KEY = 'eameet.demo.companies.v2';
 export const HOUSE_ID = 'co-house';
 const PUBLIC_MAIL = /^(gmail|yahoo|hotmail|outlook|live|icloud|proton|protonmail|aol|gmx)\./;
 
@@ -74,7 +75,8 @@ export function createDemoCompanies(host: DemoHost) {
   const peopleIn = (id: string) => new Set(host.workspacesOf(id).flatMap((w) => Object.keys(w.members)));
   const planOf = (s: Store, c: DemoCompany) => s.plans.find((p) => p.id === c.planId) ?? null;
   const limitOf = (s: Store, c: DemoCompany) => (c.house ? null : after(c.paidUntil) ? c.seats : Math.min(planOf(s, c)?.maxPeople ?? Infinity, s.settings.trialPeople));
-  const storageOf = (s: Store, c: DemoCompany) => (c.house ? null : Math.min(planOf(s, c)?.storageGb ?? 1, after(c.paidUntil) ? Infinity : s.settings.trialGb));
+  const storageOf = (s: Store, c: DemoCompany) => (c.house || after(c.paidUntil) ? null : s.settings.trialGb);
+  const invoicing = (s: Store) => { const x = s.settings.seller; return !!(x?.name && x.niu && (x.mtn || x.orange || x.bank)); };
   const must = <T>(v: T | undefined | null, message = 'Not found'): T => {
     if (v === undefined || v === null) throw new Error(message);
     return v;
@@ -96,7 +98,7 @@ export function createDemoCompanies(host: DemoHost) {
   const api: CompaniesApi = {
     async site() {
       const s = load();
-      return { signupOpen: s.settings.signupOpen, trialDays: s.settings.trialDays, trialPeople: s.settings.trialPeople, trialGb: s.settings.trialGb, currency: s.settings.currency, contactEmail: s.settings.contactEmail, plans: s.plans.filter((p) => p.listed) };
+      return { signupOpen: s.settings.signupOpen, trialDays: s.settings.trialDays, trialPeople: s.settings.trialPeople, trialGb: s.settings.trialGb, currency: s.settings.currency, contactEmail: s.settings.contactEmail, unlimitedFiles: true, vatRate: s.settings.vatRate ?? 0, plans: s.plans.filter((p) => p.listed) };
     },
     async sendSignUpCode() {
       await host.wait();
@@ -131,7 +133,8 @@ export function createDemoCompanies(host: DemoHost) {
       return {
         id: c.id, name: c.name, house: c.house, state: stateOf(c), planId: c.planId, trialEndsAt: c.trialEndsAt, paidUntil: c.paidUntil,
         people: peopleIn(c.id).size, peopleLimit: limitOf(s, c), storageUsed: 0, storageGb: storageOf(s, c),
-        domain: c.domain, myDomain: myDomain(), paymentInstructions: s.settings.paymentInstructions, contactEmail: s.settings.contactEmail, orders: c.orders,
+        domain: c.domain, myDomain: myDomain(), paymentInstructions: s.settings.paymentInstructions, contactEmail: s.settings.contactEmail,
+        billing: c.billing ?? {}, vatRate: s.settings.vatRate ?? 0, invoicing: invoicing(s), orders: c.orders,
       };
     },
     async setDomainJoin(workspaceId, allow) {
@@ -144,18 +147,33 @@ export function createDemoCompanies(host: DemoHost) {
       await host.wait();
       return change((s) => {
         const c = mine(s, workspaceId);
-        const p = must(s.plans.find((x) => x.id === o.plan), 'Choose a server size.');
-        if (p.priceMonth === null) throw new Error(`The price for ${p.name} isn’t set yet. Contact EA Meet for a quote.`);
-        const places = p.maxPeople ?? must(o.people, 'Enter how many people will use EA Meet.');
-        if (places < peopleIn(c.id).size) throw new Error(`You already have ${peopleIn(c.id).size} people, and ${p.name} is for up to ${places}. Choose a bigger size.`);
+        const p = must(s.plans.find((x) => x.id === o.plan), 'Choose a plan.');
+        const places = placesFor(p, must(o.people, 'Enter how many people will use EA Meet.'));
+        if (places < peopleIn(c.id).size) throw new Error(`You already have ${peopleIn(c.id).size} people. Order at least that many.`);
+        if (p.maxPeople !== null && places > p.maxPeople) throw new Error(`${p.name} covers up to ${p.maxPeople} people. Choose a bigger plan.`);
+        const amount = o.months === 12 ? priceFor(p, places, true) : p.priceMonth === null ? null : priceFor(p, places)! * o.months;
+        if (amount === null) throw new Error(`The price for ${p.name} isn’t set yet. Contact EA Meet for a quote.`);
+        if (c.orders.some((x) => x.status === 'open' && x.clientReference)) throw new Error('We are checking your last payment. You can order again when that is done.');
+        if (o.billing) c.billing = o.billing;
         for (const x of c.orders) if (x.status === 'open') x.status = 'cancelled';
         const n = 1001 + s.companies.reduce((sum, x) => sum + x.orders.length, 0);
         const order: Order = {
-          id: `or-${n}`, number: `EAM-${n}`, plan: p.name, people: places, months: o.months, unitPrice: o.months === 12 ? yearPrice(p)! / 12 : p.priceMonth, currency: s.settings.currency,
-          amount: o.months === 12 ? yearPrice(p)! : p.priceMonth * o.months, status: 'open', reference: null, createdAt: new Date().toISOString(), paidAt: null, paidUntil: null,
+          id: `or-${n}`, number: `EAM-${n}`, plan: p.name, people: places, months: o.months, unitPrice: amount / o.months, currency: s.settings.currency,
+          amount, vatRate: s.settings.vatRate ?? 0, vat: vatOn(amount, s.settings.vatRate, s.settings.currency), total: amount + vatOn(amount, s.settings.vatRate, s.settings.currency),
+          seller: invoicing(s) ? s.settings.seller : null, buyer: { name: c.name, country: c.country, ...c.billing }, invoiceNumber: null, clientReference: null, clientPaidFrom: null, clientSaidAt: null, status: 'open', reference: null, createdAt: new Date().toISOString(), paidAt: null, paidUntil: null,
         };
         c.orders.unshift(order);
         return order;
+      });
+    },
+    async reportPayment(workspaceId, orderId, reference, paidFrom) {
+      await host.wait();
+      return change((s) => {
+        const o = must(mine(s, workspaceId).orders.find((x) => x.id === orderId && x.status === 'open'), 'That order is not waiting for payment');
+        const ref = reference.replace(/\s+/g, '').toUpperCase();
+        if (!/^[A-Z0-9][A-Z0-9./_-]{3,59}$/.test(ref)) throw new Error('Enter the reference exactly as it is in the message about your payment.');
+        if (s.companies.some((x) => x.orders.some((y) => y.id !== orderId && y.status !== 'cancelled' && (y.clientReference === ref || y.reference === ref)))) throw new Error('This reference was already used for another order. Check it, or contact us.');
+        return Object.assign(o, { clientReference: ref, clientPaidFrom: paidFrom.trim() || null, clientSaidAt: new Date().toISOString() });
       });
     },
     async cancelOrder(workspaceId, orderId) {
@@ -199,7 +217,8 @@ export function createDemoCompanies(host: DemoHost) {
         c.planId = s.plans.find((p) => p.name === o.plan)?.id ?? c.planId;
         c.seats = o.people;
         c.paidUntil = inDays(o.months * 30, c.paidUntil);
-        Object.assign(o, { status: 'paid', paidAt: new Date().toISOString(), paidUntil: c.paidUntil, reference: reference.trim() || null });
+        Object.assign(o, { status: 'paid', paidAt: new Date().toISOString(), paidUntil: c.paidUntil, reference: reference.trim() || o.clientReference || null,
+          invoiceNumber: o.seller ? `EA-${new Date().getFullYear()}-${String(1 + s.companies.reduce((k, x) => k + x.orders.filter((y) => y.invoiceNumber).length, 0)).padStart(4, '0')}` : null });
       });
     },
   };

@@ -42,6 +42,7 @@ function NotLoaded() {
 const loadWorkspace = () => import('./screens/InWorkspace').then((m) => m.InWorkspace);
 const InWorkspace = later(loadWorkspace);
 const CompanyPage = later(() => import('./screens/Company').then((m) => m.CompanyPage));
+const InvoicePage = later(() => import('./screens/Invoice').then((m) => m.InvoicePage));
 const PlatformPage = later(() => import('./screens/Platform').then((m) => m.PlatformPage));
 const GuestPage = later(() => import('./screens/calls/GuestPage').then((m) => m.GuestPage));
 const LegalPage = later(() => import('./screens/site/Legal').then((m) => m.LegalPage));
@@ -71,6 +72,7 @@ export function App() {
           <Route path="/join" element={<Ready><Join /></Ready>} />
           <Route path="/call/:token" element={<GuestPage />} />
           <Route path="/company" element={<SignedIn><CompanyPage /></SignedIn>} />
+          <Route path="/invoice/:id" element={<SignedIn><InvoicePage /></SignedIn>} />
           <Route path="/platform" element={<SignedIn><PlatformPage /></SignedIn>} />
           <Route path="/app" element={<SignedIn><InWorkspace /></SignedIn>} />
           <Route path="/" element={<Front />} />

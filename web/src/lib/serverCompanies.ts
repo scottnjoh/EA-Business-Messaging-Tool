@@ -1,6 +1,6 @@
 import type { ServerApi } from './serverApi';
 import type { SignInAnswer } from './twoStep';
-import type { CompaniesApi, CompanyOverview, Order, PlatformOverview, SiteInfo } from './types';
+import type { CompaniesApi, CompanyOverview, Order, Plan, PlatformOverview, SiteInfo } from './types';
 
 /** Companies, plans and orders on the EA Meet server (server/src/companies.mjs and migration 0015). */
 
@@ -10,6 +10,11 @@ export function camel<T>(v: unknown): T {
   if (v === null || typeof v !== 'object') return v as T;
   return Object.fromEntries(Object.entries(v).map(([k, x]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), camel(x)])) as T;
 }
+
+export const planRow = (p: Plan) => ({
+  id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, price_year: p.priceYear ?? null, base_people: p.basePeople ?? null,
+  extra_month: p.extraMonth ?? null, extra_year: p.extraYear ?? null, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true,
+});
 
 export function createServerCompanies(api: ServerApi, accept: (a: SignInAnswer) => void): CompaniesApi {
   return {
@@ -39,6 +44,9 @@ export function createServerCompanies(api: ServerApi, accept: (a: SignInAnswer) 
     async order(workspaceId, o) {
       return camel<Order>(await api.post('/billing/order', { workspaceId, ...o }));
     },
+    async reportPayment(workspaceId, orderId, reference, paidFrom) {
+      return camel<Order>(await api.post('/billing/reference', { workspaceId, orderId, reference, paidFrom }));
+    },
     async cancelOrder(ws, orderId) {
       await api.rpc('cancel_order', { ws, order_id: orderId });
     },
@@ -46,7 +54,7 @@ export function createServerCompanies(api: ServerApi, accept: (a: SignInAnswer) 
       return camel<PlatformOverview>(await api.rpc('platform_overview'));
     },
     async savePlan(p) {
-      await api.rpc('platform_save_plan', { plan: { id: p.id, name: p.name, summary: p.summary, price_month: p.priceMonth, price_year: p.priceYear ?? null, max_people: p.maxPeople, storage_gb: p.storageGb, listed: p.listed ?? true } });
+      await api.rpc('platform_save_plan', { plan: planRow(p) });
     },
     async saveSettings(s) {
       await api.rpc('platform_save_settings', {

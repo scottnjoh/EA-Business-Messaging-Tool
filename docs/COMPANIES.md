@@ -33,16 +33,18 @@ domain. People an admin removed can't come back this way.
 
 *Settings → Workspace → Platform*, or `https://your-address/#/platform`:
 
-- **Plans and prices:** each plan has a price a month and, if you like, a lower price for a
-  year paid at once. A plan without a price shows "On request" and can't be ordered. The
+- **Plans and prices:** the *Company* plan has a price for the first people (4) and a price for
+  each extra person, up to 100, by the month and, if you like, cheaper for a year paid at once.
+  Larger companies ask you. A plan without a price can't be ordered. The
   [console](CONSOLE.md) offers starting prices in FCFA; one button puts them on the website.
-- **How to pay:** the text companies see on their order and in the email, for example your
-  bank or mobile money details. Never put a password or PIN there.
+- **How to pay:** the text companies see on their order as long as your invoice details aren't
+  filled in. With them, every order is an invoice: [INVOICES.md](INVOICES.md).
 - **Contact email:** shown on the website; it also gets a copy of every order.
 - **Free trial:** its length (15 days at most), and the most people and GB it allows.
 - **New companies can register:** untick it to close registration.
 - **Payment received:** press it only when the money has arrived. The plan starts, or is
-  extended from its current end date, and the company gets a receipt by email.
+  extended, and the company gets the final invoice or a receipt by email. When the number of people
+  changes, the time that was left is counted again at the new price, so nobody loses money.
 - **Pause / Resume** a company. A trial can't be made longer than 15 days.
 
 The [console](CONSOLE.md) has all of this and more: bringing clients on board yourself, activity,
@@ -63,15 +65,16 @@ Nothing is deleted when a plan ends.
 ## Not included yet
 
 - **Card or mobile money payment inside the app.** Payments arrive outside EA Meet and you
-  confirm them. A payment provider can be connected later.
+  confirm them ([INVOICES.md](INVOICES.md)). A payment provider can be connected later.
 - **Terms and a privacy notice in force.** Both are drafted, but hidden until you have filled in
   your details and a lawyer has checked them: [LEGAL.md](LEGAL.md). Publish them before real
   customers register.
 
 ## Server size
 
-Every company shares the one server. Files and backups share its disk, so add up the storage
-you sell before you sell it: [SERVER-SETUP.md](SERVER-SETUP.md), "How big a server".
+Every company shares the one server. With a Wasabi bucket its disk no longer sets the limit
+([FILES.md](FILES.md)). Without one, files and backups share the disk, so add up the storage you
+sell before you sell it: [SERVER-SETUP.md](SERVER-SETUP.md), "How big a server".
 
-The rules are in `server/db/migrations/0015_companies.sql`, the emails and registration in
+The rules are in `server/db/migrations/0015_companies.sql` and `0027_price_per_person_and_invoices.sql`, the emails and registration in
 `server/src/companies.mjs`, and the tests in `server/test/companies.test.mjs`.

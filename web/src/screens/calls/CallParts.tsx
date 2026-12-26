@@ -3,6 +3,7 @@ import type { MediaControls } from '../../lib/calls';
 import { REACTIONS } from '../../lib/p2pCalls';
 import { canBlur } from '../../lib/camera';
 import { usePrefs } from '../../lib/prefs';
+import { lastCall } from '../../lib/callLine';
 import { canShareScreen } from '../../lib/screenShare';
 import type { CallPerson, ConnectionQuality, LiveParticipant, ScreenShare } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
@@ -88,9 +89,22 @@ export function CallNotices({ on }: { on: MediaControls }) {
           <span>{m.linkError}</span>
           <CopyDetails details={on.details} />
         </p>
+      ) : m?.quality === 'poor' || m?.videoPaused ? (
+        <p className="call-warn slow" role="status">
+          <Icon name="vol" size={15} />
+          <span>{m.videoPaused ? 'The connection is slow. Video is paused to keep the sound clear, and comes back by itself.' : 'The connection is slow. If the sound breaks up, turn off the cameras or move closer to the Wi-Fi.'}</span>
+          <CopyDetails details={on.details} />
+        </p>
       ) : null}
     </>
   );
+}
+
+/** In Settings: the details of the last call on this device, to find out afterwards why it was bad. */
+export function LastCallDetails() {
+  const text = lastCall();
+  if (!text) return null;
+  return <p className="hint"><span>Was your last call bad? Send its technical details to your admin. They contain no messages or names.</span> <CopyDetails details={() => text} /></p>;
 }
 
 /** Copies the call's connection details, for troubleshooting. */
@@ -229,7 +243,7 @@ export function CallTiles({ on, tiles, meId, person, hands, roleOf }: { on: Medi
             {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
             {p && !t.video ? <Avatar person={p} size={92} /> : null}
             <div className="nm">{name}{t.speaking ? <Wave /> : null}</div>
-            <div className="role">{t.ringing ? 'Ringing…' : t.link === 'connecting' ? 'Connecting…' : t.link === 'failed' ? 'Can’t connect' : t.speaking ? 'Speaking…' : roleOf(t)}</div>
+            <div className="role">{t.ringing ? 'Ringing…' : t.link === 'connecting' ? 'Connecting…' : t.link === 'failed' ? 'Can’t connect' : t.videoPaused ? 'Video paused: slow connection' : t.speaking ? 'Speaking…' : roleOf(t)}</div>
           </div>
         );
       })}

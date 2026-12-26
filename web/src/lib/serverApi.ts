@@ -162,8 +162,10 @@ export function createServerApi(baseUrl: string, guest?: ServerSession) {
       const stop = () => attempt.abort();
       ctl.signal.addEventListener('abort', stop);
       const watchdog = window.setInterval(() => {
-        if (Date.now() - lastHeard > 50_000) attempt.abort();
-      }, 10_000);
+        if (Date.now() - lastHeard > 45_000) attempt.abort();
+      }, 5_000);
+      // A phone that changes network: the old line is dead, whatever it still says.
+      window.addEventListener('online', stop);
       try {
         const res = await fetch(`${base}/events`, { headers: { 'Accept-Language': lang, Authorization: `Bearer ${session.token}` }, signal: attempt.signal, cache: 'no-store' });
         if (res.status === 401) {
@@ -202,6 +204,7 @@ export function createServerApi(baseUrl: string, guest?: ServerSession) {
         /* dropped: try again below */
       } finally {
         window.clearInterval(watchdog);
+        window.removeEventListener('online', stop);
         ctl.signal.removeEventListener('abort', stop);
       }
       if (ctl.signal.aborted) return;

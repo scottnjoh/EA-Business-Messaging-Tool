@@ -17,7 +17,7 @@ const NOT_WORDS = [
   /^use\w+ must be used inside /, /^(Acme Advisory|EA-Meet-Windows-Setup\.exe|Micro|Starter|Team|Business Plus|Enterprise|Lagos|Paris|Accra)$/,
   /^(PDF|XLS|PPT|DOC|IMG|FILE|PNG|ZIP|USD|XAF|FCFA|NPS|GET|POST|PUT|HEAD|Authorization|Content-Type|Accept-Language|Bearer \{0\})$/, /^exe msi /,
   /^(BEGIN|END|VERSION|PRODID|CALSCALE|METHOD|UID|DTSTAMP|DTSTART|DTEND|RRULE|SUMMARY|LOCATION|DESCRIPTION|URL|ACTION|TRIGGER)[:;]/,
-  /^(me|sent|got|mine) \{0\}/, /^(paused|playing)$/, /^ {2}ice errors/, /^\{0\} here \(\{1\}\)$/, /^\[call details\]/, /^(\(\{0\}\) EA Meet|\{0\} · EA Meet)$/,
+  /^(me|sent|got|mine) \{0\}/, /^(paused|playing)$/, /^ {2}ice errors/, /^\{0\} here \(\{1\}\)$/, /^\[call details\]/, /^\{0\}Z · in the call/, /^ {2}line: \{0\}/, /^can send \{0\} kbps/, /^not known yet$/, /^(\(\{0\}\) EA Meet|\{0\} · EA Meet)$/,
   /^(repeat\(|center\/cover|noopener|<)/,
 ];
 

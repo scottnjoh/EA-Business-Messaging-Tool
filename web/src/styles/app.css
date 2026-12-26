@@ -397,6 +397,7 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .chip.q-poor, .chip.q-lost { background: rgba(179,38,30, .25); border-color: rgba(179,38,30, .5); }
 .chip.q-connecting { opacity: .8; }
 .call-warn { position: relative; z-index: 1; margin: 0 24px 8px; display: flex; gap: 8px; align-items: center; background: rgba(179,38,30, .2); border: 1px solid rgba(179,38,30, .45); color: #FBE3DF; border-radius: 12px; padding: 8px 12px; font-size: 13px; }
+.call-warn.slow { background: rgba(233,162,59,.16); border-color: rgba(233,162,59,.45); color: #FBEBD0; }
 .tiles { grid-auto-rows: minmax(150px, 1fr); overflow-y: auto; }
 .tile.ringing { opacity: .6; border-style: dashed; }
 .tile.ringing .av { animation: pulse 1.6s infinite; }

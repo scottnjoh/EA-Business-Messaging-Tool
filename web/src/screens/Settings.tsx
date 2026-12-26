@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
 import { useCalls } from '../lib/calls';
+import { LastCallDetails } from './calls/CallParts';
 import { canBlur } from '../lib/camera';
 import { useChat } from '../lib/chat';
 import { lang, LANGUAGES, setLanguage, type Lang } from '../lib/i18n';
@@ -378,6 +379,7 @@ function AudioSettings() {
         <div className="toggles one">
           <Toggle icon="micoff" label="Join calls with my microphone off" on={prefs.joinMuted} onChange={(v) => setPrefs({ joinMuted: v })} />
         </div>
+        <LastCallDetails />
       </Card>
     </>
   );

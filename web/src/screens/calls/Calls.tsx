@@ -38,7 +38,7 @@ function useCallView() {
   const live: LiveParticipant[] = calls.media?.participants ?? (call?.participants.filter((p) => p.state === 'joined').map((p) => ({ userId: p.userId, speaking: false, muted: false })) ?? []);
   const tiles = [
     ...live.map((p) => ({ ...p, ringing: false, muted: p.userId === meId ? calls.muted : p.muted })),
-    ...(call?.participants.filter((p) => p.state === 'ringing' && !live.some((l) => l.userId === p.userId)).map((p) => ({ userId: p.userId, speaking: false, muted: false, video: null, link: undefined, hand: null, reaction: null, ringing: true })) ?? []),
+    ...(call?.participants.filter((p) => p.state === 'ringing' && !live.some((l) => l.userId === p.userId)).map((p) => ({ userId: p.userId, speaking: false, muted: false, video: null, link: undefined, videoPaused: false, hand: null, reaction: null, ringing: true })) ?? []),
   ].sort((a, b) => (a.userId === meId ? 1 : 0) - (b.userId === meId ? 1 : 0));
   const speaker = tiles.find((t) => t.speaking && t.userId !== meId);
   // Raised hands in the order they went up.
@@ -789,7 +789,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
               {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
               {p && !t.video ? <Avatar person={p} size={72} /> : null}
               <b>{t.userId === meId ? 'You' : (p?.fullName.split(' ')[0] ?? '')}{t.speaking ? <Wave /> : null}</b>
-              {t.ringing ? <small>Ringing…</small> : t.link === 'connecting' ? <small>Connecting…</small> : t.link === 'failed' ? <small>Can’t connect</small> : p?.guest ? <small>Guest<RemoveGuest guest={p} /></small> : null}
+              {t.ringing ? <small>Ringing…</small> : t.link === 'connecting' ? <small>Connecting…</small> : t.link === 'failed' ? <small>Can’t connect</small> : t.videoPaused ? <small>Video paused: slow connection</small> : p?.guest ? <small>Guest<RemoveGuest guest={p} /></small> : null}
             </div>
           );
         })}

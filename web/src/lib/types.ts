@@ -551,6 +551,8 @@ export interface LiveParticipant {
   reaction?: string | null;
   /** Direct calls: whether your connection to them is up yet. */
   link?: 'connecting' | 'connected' | 'failed';
+  /** Their camera is on, but the line is too slow to show it for now. */
+  videoPaused?: boolean;
 }
 
 /** A shared screen (module 6). One person presents at a time. */
@@ -572,6 +574,8 @@ export interface MediaState {
   micError: string | null;
   /** Your camera is on. */
   cameraOn?: boolean;
+  /** A camera is paused so that the sound stays clear on a slow line. */
+  videoPaused?: boolean;
   /** Set when you can't connect to someone in the call (usually a network that blocks direct calls). */
   linkError?: string | null;
   /** The browser blocked the call's sound until you tap or click the page. */

@@ -196,14 +196,19 @@ function serverSignaling(api: ServerApi, callId: string): Signaling {
     },
     send(m) {
       const sent = queue.then(async () => {
-        const cid = api.currentConnectionId();
-        if (!cid || left) return 'error';
-        try {
-          await api.post('/realtime/call-signal', { cid, callId, m });
-          return 'ok';
-        } catch {
-          return 'error';
+        // On a patchy line a message may not get out at once, and a lost one can leave two people unconnected.
+        for (let tries = 0; !left && tries < 4; tries++) {
+          if (tries) await new Promise((r) => window.setTimeout(r, 400 * 2 ** tries));
+          const cid = api.currentConnectionId();
+          if (!cid) continue;
+          try {
+            await api.post('/realtime/call-signal', { cid, callId, m });
+            return 'ok';
+          } catch (e) {
+            if (e instanceof ApiError && [400, 401].includes(e.status)) return 'error'; // trying again won't help
+          }
         }
+        return 'error';
       });
       queue = sent;
       return sent;

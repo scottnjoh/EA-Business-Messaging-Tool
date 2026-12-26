@@ -3,6 +3,7 @@ import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare
 import { openCamera, type Camera } from './camera';
 import { getPrefs } from './prefs';
 import { preferVp8, sending } from './codecs';
+import { LINE_MS, keepLastCall, limitSender, limits, lineGuard, lineQuality, lineReader, quietWhenSilent, type LineReading } from './callLine';
 
 /**
  * Direct calls: audio, video and screens go straight between the people in a call
@@ -36,6 +37,8 @@ interface PeerInfo {
   screenAt: number;
   /** When the hand went up, or 0. Missing from older apps. */
   hand?: number;
+  /** Who doesn't get your camera for now, because the line to them is too slow. */
+  paused?: string[];
 }
 
 /** `sid` is new each time someone joins, so a rejoin (reload, reconnect) is told apart from the old connection. */
@@ -80,10 +83,23 @@ interface Peer {
   info: PeerInfo;
   reaction: string | null;
   reactionTimer: number;
+  read: () => Promise<LineReading>;
+  line: LineReading | null;
+  guard: ReturnType<typeof lineGuard>;
+  /** When the connection last stopped working (0 while it works), and when it was last tried again. */
+  downSince: number;
+  triedAt: number;
+  /** For the call details: how bad it got. */
+  worst: { loss: number; rtt: number; slow: number; drops: number };
 }
 
 /** Not connected after this long means the network is blocking the direct connection. */
 const CONNECT_MS = 15_000;
+/** Without sound this long, the connection is made again, and again after each further wait. */
+const REDIAL_MS = 4000;
+const REDIAL_AGAIN_MS = 5000;
+/** One side makes the first offer; the other only does so when none came in this time. */
+const FIRST_OFFER_MS = 3000;
 
 const STUN: RTCIceServer[] = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 
@@ -144,6 +160,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     cam: camTrack ? camStream.id : null,
     screen: screenTrack ? screenStream.id : null,
     screenTitle, screenAt, hand,
+    paused: [...peers].filter(([, p]) => p.guard.paused).map(([id]) => id),
   });
 
   let soundBlocked = false;
@@ -174,12 +191,15 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     if (states.some((s) => s === 'failed')) return 'lost';
     if (states.some((s) => s === 'disconnected')) return 'poor';
     if (states.some((s) => s === 'new' || s === 'connecting')) return 'connecting';
-    return 'excellent';
+    const order: ConnectionQuality[] = ['excellent', 'good', 'poor'];
+    return order[Math.max(0, ...[...peers.values()].map((p) => order.indexOf(lineQuality(p.line, p.guard.paused))))];
   };
+  /** They stopped sending you their camera because the line is too slow. */
+  const pausedByThem = (p: Peer) => !!p.info.cam && !!p.info.paused?.includes(userId);
 
   const state = (): MediaState => {
     const others = [...peers.entries()];
-    const video = (p: Peer) => (p.info.cam ? p.streams.get(p.info.cam) ?? null : null);
+    const video = (p: Peer) => (p.info.cam && !pausedByThem(p) ? p.streams.get(p.info.cam) ?? null : null);
     const theirScreens = others
       .filter(([, p]) => p.info.screen && p.streams.has(p.info.screen))
       .sort(([, a], [, b]) => a.info.screenAt - b.info.screenAt)
@@ -194,10 +214,11 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
         ? 'The call can’t connect, so you won’t hear each other yet. Try another network (for example mobile data). If it keeps happening, press “Copy call details” and send them to your admin.'
         : null,
       cameraOn: !!camTrack,
+      videoPaused: others.some(([, p]) => pausedByThem(p) || (camTrack && p.guard.paused)),
       screen: mine ?? theirScreens[theirScreens.length - 1] ?? null,
       participants: [
         { userId, speaking: speaking && !muted, muted, video: camTrack ? new MediaStream([camTrack]) : null, hand: hand || null, reaction },
-        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p), link: link(p), hand: p.info.hand || null, reaction: p.reaction })),
+        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p), link: link(p), videoPaused: pausedByThem(p), hand: p.info.hand || null, reaction: p.reaction })),
       ],
     };
   };
@@ -216,6 +237,51 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     subs.forEach((f) => f(s));
   };
   const sendState = () => send({ kind: 'state', info: myInfo() });
+  const sendSdp = (id: string, d: RTCSessionDescription | null) => { if (d) send({ kind: 'sdp', to: id, type: d.type, sdp: quietWhenSilent(d.sdp) }); };
+
+  /** Sound first: how much of the line the microphone, camera and screen may use. */
+  const tune = (p: Peer) => {
+    const max = limits(peers.size, p.guard.camera);
+    void limitSender(p.senders.mic, max.mic, true, true);
+    void limitSender(p.senders.cam, max.cam, !p.guard.paused);
+    void limitSender(p.senders.screen, max.screen);
+  };
+
+  /** A connection that stopped, or never came up: set it up again. The first try may itself have got lost. */
+  const redial = (id: string, p: Peer) => {
+    p.triedAt = Date.now();
+    if (p.pc.signalingState === 'closed') return;
+    if (p.pc.signalingState === 'have-local-offer') sendSdp(id, p.pc.localDescription);
+    else p.pc.restartIce();
+  };
+
+  const lookAtLines = async () => {
+    const before = quality() + myInfo().paused!.join();
+    await Promise.all([...peers].map(async ([id, p]) => {
+      const now = Date.now();
+      if (p.pc.connectionState === 'connected') {
+        p.downSince = 0;
+        p.line = await p.read().catch(() => null);
+        if (!p.line) return;
+        const was = p.guard.paused;
+        if (p.guard.feed(p.line, now) === 'paused' && !was) p.worst.slow++;
+        p.worst.loss = Math.max(p.worst.loss, p.line.lossIn, p.line.lossOut);
+        p.worst.rtt = Math.max(p.worst.rtt, p.line.rtt);
+        tune(p);
+      } else if (p.pc.connectionState !== 'closed') {
+        if (!p.downSince) p.downSince = p.line ? now : p.since;
+        // The first set-up gets longer than one that already worked. One side waits a little more, so they don't both try at once.
+        if (now - p.downSince > (p.line ? REDIAL_MS : REDIAL_AGAIN_MS) && now - p.triedAt > REDIAL_AGAIN_MS + (p.polite ? 1500 : 0)) redial(id, p);
+      }
+    }));
+    if (left) return;
+    keepLastCall(session.details!());
+    if (before !== quality() + myInfo().paused!.join()) {
+      sendState();
+      publish();
+    }
+  };
+  const lineTimer = window.setInterval(() => void lookAtLines(), LINE_MS);
 
   const addPeer = (id: string, theirSid = ''): Peer | null => {
     const existing = peers.get(id);
@@ -241,6 +307,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       pc, since: Date.now(), localTypes: {}, iceErrors: [], remoteCands: 0, sid: theirSid, goneTimer: 0, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
       info: { muted: false, speaking: false, cam: null, screen: null, screenTitle: '', screenAt: 0 },
       reaction: null, reactionTimer: 0,
+      read: lineReader(pc), line: null, guard: lineGuard(), downSince: 0, triedAt: Date.now(), worst: { loss: 0, rtt: 0, slow: 0, drops: 0 },
     };
     peers.set(id, p);
 
@@ -249,18 +316,27 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     if (camTrack) p.senders.cam = pc.addTrack(camTrack, camStream);
     if (screenTrack) p.senders.screen = pc.addTrack(screenTrack, screenStream);
 
-    pc.onnegotiationneeded = async () => {
+    const offer = async () => {
       try {
         p.makingOffer = true;
         preferVp8(pc);
         await pc.setLocalDescription();
-        const d = pc.localDescription;
-        if (d) send({ kind: 'sdp', to: id, type: d.type, sdp: d.sdp });
+        sendSdp(id, pc.localDescription);
       } catch {
         /* a newer negotiation replaces this one */
       } finally {
         p.makingOffer = false;
       }
+    };
+    // Two first offers at the same moment: one side has to take its own back, and Chrome then sometimes
+    // never looks for a route again, so the two never hear each other. So one side waits for the other's.
+    let waited = !p.polite;
+    pc.onnegotiationneeded = () => {
+      if (waited || pc.remoteDescription) return void offer();
+      window.setTimeout(() => {
+        waited = true;
+        if (pc.signalingState === 'stable' && !pc.remoteDescription) void offer();
+      }, FIRST_OFFER_MS);
     };
     pc.onicecandidateerror = (e) => {
       const ev = e as RTCPeerConnectionIceErrorEvent;
@@ -281,7 +357,9 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     };
     pc.onconnectionstatechange = () => {
       // A dropped connection reconnects by itself where it can.
-      if (pc.connectionState === 'failed') pc.restartIce();
+      if (pc.connectionState === 'failed') redial(id, p);
+      if (pc.connectionState === 'disconnected') p.worst.drops++;
+      if (pc.connectionState === 'connected') tune(p);
       publish();
     };
     window.setTimeout(publish, CONNECT_MS + 500); // show "can't connect" if it's still not up
@@ -335,8 +413,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
         if (m.type === 'offer') {
           preferVp8(pc);
           await pc.setLocalDescription();
-          const d = pc.localDescription;
-          if (d) send({ kind: 'sdp', to: m.from, type: d.type, sdp: d.sdp });
+          sendSdp(m.from, pc.localDescription);
         }
       } else {
         try {
@@ -454,6 +531,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       const sender = p.senders[which];
       if (sender) await sender.replaceTrack(track);
       else if (track) p.senders[which] = p.pc.addTrack(track, which === 'cam' ? camStream : screenStream);
+      tune(p);
     }
   };
 
@@ -544,6 +622,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     },
     details() {
       const lines = [
+        `${new Date().toISOString().slice(0, 16)}Z · in the call ${Math.round((Date.now() - Number(sid.slice(0, 15))) / 60_000)} min · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`,
         `me ${userId.slice(0, 8)} · relays ${relays.length} (${relays.flatMap((r) => [r.urls].flat()).filter((u) => /^turns?:/.test(u)).length} turn urls)`,
         `channel: ${log.presence || '?'}`,
         `sent ${JSON.stringify(log.sent)} failed ${JSON.stringify(log.sendFailed)}`,
@@ -554,12 +633,17 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
           `peer ${id.slice(0, 8)}: ${p.pc.connectionState}/${p.pc.iceConnectionState}/${p.pc.signalingState}, ${Math.round((Date.now() - p.since) / 1000)}s, ` +
             `mine ${JSON.stringify(p.localTypes)}, theirs ${p.remoteCands}, tracks ${p.streams.size}, audio ${p.audio.paused ? 'paused' : 'playing'}, sending ${sending(p.pc)}`,
         );
+        const pct = (n: number) => `${Math.round(n * 100)}%`;
+        const l = p.line;
+        lines.push(`  line: ${l ? `can send ${l.kbps ?? '?'} kbps, lost ${pct(l.lossIn)} in ${pct(l.lossOut)} out, ${l.rtt} ms` : 'not known yet'} · worst: lost ${pct(p.worst.loss)}, ${p.worst.rtt} ms, video paused ${p.worst.slow}x, dropped ${p.worst.drops}x`);
         if (p.iceErrors.length) lines.push(`  ice errors: ${p.iceErrors.join(' | ')}`);
       }
       return lines.join('\n');
     },
     disconnect() {
+      if (peers.size) keepLastCall(session.details!());
       left = true;
+      window.clearInterval(lineTimer);
       document.removeEventListener('visibilitychange', back);
       send({ kind: 'bye' });
       sig.leave();

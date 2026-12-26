@@ -19,6 +19,32 @@ Open EA Meet in two browsers (or on your phone), signed in as two people.
 - Press **Share screen** to share a screen, window or tab (computers only; phones can
   watch). It is only offered where the group's or channel's "Screen sharing" setting is on.
 
+## What a call needs from the internet connection
+
+Measured between two browsers on 26 December 2026, each way and per person you are connected to:
+
+| Call | Speed each way | Data used, both ways |
+|---|---|---|
+| Sound only | about 40 kbps; still clear on a 64 kbps line | about 35 MB an hour |
+| Video, two people | up to about 750 kbps | up to about 650 MB an hour |
+| Video, 3 to 4 people | up to 400 kbps for each other person | more with every camera |
+| Shared screen | up to 1,500 kbps with two people | depends on what moves |
+
+**Sound goes first.** When the line can't carry both, EA Meet pauses the camera to that person,
+says so on the screen, and tries again by itself after 20 seconds (later if that was too early).
+The two people need not have the same line: only the pictures that pass the slow one stop.
+
+**After a cut** (Wi-Fi to mobile data, a lift) the call is set up again every few seconds until it works.
+
+**Joining:** one side always makes the first offer. Before 26 December 2026 both could do so in the
+same instant, and Chrome then sometimes never connected them (about one join in five in our tests).
+
+**Was a call bad?** The person presses **Copy call details** in the call, or afterwards in
+**Settings → Calls and audio** on the same device. The "line" part tells the reason: sound
+lost above 5%, more than 500 ms, or less than 100 kbps to send is a poor connection.
+
+For developers: `web/src/lib/callLine.ts`.
+
 ## iPhone, Android, Windows and Mac together
 
 - **Sound** is Opus on every device.

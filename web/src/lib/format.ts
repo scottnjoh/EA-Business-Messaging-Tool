@@ -3,8 +3,9 @@ import { count, lang, said } from './i18n';
 /** Money and dates as the website and billing pages show them. */
 export function money(amount: number, currency: string): string {
   try {
-    // Whole amounts without ".00"; some currencies (XAF) have no decimals at all.
-    return new Intl.NumberFormat(lang, { style: 'currency', currency, currencyDisplay: 'code', ...(Number.isInteger(amount) ? { maximumFractionDigits: 0, minimumFractionDigits: 0 } : {}) }).format(amount);
+    // Whole amounts without ".00"; some currencies (XAF) have no decimals at all. In Cameroon people write FCFA, not XAF.
+    const s = new Intl.NumberFormat(lang, { style: 'currency', currency, currencyDisplay: 'code', ...(Number.isInteger(amount) ? { maximumFractionDigits: 0, minimumFractionDigits: 0 } : {}) }).format(amount);
+    return currency === 'XAF' ? s.replace('XAF', 'FCFA') : s;
   } catch {
     return `${currency} ${amount}`;
   }

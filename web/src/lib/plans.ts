@@ -15,11 +15,12 @@ export const fits = (p: Plan, people: number) => p.maxPeople === null || p.maxPe
 export const fitPlan = (plans: Plan[], people: number): Plan | undefined =>
   plans.filter((p) => fits(p, people)).sort((a, b) => (a.maxPeople ?? Infinity) - (b.maxPeople ?? Infinity))[0];
 
-/** Where the owner could start, in US dollars a month. Only ever filled in when they press the button. */
-export const SUGGESTED_USD: Record<string, number> = { starter: 15, team: 30, business: 50, 'business-plus': 90 };
+/** Where the owner could start, in FCFA (XAF) a month for the whole company, before VAT. Only ever filled in when they press the button. */
+export const SUGGESTED_XAF: Record<string, number> = { micro: 5000, starter: 9000, team: 20000, business: 37500, 'business-plus': 70000 };
 
 /** The sizes in the in-browser preview: the same as a new server starts with. */
 export const DEMO_PLANS = (): Plan[] => [
+  { id: 'micro', name: 'Micro', summary: 'For a very small team.', priceMonth: null, maxPeople: 5, storageGb: 1, server: 'shared', listed: true },
   { id: 'starter', name: 'Starter', summary: 'For a small team getting organised.', priceMonth: null, maxPeople: 10, storageGb: 2, server: 'shared', listed: true },
   { id: 'team', name: 'Team', summary: 'For a growing team.', priceMonth: null, maxPeople: 25, storageGb: 5, server: 'shared', listed: true },
   { id: 'business', name: 'Business', summary: 'For a company with several teams.', priceMonth: null, maxPeople: 50, storageGb: 10, server: 'shared', listed: true },

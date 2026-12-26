@@ -183,7 +183,7 @@ test('numbers for the overview, the server and the three instances', async () =>
   assert.equal(o.days.length, 30);
   assert.equal(o.days.at(-1).people, 3, 'owner, Zed and Nina used it today');
   assert.deepEqual([o.settings.auto_pause, o.settings.grace_days, 'only_one' in o.settings], [true, 5, false]);
-  assert.deepEqual(o.plans.map((p) => p.id), ['starter', 'team', 'business', 'business-plus', 'enterprise']);
+  assert.deepEqual(o.plans.map((p) => p.id), ['micro', 'starter', 'team', 'business', 'business-plus', 'enterprise']);
   // Zed's 10 places, Nova's 50, and the house by its people.
   assert.deepEqual([o.room.people, o.room.people_given, o.room.gb], [50, 10 + 50 + o.clients.find((c) => c.house).people, 30]);
   assert.ok(o.system.disk.total > o.system.disk.free && o.system.database > 1e6 && o.system.memory.free > 0);

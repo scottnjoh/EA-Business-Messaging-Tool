@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { SUGGESTED_USD } from '../lib/plans';
+import { SUGGESTED_XAF } from '../lib/plans';
 import type { ConsoleOverview } from '../lib/consoleClients';
-import { plural } from '../lib/format';
+import { money, plural } from '../lib/format';
 import { PlanForm, SettingsForm } from '../screens/PlatformForms';
 import { clientsApi } from './api';
 import { OpenOrder } from './Clients';
@@ -93,15 +93,16 @@ export function Given({ label, given, of, unit }: { label: string; given: number
 
 /** Starting prices, shown until any price is set. Nothing is saved before the button is pressed. */
 function Suggested({ o, run }: { o: ConsoleOverview; run: Run }) {
-  const list = o.plans.filter((p) => p.id in SUGGESTED_USD);
-  if (o.settings.currency !== 'USD' || !list.length || o.plans.some((p) => p.priceMonth !== null)) return null;
+  const list = o.plans.filter((p) => p.id in SUGGESTED_XAF);
+  if (!list.length || o.plans.some((p) => p.priceMonth !== null)) return null;
   const save = async () => {
-    for (const p of list) await clientsApi.savePlan({ ...p, priceMonth: SUGGESTED_USD[p.id] });
+    await clientsApi.saveSettings({ ...o.settings, currency: 'XAF' }); // first, so no price ever shows in another currency
+    for (const p of list) await clientsApi.savePlan({ ...p, priceMonth: SUGGESTED_XAF[p.id] });
   };
   return (
     <div className="set-row con-sugg">
-      <span><b>Suggested starting prices</b><small>{list.map((p) => `${p.name} USD ${SUGGESTED_USD[p.id]}`).join(', ')} a month</small></span>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Show these prices on the website now? You can change them any time.')) void run(save, 'Prices saved. They are on the website now.'); }}>Use these prices</button>
+      <span><b>Suggested starting prices</b><small>{list.map((p) => `${p.name} ${money(SUGGESTED_XAF[p.id], 'XAF')}`).join(', ')} a month, before VAT</small></span>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Show these prices on the website now, in FCFA? You can change them any time.')) void run(save, 'Prices saved. They are on the website now.'); }}>Use these prices</button>
     </div>
   );
 }

@@ -34,8 +34,12 @@ ${link ? `<p style="margin:0 0 12px;font-size:12px;color:#5C6370;word-break:brea
 /** Names people chose themselves go into emails: keep them from turning into a clickable link. */
 const plain = (s) => String(s ?? '').replace(/[\r\n<>]+/g, ' ').replace(/https?:\/\//gi, '').replace(/\.(?=\S)/g, '. ').trim().slice(0, 80);
 const money = (o, locale = 'en-US') => {
-  const n = Number(o.amount).toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return locale === 'en-US' ? `${o.currency} ${n}` : `${n} ${o.currency}`;
+  // The CFA franc has no cents, and people write it FCFA.
+  const cfa = o.currency === 'XAF';
+  const digits = cfa && Number.isInteger(Number(o.amount)) ? 0 : 2;
+  const n = Number(o.amount).toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const cur = cfa ? 'FCFA' : o.currency;
+  return locale === 'en-US' ? `${cur} ${n}` : `${n} ${cur}`;
 };
 const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 

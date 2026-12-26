@@ -43,6 +43,9 @@ async function register(email: string, company: string) {
   expect(screen.getByRole('radio', { name: /^Starter/ })).toBeDisabled();
   await user.clear(screen.getByLabelText('How many people will use EA Meet?'));
   await user.type(screen.getByLabelText('How many people will use EA Meet?'), '4');
+  expect(screen.getByRole('radio', { name: /^Micro/ })).toBeChecked();
+  await user.clear(screen.getByLabelText('How many people will use EA Meet?'));
+  await user.type(screen.getByLabelText('How many people will use EA Meet?'), '8');
   expect(screen.getByRole('radio', { name: /^Starter/ })).toBeChecked();
   await user.click(screen.getByRole('button', { name: 'Create company' }));
   await screen.findByRole('heading', { name: `${company} is ready` });
@@ -57,7 +60,7 @@ describe('the public website', () => {
     expect(within(nav).getByRole('link', { name: 'Register your company' })).toHaveAttribute('href', '#/signup');
     // No price is made up: until the owner sets one, there is an address to write to.
     const sizes = (await screen.findByRole('columnheader', { name: 'Room for files' })).closest('table')!;
-    expect(within(sizes).getAllByRole('rowheader').map((x) => x.textContent)).toEqual(['Up to 10', 'Up to 25', 'Up to 50', 'Up to 100', 'More than 100']);
+    expect(within(sizes).getAllByRole('rowheader').map((x) => x.textContent)).toEqual(['Up to 5', 'Up to 10', 'Up to 25', 'Up to 50', 'Up to 100', 'More than 100']);
     expect(within(sizes).queryByRole('columnheader', { name: 'Price a month' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Write to us' })).toHaveAttribute('href', 'mailto:contact@cm-ea.com');
   });
@@ -112,7 +115,7 @@ describe('companies', () => {
     go('#/company');
     const people = await screen.findByLabelText('How many people?');
     await user.clear(people);
-    await user.type(people, '5');
+    await user.type(people, '8');
     expect(screen.getByText('USD 180')).toBeInTheDocument(); // 15 × 12 months, whatever the number of people
     await user.click(screen.getByRole('button', { name: 'Place order' }));
     expect(await screen.findByRole('heading', { name: 'How to pay' })).toBeInTheDocument();

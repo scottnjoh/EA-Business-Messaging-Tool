@@ -42,7 +42,7 @@ test('the website’s information is public and has no invented prices', async (
   const { status, body } = await s.call('GET', '/api/site');
   assert.equal(status, 200);
   assert.equal(body.signup_open, true);
-  assert.deepEqual(body.plans.map((p) => [p.id, p.price_month]), [['starter', null], ['team', null], ['business', null], ['business-plus', null], ['enterprise', null]]);
+  assert.deepEqual(body.plans.map((p) => [p.id, p.price_month]), [['micro', null], ['starter', null], ['team', null], ['business', null], ['business-plus', null], ['enterprise', null]]);
   assert.equal(JSON.stringify(body).includes('payment_instructions'), false);
 });
 
@@ -197,7 +197,7 @@ test('ordering and paying: prices from the owner, plan starts when paid, limits 
   const all = (await s.rpc(acme.token, 'company_overview', { ws: acme.ws })).orders;
   assert.deepEqual(all.map((x) => x.status), ['open', 'cancelled', 'cancelled'], 'a new order replaces the one waiting');
   await sleep(100);
-  assert.match(lastMail('ann@acme.com').text, /XAF 45\.00[\s\S]*Pay by bank transfer\./);
+  assert.match(lastMail('ann@acme.com').text, /FCFA 45\. [\s\S]*Pay by bank transfer\./);
   assert.ok(lastMail('billing@house.com').subject.includes(o.number));
 
   assert.equal((await s.call('POST', '/api/billing/paid', { token: acme.token, json: { orderId: o.id } })).status, 400, 'clients can’t confirm their own payment');

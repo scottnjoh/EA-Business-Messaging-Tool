@@ -155,7 +155,8 @@ describe('console website', () => {
     await user.click(screen.getByRole('button', { name: 'Use these prices' }));
     expect(await screen.findByText(/Prices saved/)).toBeInTheDocument();
     o = (await demoClientAction('overview', {})) as ConsoleOverview;
-    expect(o.plans.map((p) => p.priceMonth)).toEqual([15, 30, 50, 90, null]);
+    expect(o.plans.map((p) => p.priceMonth)).toEqual([5000, 9000, 20000, 37500, 70000, null]);
+    expect(o.settings.currency).toBe('XAF');
     expect(screen.queryByRole('button', { name: 'Use these prices' })).toBeNull();
   });
 

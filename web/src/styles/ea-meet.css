@@ -316,7 +316,7 @@ table{width:100%;border-collapse:collapse}
 .lpane h1{font-size:clamp(40px,4.4vw,62px);line-height:1;margin-top:auto;max-width:11em;letter-spacing:-.03em;font-weight:700;text-wrap:balance}
 .lpane p.lead{margin-top:22px;font-size:20px;color:#DFE0E3;max-width:34ch;line-height:1.42}
 .rpane{flex:.9;display:flex;align-items:center;justify-content:center;background:var(--cream-2)}
-.form{width:420px;background:var(--paper);padding:36px;border-top:2px solid var(--ink)}
+.form{width:420px;background:var(--paper);padding:36px;border-radius:16px;box-shadow:0 0 2px rgba(0,0,0,.14),0 2px 6px rgba(0,0,0,.1)}
 .form h2{font-size:30px;letter-spacing:-.02em;line-height:1.05}.form>p{color:var(--muted);margin:6px 0 24px}
 .form .field{margin-bottom:14px}
 .or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;margin:16px 0}

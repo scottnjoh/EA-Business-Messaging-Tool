@@ -741,6 +741,7 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .m, .d-app { height: 100vh; height: 100dvh; }
 .login { height: auto; min-height: 100vh; min-height: 100dvh; }
 .boot { height: 100vh; height: 100dvh; }
+.boot[role=alert] { flex-direction: column; gap: 18px; padding: 24px; text-align: center; color: var(--ink); }
 html, body { overflow-x: hidden; }
 .set-row > span.av:not(.role-tag) { flex: none; }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {

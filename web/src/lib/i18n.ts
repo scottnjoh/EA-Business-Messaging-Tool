@@ -14,6 +14,8 @@ const KEY = 'eameet.lang';
 
 /** What the person chose on this device, else their browser's language. The owner's console is English only. */
 function startLanguage(): Lang {
+  const drawing = (globalThis as { __EA_MEET_DRAW__?: Lang }).__EA_MEET_DRAW__; // prerender.mjs, while building
+  if (drawing) return drawing;
   if (typeof document === 'undefined' || document.documentElement.dataset.only === 'en') return 'en';
   try {
     const chosen = localStorage.getItem(KEY);
@@ -38,7 +40,7 @@ interface Dictionary { screens: Record<string, string>; server: Record<string, s
 export const frenchSpaces = (s: string) => s.replace(/ ([;?!])/g, '\u202f$1').replace(/ ([:»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
 
 const dict: Dictionary | null = lang === 'fr' ? ((await import('../i18n/fr.json')).default as unknown as Dictionary) : null;
-if (dict) document.documentElement.lang = 'fr';
+if (dict && typeof document !== 'undefined') document.documentElement.lang = 'fr';
 
 const parts = new Map<string, (string | number)[]>();
 /** "Hello {0}!" → ['Hello ', 0, '!'], in the chosen language. */

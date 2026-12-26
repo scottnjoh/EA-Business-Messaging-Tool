@@ -11,6 +11,12 @@ Everyone sees the home page at your address, signed in or not (signed-in people 
 **Sign in** and **Register your company**. The desktop
 app and the app on a phone's home screen skip the website.
 
+The home page is laid out like the pages of the big office tools: the product and a picture of
+it, three things it does, every feature by subject, the sizes, and where to go next. Its words
+are in `web/src/screens/site/Home.tsx` and its pictures in `web/public/site/` (made-up people and
+figures, in English and French). While building, `web/prerender.mjs` puts the finished page into
+`index.html`, so visitors see it at once instead of waiting for the app's code.
+
 ## How a company joins
 
 1. **Register your company:** they enter a work email and the 6-digit code sent to it.

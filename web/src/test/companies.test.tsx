@@ -53,23 +53,44 @@ async function register(email: string, company: string) {
 
 describe('the public website', () => {
   it('shows the home page first, with ways to sign in, register and see plans', async () => {
+    const user = userEvent.setup();
     render(<App />);
-    expect(await screen.findByRole('heading', { level: 1, name: /Your client is in the call/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'EA Meet' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '#/login');
-    expect(within(nav).getByRole('link', { name: 'Register your company' })).toHaveAttribute('href', '#/signup');
+    expect(within(nav).getByRole('link', { name: 'Try for free' })).toHaveAttribute('href', '#/signup');
+    expect(within(nav).getByRole('link', { name: 'Get the app' })).toHaveAttribute('href', '#/download');
+    expect(await screen.findByRole('link', { name: /^Micro For up to 5 people, with 1 GB for files/ })).toHaveAttribute('href', '#/pricing');
     // No price is made up: until the owner sets one, there is an address to write to.
+    await user.click(within(nav).getByRole('link', { name: 'Plans and prices' }));
     const sizes = (await screen.findByRole('columnheader', { name: 'Room for files' })).closest('table')!;
     expect(within(sizes).getAllByRole('rowheader').map((x) => x.textContent)).toEqual(['Up to 5', 'Up to 10', 'Up to 25', 'Up to 50', 'Up to 100', 'More than 100']);
     expect(within(sizes).queryByRole('columnheader', { name: 'Price a month' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Write to us' })).toHaveAttribute('href', 'mailto:contact@cm-ea.com');
   });
 
+  it('shows every feature by subject, and a card leads to its subject', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const chat = await screen.findByRole('tab', { name: 'Chat' });
+    expect(chat).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText(/^One place for each client, project or department/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Find it again' }));
+    expect(screen.getByText(/^Search every message and file/)).toBeInTheDocument();
+    expect(screen.queryByText(/^One place for each client, project or department/)).toBeNull();
+    chat.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('tab', { name: 'Security' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Two-step sign-in' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: /Clients join from a link/ }));
+    expect(screen.getByRole('tab', { name: 'Calls and meetings' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('opens the app after signing in; signing out goes to sign-in', async () => {
     render(<App />);
     await signIn('amara@acme.com');
     expect(window.location.hash).toBe('#/app');
-    expect(screen.queryByRole('heading', { name: /Your client is in the call/ })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: 'EA Meet' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Platform' })).toBeNull();
     const { backend } = await import('../lib/backend');
     await backend.signOut();
@@ -81,10 +102,10 @@ describe('the public website', () => {
     render(<App />);
     await signIn('amara@acme.com');
     go('#/');
-    expect(await screen.findByRole('heading', { level: 1, name: /Your client is in the call/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'EA Meet' })).toBeInTheDocument();
     await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Open EA Meet' }));
     expect(window.location.hash).toBe('#/app');
-    expect(screen.queryByRole('heading', { name: /Your client is in the call/ })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 1, name: 'EA Meet' })).toBeNull();
   });
 
   it('skips the website inside an installed app', async () => {

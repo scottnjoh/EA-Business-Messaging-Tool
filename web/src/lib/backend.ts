@@ -8,6 +8,7 @@ import type { Backend } from './types';
  * address ("/" means the same address the app itself is served from). Without it the app
  * runs in demo mode in the browser, with made-up people and nothing saved anywhere else.
  */
-const url = (import.meta.env.VITE_API_URL as string | undefined)?.trim();
-
-export const backend: Backend = url ? createServerBackend(url === '/' ? '' : url) : createDemoBackend();
+// Written this way so that a build for a real server leaves the made-up people out.
+export const backend: Backend = import.meta.env.VITE_API_URL
+  ? createServerBackend(import.meta.env.VITE_API_URL === '/' ? '' : (import.meta.env.VITE_API_URL as string).trim())
+  : createDemoBackend();

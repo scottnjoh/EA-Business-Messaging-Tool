@@ -13,6 +13,7 @@ const holes = (s) => new Set(s.match(/\{\d\}/g) ?? []);
 /** Texts that look like English but aren't shown as words: names, file types, codes, technical details. */
 const NOT_WORDS = [
   /^(CPU|VIDEO)$/, // settings of the background blur
+  /^features chat calls files security$/, // names of the parts of the home page
   /^use\w+ must be used inside /, /^(Acme Advisory|EA-Meet-Windows-Setup\.exe|Micro|Starter|Team|Business Plus|Enterprise|Lagos|Paris|Accra)$/,
   /^(PDF|XLS|PPT|DOC|IMG|FILE|PNG|ZIP|USD|XAF|FCFA|NPS|GET|POST|PUT|HEAD|Authorization|Content-Type|Accept-Language|Bearer \{0\})$/, /^exe msi /,
   /^(BEGIN|END|VERSION|PRODID|CALSCALE|METHOD|UID|DTSTAMP|DTSTART|DTEND|RRULE|SUMMARY|LOCATION|DESCRIPTION|URL|ACTION|TRIGGER)[:;]/,

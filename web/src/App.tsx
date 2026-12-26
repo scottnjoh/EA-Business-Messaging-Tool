@@ -1,27 +1,50 @@
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'react';
 import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
-import { ChatProvider } from './lib/chat';
-import { CallsProvider } from './lib/calls';
-import { MeetingsProvider } from './lib/meetings';
-import { LaterProvider } from './lib/later';
 import { takePendingRoute } from './lib/authRedirect';
 import { runningAsApp } from './lib/install';
 import { DesktopSiteNotice } from './screens/DesktopSiteNotice';
-import { AppShell } from './screens/AppShell';
 import { Login } from './screens/Login';
 import { ForgotPassword, SetPassword } from './screens/PasswordScreens';
 import { SecondStep, useSecondStep } from './screens/TwoStep';
-import { NoWorkspace } from './screens/Workspaces';
-import { CompanyPage } from './screens/Company';
 import { Join, pendingInvite } from './screens/Join';
-import { GuestPage } from './screens/calls/GuestPage';
-import { PlatformPage } from './screens/Platform';
 import { Home } from './screens/site/Home';
 import { Download } from './screens/site/Download';
 import { Pricing } from './screens/site/Pricing';
 import { SignUp } from './screens/site/SignUp';
-import { LegalPage } from './screens/site/Legal';
+
+/**
+ * Downloaded only when it is opened, so that the website doesn't wait for the whole app. After
+ * an update, an open page can ask for a file that is gone: starting the page again gets the new one.
+ */
+function later<P extends object>(load: () => Promise<ComponentType<P>>) {
+  return lazy(() => load().then((c) => {
+    sessionStorage.removeItem('eameet.reloaded');
+    return { default: c };
+  }, () => {
+    if (sessionStorage.getItem('eameet.reloaded') || !navigator.onLine) {
+      sessionStorage.removeItem('eameet.reloaded');
+      return { default: NotLoaded as ComponentType<P> };
+    }
+    sessionStorage.setItem('eameet.reloaded', '1');
+    window.location.reload();
+    return new Promise<never>(() => {});
+  }));
+}
+function NotLoaded() {
+  return (
+    <div className="boot" role="alert">
+      <p>This page didn’t load. Check your internet connection and try again.</p>
+      <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Try again</button>
+    </div>
+  );
+}
+const loadWorkspace = () => import('./screens/InWorkspace').then((m) => m.InWorkspace);
+const InWorkspace = later(loadWorkspace);
+const CompanyPage = later(() => import('./screens/Company').then((m) => m.CompanyPage));
+const PlatformPage = later(() => import('./screens/Platform').then((m) => m.PlatformPage));
+const GuestPage = later(() => import('./screens/calls/GuestPage').then((m) => m.GuestPage));
+const LegalPage = later(() => import('./screens/site/Legal').then((m) => m.LegalPage));
 
 /**
  * Routes. A hash router is used so the app works on any static host with no
@@ -34,7 +57,7 @@ export function App() {
       <HashRouter>
         <PendingRoute />
         <DesktopSiteNotice />
-        {secondStep ? <SecondStep /> : <Routes>
+        {secondStep ? <SecondStep /> : <Suspense fallback={<Loading />}><Routes>
           <Route path="/login" element={<SignedOut><Login /></SignedOut>} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<Ready><SetPassword mode="reset" /></Ready>} />
@@ -52,7 +75,7 @@ export function App() {
           <Route path="/app" element={<SignedIn><InWorkspace /></SignedIn>} />
           <Route path="/" element={<Front />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>}
+        </Routes></Suspense>}
       </HashRouter>
     </AuthProvider>
   );
@@ -92,26 +115,10 @@ function SignedIn({ children }: { children: ReactNode }) {
   return session.needsPassword ? <Navigate to="/accept-invite" replace /> : <>{children}</>;
 }
 
-/** Everything inside a workspace starts afresh when you switch workspaces (the key). */
-function InWorkspace() {
-  const { workspaces, workspace } = useAuth();
-  if (workspaces === undefined) return <Loading />;
-  if (!workspace) return <NoWorkspace />;
-  return (
-    <ChatProvider key={workspace.id}>
-      <CallsProvider>
-        <MeetingsProvider>
-          <LaterProvider>
-            <AppShell />
-          </LaterProvider>
-        </MeetingsProvider>
-      </CallsProvider>
-    </ChatProvider>
-  );
-}
-
 function SignedOut({ children }: { children: ReactNode }) {
   const { session } = useAuth();
+  // Someone is about to sign in: fetch the app meanwhile.
+  useEffect(() => { loadWorkspace().catch(() => {}); }, []);
   if (session === undefined) return <Loading />;
   if (!session) return <>{children}</>;
   // Signed in to answer an invitation? Back to it.

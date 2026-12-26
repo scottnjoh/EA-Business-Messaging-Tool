@@ -96,7 +96,7 @@ export interface ClientDetail {
   people: { id: string; name: string; email: string; admin: boolean; joined: boolean; lastDay: string | null }[];
   orders: Order[];
   days: Day[];
-  /** Where this client's files are kept at Wasabi. */
+  /** Where this client's files are kept at Wasabi. Empty until its first file; null without Wasabi. */
   bucket?: string | null;
 }
 
@@ -230,7 +230,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
       if (!c) throw new Error('That company no longer exists.');
       const invited = store.invited[c.id] ?? [];
       const people = Array.from({ length: Math.max(1, c.people - invited.length) }, (_, i) => ({ id: `${c.id}-${i}`, name: i ? `Colleague ${i}` : c.contactName ?? 'Admin', email: i ? `person${i}@${c.id}.example` : c.contact ?? '', admin: i === 0, joined: c.setup.adminIn, lastDay: c.setup.adminIn && c.lastDay ? new Date(new Date(c.lastDay).getTime() - (i % 9) * DAY).toISOString().slice(0, 10) : null }));
-      return structuredClone({ bucket: 'ea-meet-1f2e3d4c5b6a', people: [...people, ...invited.map((e) => ({ id: e, name: e.split('@')[0], email: e, admin: false, joined: false, lastDay: null }))], orders: [...(c.openOrder ? [c.openOrder] : []), ...(store.orders[c.id] ?? [])], days: demoDays(c.active30).map((d) => (c.lastDay && d.day <= c.lastDay ? d : { ...d, people: 0, messages: 0, calls: 0 })) });
+      return structuredClone({ bucket: `ea-meet-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-1f2e3d4c`, people: [...people, ...invited.map((e) => ({ id: e, name: e.split('@')[0], email: e, admin: false, joined: false, lastDay: null }))], orders: [...(c.openOrder ? [c.openOrder] : []), ...(store.orders[c.id] ?? [])], days: demoDays(c.active30).map((d) => (c.lastDay && d.day <= c.lastDay ? d : { ...d, people: 0, messages: 0, calls: 0 })) });
     }
     case 'onboard': {
       const n = b as unknown as NewClient;

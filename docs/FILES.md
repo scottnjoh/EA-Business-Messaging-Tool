@@ -36,9 +36,8 @@ You don't make any buckets: EA Meet does. In the Wasabi console, once:
 
 What changes then:
 
-- **Each company has its own bucket,** such as `ea-meet-cm-1f2e3d4c5b6a`, made when it shares its
-  first file. The console shows on each client's page which one is theirs. Backups have one more,
-  `ea-meet-cm-backups`.
+- **Each client has its own bucket, with its name on it,** made when it shares its first file. See
+  "What you see at Wasabi" below. Backups have one more, `ea-meet-cm-backups`.
 - **Every shared file goes to its company's bucket** about a minute after it was sent, and the files
   you already have follow. The files used last also stay on the server (up to 10 GB,
   `FILES_HERE_GB`), so opening them stays quick. Others are fetched when somebody opens them.
@@ -58,6 +57,33 @@ server and are tried again every minute. If Wasabi doesn't answer, people can st
 open recent ones; older ones say "try again in a minute". Don't change the name later: the files
 would stay behind in the old buckets. `cli.mjs test-storage` tries the connection, and
 `cli.mjs storage-sync` sends what is waiting.
+
+## What you see at Wasabi
+
+This is the rule for how everything is named and sorted (the storage policy):
+
+```
+ea-meet-cm-douala-print-1f2e3d4c          one bucket for each client: its name and client number
+  00-CLIENT-PROFILE.txt                   who the client is, its status, and what is stored
+  PDF/                                    the kind of document
+    2026-12/                              the month
+      2026-12-26/                         the day
+        14-05-33_3f2a9c1b7d04.pdf         the time it was shared, and a short code
+ea-meet-cm-backups                        the nightly backups, for 14 days
+```
+
+- **Kinds:** PDF, Word, Spreadsheets, Presentations, Images, Audio, Video, Text, Archives, Other.
+- **Times** are Cameroon's. Lists sort by month, day and time by themselves.
+- **The profile** gives the client's name, number, country, start date and status, and for each kind
+  how many files, their size, and the first and last day. It follows changes within a few hours.
+- **Names of documents, chats and people are left out on purpose:** they are the client's private business.
+  They are on the Files page in EA Meet, for the members of each chat.
+- **A bucket can't be renamed.** When a client changes its name, the bucket keeps the old one and the
+  profile shows the new one. The client number stays the same.
+- **Only look.** What you rename, move or delete there no longer opens in EA Meet.
+
+Files stored before this (version 0.3.39) move to their new place by themselves. The first bucket, with
+only a number for its name, is then empty: you can delete it at Wasabi.
 
 ## How it works
 

@@ -7,12 +7,14 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { authorization, createBucket, createStorage, tryBucket } from '../src/bucket.mjs';
+import { authorization, createBucket, tryBucket } from '../src/bucket.mjs';
+import { bucketNameFor, keyFor, kindOf, profileText } from '../src/places.mjs';
 import { loadConfig } from '../src/config.mjs';
 import { startS3 } from './s3.mjs';
 import { startServer, stopCluster } from './helpers.mjs';
 
 let s3, s, ann, ben, ws, dm, own;
+const places = new Map(); // where each shared file should be
 before(async () => {
   s3 = await startS3();
   s = await startServer(s3.env);
@@ -24,7 +26,7 @@ before(async () => {
   own = await bucketOf(ws);
 });
 /** The bucket of the company that a workspace belongs to. */
-const bucketOf = async (ws) => createStorage(s3.cfg).nameFor((await s.app.db.one('select company_id as id from public.workspaces where id = $1', [ws])).id);
+const bucketOf = async (ws) => bucketNameFor(s3.cfg.name, await s.app.db.one('select c.id::text, c.name from public.workspaces w join public.companies c on c.id = w.company_id where w.id = $1', [ws]));
 after(async () => { await s.stop(); await s3.stop(); stopCluster(); });
 
 const share = async (bytes, name = 'report.pdf') => {
@@ -32,6 +34,7 @@ const share = async (bytes, name = 'report.pdf') => {
   assert.equal((await s.call('PUT', `/api/files/${id}/content`, { token: ann.token, raw: bytes, headers: { 'Content-Type': 'application/octet-stream' } })).status, 200);
   await s.rpc(ann.token, 'finish_upload', { fid: id });
   await s.rpc(ann.token, 'send_message', { conv: dm, body: '', parent: null, file_ids: [id] });
+  places.set(id, `${own}/${keyFor(await s.app.db.one('select id::text, name, mime, created_at from public.files where id = $1', [id]))}`);
   return id;
 };
 const open = async (id, headers = {}) => {
@@ -39,7 +42,7 @@ const open = async (id, headers = {}) => {
   return fetch(s.base + url.replace('https://meet.test', ''), { headers });
 };
 const disk = (id) => path.join(s.dataDir, 'files', dm, id);
-const cloud = (id) => s3.store.get(`${own}/files/${dm}/${id}`);
+const cloud = (id) => s3.store.get(places.get(id));
 const row = (id) => s.app.db.one('select bucket_at is not null as there, stored_size is not null as kept from public.files where id = $1', [id]);
 
 test('requests are signed exactly as in Amazon’s own published example', () => {
@@ -68,8 +71,21 @@ test('the bucket: store, read, list, remove, and a plain reason when something i
   s3.state.open = true;
   await assert.rejects(b.make(), /is public/);
   s3.state.open = false;
-  assert.throws(() => createStorage(s3.cfg).nameFor('../x'), /not a company/);
   assert.throws(() => loadConfig({ PUBLIC_URL: 'https://x', DATABASE_URL: 'x', DATA_DIR: '/tmp/x', FILE_SECRET: 'x'.repeat(40), WASABI_NAME: 'ea' }), /not all of WASABI_REGION[\s\S]*3 to 30 small letters/);
+});
+
+test('names at Wasabi say which client, what kind, and when', () => {
+  const id = '1f2e3d4c-5b6a-4000-8000-000000000001';
+  assert.equal(bucketNameFor('ea-meet-cm', { id, name: 'Société Générale & Fils' }), 'ea-meet-cm-societe-generale-fils-1f2e3d4c');
+  assert.equal(bucketNameFor('ea-meet-cm', { id, name: '公司' }), 'ea-meet-cm-client-1f2e3d4c');
+  assert.ok(bucketNameFor('a'.repeat(30), { id, name: 'x'.repeat(60) }).length <= 63);
+  // Half past eleven at night in London is already tomorrow in Douala.
+  assert.equal(keyFor({ id, name: 'Contrat final.PDF', mime: '', created_at: '2026-12-31T23:30:05Z' }), 'PDF/2027-01/2027-01-01/00-30-05_1f2e3d4c5b6a.pdf');
+  assert.deepEqual([['a.docx'], ['b.xlsx'], ['c.pptx'], ['d.jpg'], ['e', 'image/png'], ['f.m4a'], ['g.mov'], ['h.zip'], ['i.txt'], ['../../j'], ['k.dwg']].map(([name, mime]) => kindOf({ name, mime })),
+    ['Word', 'Spreadsheets', 'Presentations', 'Images', 'Images', 'Audio', 'Video', 'Archives', 'Text', 'Other', 'Other']);
+  assert.match(keyFor({ id, name: '../../j', mime: '', created_at: '2026-12-26T13:05:33Z' }), /^Other\/2026-12\/2026-12-26\/14-05-33_1f2e3d4c5b6a$/);
+  const text = profileText({ id, name: 'Acme', country: 'Cameroon', created_at: '2026-12-01T08:00:00Z', trial_ends_at: '2999-01-01T00:00:00Z' }, 'b', [{ kind: 'PDF', files: 3, bytes: 5e6, first: '2026-12-02T08:00:00Z', last: '2026-12-20T08:00:00Z' }]);
+  assert.match(text, /Client: +Acme[\s\S]*Free trial until 2999-01-01[\s\S]*DOCUMENTS STORED: 3[\s\S]*PDF +3 +4\.8 MB +2026-12-02 +2026-12-20/);
 });
 
 test('a shared file goes to the bucket, makes room on the disk, and still opens for the right people', async () => {
@@ -91,7 +107,7 @@ test('a shared file goes to the bucket, makes room on the disk, and still opens 
   s3.seen.length = 0;
   const all = await Promise.all(Array.from({ length: 10 }, () => open(id)));
   for (const r of all) assert.deepEqual([r.status, r.headers.get('content-type'), Buffer.compare(Buffer.from(await r.arrayBuffer()), bytes)], [200, 'application/pdf', 0]);
-  assert.deepEqual(s3.seen, [`GET ${own}/files/${dm}/${id}`]);
+  assert.deepEqual(s3.seen, [`GET ${places.get(id)}`]);
   const part = await open(id, { Range: 'bytes=0-8' });
   assert.deepEqual([part.status, await part.text(), s3.seen.length], [206, '%PDF-1.4\n', 1], 'the second time from here');
   assert.equal((await s.call('POST', `/api/files/${id}/url`, { token: (await s.person('eve@x.com', 'Eve')).token, json: {} })).status, 404);
@@ -113,13 +129,13 @@ test('when the bucket doesn’t answer, nothing is lost and people get a clear m
   s3.state.down = false;
   assert.equal(await (await open(a)).text(), '%PDF first');
   // Changed or cut short on the way: not passed on.
-  s3.store.set(`${own}/files/${dm}/${b}`, Buffer.from('%PDF sec'));
+  s3.store.set(places.get(b), Buffer.from('%PDF sec'));
   assert.equal((await open(b)).status, 503);
-  s3.store.set(`${own}/files/${dm}/${b}`, Buffer.from('%PDF second'));
+  s3.store.set(places.get(b), Buffer.from('%PDF second'));
   assert.ok(!fs.readdirSync(path.join(s.dataDir, 'tmp')).length, 'nothing half-fetched is left');
   await s.app.files.toBucket();
   // Gone from the bucket while it is still here: kept, and copied again.
-  s3.store.delete(`${own}/files/${dm}/${c}`);
+  s3.store.delete(places.get(c));
   await s.app.files.makeRoom(0);
   assert.ok(fs.existsSync(disk(c)));
   await s.app.files.toBucket();
@@ -133,6 +149,59 @@ test('after going back to an older backup, files that are already in the bucket 
   await s.app.db.q('update public.files set bucket_at = null where id = $1', [id]);
   assert.equal((await s.app.files.toBucket()).failed, 0);
   assert.equal(await (await open(id)).text(), '%PDF old');
+});
+
+test('files copied under their first names move to the new ones, also when the disk no longer has them', async () => {
+  const { id: co } = await s.app.db.one('select company_id::text as id from public.workspaces where id = $1', [ws]);
+  const old = `ea-test-${co.replaceAll('-', '').slice(0, 12)}`;
+  const [here, away] = [await share(Buffer.from('%PDF here')), await share(Buffer.from('%PDF away'))];
+  await s.app.files.toBucket();
+  s3.buckets.add(old);
+  for (const id of [here, away]) { // as version 0.3.39 left them, and after the database change
+    s3.store.set(`${old}/files/${dm}/${id}`, cloud(id));
+    s3.store.delete(places.get(id));
+    await s.app.db.q('update app.file_places set bucket = null, key = null where file_id = $1', [id]);
+    await s.app.db.q('update public.files set bucket_at = null where id = $1', [id]);
+  }
+  fs.rmSync(disk(away));
+  assert.equal(await (await open(away)).text(), '%PDF away', 'opens before it is moved');
+  fs.rmSync(disk(away));
+  // The old copy only goes once the new one is there.
+  s3.taken.add(own);
+  s3.state.down = true;
+  await s.app.files.toBucket();
+  s3.state.down = false;
+  assert.ok(s3.store.has(`${old}/files/${dm}/${away}`));
+  assert.deepEqual(await s.app.files.toBucket(), { copied: 2, failed: 0 });
+  assert.deepEqual([here, away].map((id) => cloud(id)?.toString()), ['%PDF here', '%PDF away']);
+  assert.equal([...s3.store.keys()].filter((k) => k.startsWith(`${old}/`)).length, 0);
+  fs.rmSync(disk(away));
+  assert.equal(await (await open(away)).text(), '%PDF away');
+});
+
+test('each client’s bucket has a page about the client, kept up to date', async () => {
+  const page = () => s3.store.get(`${own}/00-CLIENT-PROFILE.txt`)?.toString() ?? '';
+  const count = () => Number(/DOCUMENTS STORED: (\d+)/.exec(page())?.[1]);
+  const before = count();
+  assert.ok(before > 0);
+  const id = await share(Buffer.from('%PDF new'), 'Salaires confidentiels.pdf');
+  await s.app.files.toBucket();
+  assert.equal(count(), before + 1);
+  assert.ok(![...s3.store.keys()].join().includes('Salaires') && !page().includes('Salaires'), 'names of documents stay in EA Meet');
+  await s.rpc(ann.token, 'delete_file', { fid: id });
+  s3.seen.length = 0;
+  await s.app.files.tidy();
+  assert.equal(count(), before);
+  await s.app.files.tidy();
+  assert.equal(s3.seen.filter((x) => x === `PUT ${own}/00-CLIENT-PROFILE.txt`).length, 1, 'only when something changed');
+  // A new name for the client: the bucket keeps its own.
+  const { id: co, name } = await s.app.db.one('select c.id::text, c.name from public.workspaces w join public.companies c on c.id = w.company_id where w.id = $1', [ws]);
+  await s.app.db.q(`update public.companies set name = 'New Name' where id = $1`, [co]);
+  const next = await share(Buffer.from('%PDF after'));
+  await s.app.files.toBucket();
+  assert.ok(cloud(next));
+  assert.match(page(), /Client: +New Name/);
+  await s.app.db.q('update public.companies set name = $2 where id = $1', [co, name]);
 });
 
 test('a deleted file leaves the disk after a day and the bucket after 15 days', async () => {
@@ -162,7 +231,8 @@ test('every company’s files are in a bucket of its own, and one that fails doe
       p.ids.push(id);
     }
     p.bucket = await bucketOf(p.ws);
-    p.stored = () => [...s3.store.keys()].filter((k) => k.startsWith(`${p.bucket}/`)).map((k) => k.split('/').at(-1)).sort();
+    p.stored = () => [...s3.store.keys()].filter((k) => k.startsWith(`${p.bucket}/PDF/`)).map((k) => k.split('_').at(-1)).sort();
+    p.codes = p.ids.map((id) => `${id.replaceAll('-', '').slice(0, 12)}.pdf`).sort();
     return p;
   };
   const acme = await shareAs('ann@acme.com', 'Acme');
@@ -171,10 +241,11 @@ test('every company’s files are in a bucket of its own, and one that fails doe
   s3.taken.add(acme.bucket); // Acme's bucket can't be made
   const first = await s.app.files.toBucket();
   assert.deepEqual([first.copied, first.failed], [4, 4]);
-  assert.deepEqual([acme.stored(), globex.stored()], [[], globex.ids.toSorted()]);
+  assert.deepEqual([acme.stored(), globex.stored()], [[], globex.codes]);
   s3.taken.delete(acme.bucket);
   assert.deepEqual(await s.app.files.toBucket(), { copied: 4, failed: 0 });
-  assert.deepEqual(acme.stored(), acme.ids.toSorted());
+  assert.deepEqual(acme.stored(), acme.codes);
+  assert.match(acme.bucket, /^ea-test-acme-[0-9a-f]{8}$/);
   // Fetched back from the right one, and only for its own people.
   await s.app.files.makeRoom(0);
   s3.seen.length = 0;

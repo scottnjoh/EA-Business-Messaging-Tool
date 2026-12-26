@@ -80,7 +80,7 @@ describe('console website', () => {
     await user.click(within(list).getByRole('button', { name: 'Douala Print' }));
     const plan = await screen.findByRole('region', { name: 'Plan and payment' });
     expect(within(plan).getByText('Deactivated')).toBeInTheDocument();
-    expect((await within(plan).findByText('Own bucket at Wasabi')).parentElement).toHaveTextContent('ea-meet-1f2e3d4c5b6a');
+    expect((await within(plan).findByText('Own bucket at Wasabi')).parentElement).toHaveTextContent('ea-meet-douala-print-1f2e3d4c');
     await user.click(within(plan).getByRole('button', { name: 'Record a payment' }));
     await user.click(within(plan).getByRole('button', { name: 'Save payment' }));
     expect(within(plan).getByRole('alert')).toHaveTextContent('how many people they paid for');

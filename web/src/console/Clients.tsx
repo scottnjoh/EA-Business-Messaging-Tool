@@ -118,7 +118,7 @@ export function ClientPage({ c, o, run, go }: { c: ConsoleClient; o: ConsoleOver
           <p className={pay.bad ? 'con-bad' : 'set-p'}>{pay.text}.{c.state === 'suspended' ? (c.pauseReason === 'unpaid' ? ' Deactivated because it hasn’t paid: it starts again when you record a payment.' : ' Deactivated by you: a payment alone does not start it again.') : ''}</p>
           <div className="usage"><span>People</span><b>{c.people}{c.peopleLimit === null ? '' : ` of ${c.peopleLimit}`}</b></div>
           <div className="usage"><span>Files</span><b>{formatBytes(c.storageUsed)}{c.storageGb === null ? ', no limit' : ` of ${c.storageGb} GB`}</b></div>
-          {d?.bucket ? <div className="usage"><span>Own bucket at Wasabi</span><b>{c.storageUsed ? d.bucket : 'Made with the first file'}</b></div> : null}
+          {typeof d?.bucket === 'string' ? <div className="usage"><span>Own bucket at Wasabi</span><b>{d.bucket || 'Made with the first file'}</b></div> : null}
           {c.openOrder ? <OpenOrder o={c.openOrder} name={c.name} run={run} /> : null}
           {paying ? <PaymentForm c={c} plans={o.plans} currency={o.settings.currency} vatRate={o.settings.vatRate} run={run} onClose={() => setPaying(false)} /> : (
             <div className="set-btns">

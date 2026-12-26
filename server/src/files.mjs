@@ -1,8 +1,8 @@
 // Shared files and pictures.
 //
 // They arrive on the server's own disk. With Wasabi set up (bucket.mjs, docs/FILES.md), each
-// shared file is copied to its company's own bucket there within a minute of being sent. The disk then only keeps the files
-// used most recently, and one that is no longer here is fetched back when somebody opens it.
+// shared file is copied to its company's own bucket there within a minute of being sent, sorted by
+// kind, month and day (places.mjs). The disk then only keeps the files used most recently, and one that is no longer here is fetched back when somebody opens it.
 //
 //   <data folder>/files/<conversation id>/<file id>    shared files (private)
 //   <data folder>/public/avatars/<user id>/...         profile pictures (public)
@@ -15,8 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
-import { Transform } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { HttpError, isUuid, readBody } from './http.mjs';
+import { PROFILE, bucketNameFor, keyFor, kindOf, profileText } from './places.mjs';
 
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_IMAGE = 2 * 1024 * 1024;
@@ -38,6 +39,9 @@ function sniffImage(b) {
 /** The company that a file belongs to: decides the bucket. It never changes: a workspace stays with its company. */
 const COMPANY = `coalesce((select w.company_id from public.conversations c join public.workspaces w on w.id = c.workspace_id
   where c.id = f.conversation_id), app.house_company()) as company`;
+/** With where it is at Wasabi: `placed` without a key means under its first name. */
+const FILE = `f.id, f.name, f.mime, f.created_at, f.storage_key, f.stored_size, f.bucket_at, p.file_id is not null as placed, p.bucket, p.key, ${COMPANY}`;
+const FROM = 'public.files f left join app.file_places p on p.file_id = f.id';
 
 export function createFiles(db, cfg, { storage = null, log = () => {} } = {}) {
   const filesDir = path.join(cfg.dataDir, 'files');
@@ -53,19 +57,61 @@ export function createFiles(db, cfg, { storage = null, log = () => {} } = {}) {
     return path.join(filesDir, parts[0], parts[1]);
   };
 
-  const inBucket = (key) => {
-    diskPath(key); // refuses a key that isn't ours
-    return `files/${key}`;
-  };
+  /** The name of a client's bucket, chosen when it shares its first file. */
+  async function bucketOf(company) {
+    const known = await db.one('select name from app.client_buckets where company_id = $1', [company]);
+    if (known) return known.name;
+    const c = await db.one('select id::text, name from public.companies where id = $1', [company]);
+    await db.q('insert into app.client_buckets (company_id, name) values ($1, $2) on conflict (company_id) do nothing', [company, bucketNameFor(storage.start, c)]);
+    return (await db.one('select name from app.client_buckets where company_id = $1', [company])).name;
+  }
+  /** Until version 0.3.39 the bucket and the files in it had numbers for names. */
+  const firstPlace = (f) => ({ bucket: `${storage.start}-${f.company.replaceAll('-', '').slice(0, 12)}`, key: `files/${f.storage_key}` });
+  /** Where to look for a file, best guess first. */
+  async function placesOf(f) {
+    if (f.key) return [{ bucket: f.bucket, key: f.key }];
+    const now = { bucket: await bucketOf(f.company), key: keyFor(f) };
+    return f.placed ? [firstPlace(f), now] : [now];
+  }
+  const sizeAt = (p) => storage.of(p.bucket).size(p.key).catch((e) => { if (e.code === 'NoSuchBucket') return null; throw e; });
+  /** Where a file is right now, whole. Null when it isn't at Wasabi. */
+  async function findPlace(f) {
+    for (const p of await placesOf(f)) if ((await sizeAt(p)) === Number(f.stored_size)) return p;
+    return null;
+  }
+
+  /** The page about the client at the top of its bucket. Written only when something in it changed. */
+  async function writeProfile(company) {
+    const b = await db.one('select name, profile from app.client_buckets where company_id = $1', [company]);
+    if (!b) return;
+    const c = await db.one('select id::text, name, country, house, created_at, suspended_at, paid_until, trial_ends_at from public.companies where id = $1', [company]);
+    const kinds = new Map();
+    const { rows } = await db.q('select f.name, f.mime, f.created_at, f.stored_size from public.files f join app.file_places p on p.file_id = f.id where p.bucket = $1 and f.deleted_at is null', [b.name]);
+    for (const f of rows) {
+      const kind = kindOf(f);
+      const k = kinds.get(kind) ?? { kind, files: 0, bytes: 0, first: f.created_at, last: f.created_at };
+      kinds.set(kind, { kind, files: k.files + 1, bytes: k.bytes + Number(f.stored_size), first: f.created_at < k.first ? f.created_at : k.first, last: f.created_at > k.last ? f.created_at : k.last });
+    }
+    const text = Buffer.from(profileText(c, b.name, [...kinds.values()].sort((x, y) => (x.kind < y.kind ? -1 : 1))));
+    const print = crypto.createHash('sha256').update(text).digest('hex');
+    if (print === b.profile) return;
+    await (await storage.ready(b.name)).put(PROFILE, () => Readable.from([text]));
+    await db.q('update app.client_buckets set profile = $2 where company_id = $1', [company, print]);
+  }
+  const profileOrLog = (company) => writeProfile(company).catch((e) => log(`files: a client's profile was not written at Wasabi: ${e.message}`));
 
   /** Files being fetched from the bucket right now: ten people opening one file fetch it once. */
   const fetching = new Map();
-  function fetchBack(id, key, size, company) {
+  function fetchBack(f) {
+    const { id, storage_key: key } = f;
+    const size = Number(f.stored_size);
     if (!fetching.has(key)) {
       fetching.set(key, (async () => {
         const tmp = path.join(tmpDir, `${id}.${crypto.randomBytes(6).toString('hex')}`);
         try {
-          await pipeline(await storage.of(company).get(inBucket(key)), fs.createWriteStream(tmp, { mode: 0o640 }));
+          const at = f.key ? { bucket: f.bucket, key: f.key } : await findPlace(f);
+          if (!at) throw new Error('it is not there, or not whole');
+          await pipeline(await storage.of(at.bucket).get(at.key), fs.createWriteStream(tmp, { mode: 0o640 }));
           if (fs.statSync(tmp).size !== size) throw new Error('it arrived incomplete');
           fs.mkdirSync(path.dirname(diskPath(key)), { recursive: true });
           fs.renameSync(tmp, diskPath(key));
@@ -83,10 +129,11 @@ export function createFiles(db, cfg, { storage = null, log = () => {} } = {}) {
   /** Copies every sent file that isn't in the bucket yet. Returns how many were copied, and how many couldn't be. */
   async function move() {
     const done = { copied: 0, failed: 0 };
+    const changed = new Set();
     const trouble = new Map(); // failures per company: one company's bucket must not hold up the others
     let after = '00000000-0000-0000-0000-000000000000';
     for (;;) {
-      const { rows } = await db.q(`select f.id, f.storage_key, f.stored_size, ${COMPANY} from public.files f
+      const { rows } = await db.q(`select ${FILE} from ${FROM}
         where f.bucket_at is null and f.stored_size is not null and f.deleted_at is null and f.message_id is not null and f.id > $1 order by f.id limit 50`, [after]);
       if (!rows.length) break;
       for (const f of rows) {
@@ -96,23 +143,38 @@ export function createFiles(db, cfg, { storage = null, log = () => {} } = {}) {
           continue;
         }
         try {
-          const bucket = await storage.readyFor(f.company);
+          const name = await bucketOf(f.company);
+          const bucket = await storage.ready(name);
+          const key = keyFor(f);
           const file = diskPath(f.storage_key);
-          // Not on this disk: after going back to an older backup, it can be in the bucket already.
-          const size = fs.existsSync(file) ? await bucket.put(inBucket(f.storage_key), () => fs.createReadStream(file)) : await bucket.size(inBucket(f.storage_key));
-          if (size !== Number(f.stored_size)) throw new Error(size === null ? 'it is not on this server and not in the bucket' : 'its size is not what it was when it was shared');
+          const want = Number(f.stored_size);
+          // After going back to an older backup, it can be in the bucket already.
+          const there = async () => (await bucket.size(key)) === want;
+          if (fs.existsSync(file) || !(await there())) {
+            if (!fs.existsSync(file)) await fetchBack(f); // under its first name
+            if ((await bucket.put(key, () => fs.createReadStream(file))) !== want) throw new Error('its size is not what it was when it was shared');
+          }
+          // Only now that it is safe under its new name.
+          if (f.placed && !f.key) {
+            if (!(await there())) throw new Error('the new copy is not whole');
+            const first = firstPlace(f);
+            await storage.of(first.bucket).remove(first.key).catch((e) => { if (e.code !== 'NoSuchBucket') throw e; });
+          }
+          await db.q('insert into app.file_places (file_id, bucket, key) values ($1, $2, $3) on conflict (file_id) do update set bucket = excluded.bucket, key = excluded.key', [f.id, name, key]);
           await db.q('update public.files set bucket_at = now() where id = $1', [f.id]);
-          newHere += size;
+          changed.add(f.company);
+          newHere += want;
           done.copied++;
         } catch (e) {
           const n = (trouble.get(f.company) ?? 0) + 1;
           trouble.set(f.company, n);
-          if (n === 1) log(`files: ${f.id} was not copied to ${storage.nameFor(f.company)}: ${e.message}`);
+          if (n === 1) log(`files: ${f.id} was not copied to Wasabi: ${e.message}`);
           done.failed++;
           if (trouble.size >= 3 && !done.copied) return done; // Wasabi itself is the problem: try again in a minute
         }
       }
     }
+    for (const company of changed) await profileOrLog(company);
     return done;
   }
 
@@ -132,9 +194,9 @@ export function createFiles(db, cfg, { storage = null, log = () => {} } = {}) {
     let removed = 0;
     for (const f of here.sort((a, b) => a.used - b.used)) {
       if (total <= most) break;
-      const row = isUuid(f.id) ? await db.one(`select ${COMPANY} from public.files f where f.id = $1 and f.storage_key = $2 and f.bucket_at is not null`, [f.id, f.key]) : null;
+      const row = isUuid(f.id) ? await db.one(`select ${FILE} from ${FROM} where f.id = $1 and f.storage_key = $2 and f.bucket_at is not null`, [f.id, f.key]) : null;
       if (!row) continue;
-      if ((await storage.of(row.company).size(inBucket(f.key))) !== f.size) {
+      if (Number(row.stored_size) !== f.size || !(await findPlace(row))) {
         log(`files: ${f.id} is missing from the bucket, so it is copied again`);
         await db.q('update public.files set bucket_at = null where id = $1', [f.id]);
         continue;
@@ -210,12 +272,12 @@ export function createFiles(db, cfg, { storage = null, log = () => {} } = {}) {
       if (!want.length || given.length !== want.length || !crypto.timingSafeEqual(given, want) || exp < Date.now() / 1000) {
         throw new HttpError(403, 'This link has expired.');
       }
-      const f = await db.one(`select f.name, f.mime, f.storage_key, f.stored_size, f.bucket_at, ${COMPANY} from public.files f where f.id = $1 and f.deleted_at is null and f.stored_size is not null`, [fileId]);
+      const f = await db.one(`select ${FILE} from ${FROM} where f.id = $1 and f.deleted_at is null and f.stored_size is not null`, [fileId]);
       if (!f) throw new HttpError(404, 'That file isn’t available.');
       const file = diskPath(f.storage_key);
-      if (storage && f.bucket_at && !fs.existsSync(file)) {
+      if (storage && (f.bucket_at || f.placed) && !fs.existsSync(file)) {
         try {
-          await fetchBack(fileId, f.storage_key, Number(f.stored_size), f.company);
+          await fetchBack(f);
         } catch (e) {
           log(`files: ${fileId} could not be fetched from the bucket: ${e.message}`);
           throw new HttpError(503, 'This file can’t be opened right now. Try again in a minute.');
@@ -313,7 +375,7 @@ export function createFiles(db, cfg, { storage = null, log = () => {} } = {}) {
         done.files++;
       }
       if (storage) {
-        const copied = await db.q(`select f.id, f.storage_key, f.deleted_at < now() - interval '${BUCKET_DAYS} days' as old, ${COMPANY} from public.files f
+        const copied = await db.q(`select ${FILE}, f.deleted_at < now() - interval '${BUCKET_DAYS} days' as old from ${FROM}
           where f.stored_size is not null and f.bucket_at is not null and f.deleted_at < now() - interval '1 day'`);
         for (const f of copied.rows) {
           try {
@@ -322,13 +384,16 @@ export function createFiles(db, cfg, { storage = null, log = () => {} } = {}) {
               done.files++;
             }
             if (!f.old) continue;
-            await storage.of(f.company).remove(inBucket(f.storage_key));
+            for (const p of await placesOf(f)) await storage.of(p.bucket).remove(p.key).catch((e) => { if (e.code !== 'NoSuchBucket') throw e; });
           } catch (e) {
             log(`files: ${f.id} was not removed from the bucket: ${e.message}`);
             continue; // the next round tries again
           }
           await db.q('update public.files set stored_size = null, bucket_at = null where id = $1', [f.id]);
+          await db.q('delete from app.file_places where file_id = $1', [f.id]);
         }
+        // Deleted files, a new name, a payment: the profiles follow a few times a day.
+        for (const b of (await db.q('select company_id from app.client_buckets')).rows) await profileOrLog(b.company_id);
         await makeRoom().catch((e) => log('files: could not make room:', e.message));
       }
       // Pictures: keep the ones a profile or workspace points at.

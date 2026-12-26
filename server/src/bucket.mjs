@@ -165,16 +165,13 @@ export function createStorage(cfg) {
     }
     return bucket;
   };
-  const nameFor = (company) => {
-    if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(String(company))) throw new Error('not a company');
-    return `${cfg.name}-${company.replaceAll('-', '').slice(0, 12)}`;
-  };
   return {
-    nameFor,
-    /** A company's bucket, to read from or remove from. */
-    of: (company) => at(nameFor(company)),
-    /** The same, made first if this is the company's first file. */
-    readyFor: (company) => ready(at(nameFor(company))),
+    /** What every bucket's name starts with. */
+    start: cfg.name,
+    /** A client's bucket by its name (places.mjs), to read from or remove from. */
+    of: (name) => at(name),
+    /** The same, made first if this is the client's first file. */
+    ready: (name) => ready(at(name)),
     backups: at(`${cfg.name}-backups`),
     readyForBackups: () => ready(at(`${cfg.name}-backups`)),
   };

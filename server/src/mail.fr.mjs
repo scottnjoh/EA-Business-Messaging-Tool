@@ -160,6 +160,16 @@ export const frenchTemplates = ({ layout: base, plain, money: amount, waysToPay 
         footer: 'Ce lien fonctionne une seule fois, pendant 7 jours. Si vous ne l’attendiez pas, vous pouvez ignorer cet e-mail.',
       }),
     }),
+    changed: ({ link }) => ({
+      subject: 'Votre mot de passe EA Meet a été modifié',
+      ...layout({
+        heading: 'Votre mot de passe a été modifié',
+        lines: ['Le mot de passe de votre compte EA Meet vient d’être modifié, et vos autres appareils ont été déconnectés.', 'Si ce n’était pas vous, choisissez tout de suite un nouveau mot de passe et prévenez l’administrateur de votre entreprise.'],
+        button: 'Ce n’était pas moi',
+        link,
+        footer: 'Si c’était vous, vous n’avez rien à faire.',
+      }),
+    }),
     recovery: ({ link }) => ({
       subject: 'Réinitialisez votre mot de passe EA Meet',
       ...layout({

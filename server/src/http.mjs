@@ -81,5 +81,10 @@ export function limiter(max, windowMs) {
       return h.n <= max;
     },
     reset: (key) => hits.delete(key),
+    /** This try doesn't count after all (it was a good one). */
+    undo(key) {
+      const h = hits.get(key);
+      if (h && h.n > 0) h.n -= 1;
+    },
   };
 }

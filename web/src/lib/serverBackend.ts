@@ -146,8 +146,8 @@ export function createServerBackend(apiUrl: string): Backend {
     async openEmailLink(token, type) {
       accept(await api.post<SignInAnswer>('/auth/open-link', { token, type, twoStep: true }, { anonymous: true }));
     },
-    async setPassword(password) {
-      await api.post('/auth/password', { password });
+    async setPassword(password, current) {
+      await api.post('/auth/password', { password, current });
       const s = api.session();
       if (s) api.setSession({ ...s, user: { ...s.user, needsPassword: false } });
     },

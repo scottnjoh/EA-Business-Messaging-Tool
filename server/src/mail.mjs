@@ -209,6 +209,16 @@ const english = {
       footer: 'This link works once, for 7 days. If you weren’t expecting it, you can ignore this email.',
     }),
   }),
+  changed: ({ link }) => ({
+    subject: 'Your EA Meet password was changed',
+    ...layout({
+      heading: 'Your password was changed',
+      lines: ['The password of your EA Meet account has just been changed, and your other devices were signed out.', 'If it wasn’t you, choose a new password now and tell your company’s admin.'],
+      button: 'It wasn’t me',
+      link,
+      footer: 'If it was you, you have nothing to do.',
+    }),
+  }),
   recovery: ({ link }) => ({
     subject: 'Reset your EA Meet password',
     ...layout({

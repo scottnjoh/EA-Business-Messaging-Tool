@@ -91,6 +91,7 @@ function SiteFooter() {
             <Link to="/home" state={{ part: 'features' }}>Features</Link>
             <Link to="/pricing">Plans and prices</Link>
             <Link to="/download">Get the app</Link>
+            <Link to="/security">Security</Link>
           </div>
           <div>
             <b>Your account</b>

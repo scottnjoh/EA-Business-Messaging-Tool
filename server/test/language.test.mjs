@@ -40,6 +40,7 @@ const values = {
   paused: { company: 'Acme', unpaid: true, link: 'https://x/l' },
   active: { company: 'Acme', link: 'https://x/l' },
   invite: { link: 'https://x/l', workspace: 'Acme', inviter: 'Ann' },
+  changed: { link: 'https://x/l' },
   recovery: { link: 'https://x/l' },
   signin: { link: 'https://x/l', code: '123456' },
 };
@@ -65,8 +66,10 @@ test('every email exists in both languages, with the same link, code and names',
 
 test('emails someone asks for come in the language they are using', async () => {
   await call('/api/auth/recover', { json: { email: ann.email }, headers: FR });
+  await s.app.idle();
   assert.equal(last(ann.email).subject, 'Réinitialisez votre mot de passe EA Meet');
   await call('/api/auth/email-link', { json: { email: ben.email }, headers: { 'Accept-Language': 'fr-CM,fr;q=0.9,en;q=0.8' } });
+  await s.app.idle();
   assert.equal(last(ben.email).subject, 'Votre lien de connexion EA Meet');
 });
 

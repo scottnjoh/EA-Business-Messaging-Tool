@@ -166,12 +166,12 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
   }
 
   const actions = {
-    async overview() {
-      const [clients, days, s, plans, sys, room] = await Promise.all([
+    async overview(user) {
+      const [clients, days, s, plans, sys, room, two] = await Promise.all([
         one('select app.console_clients() as r'), one('select app.console_days() as r'),
         one('select to_jsonb(s) - $1::text as r from app.platform_settings s', ['only_one']),
-        one('select jsonb_agg(to_jsonb(p) order by p.sort) as r from public.plans p'), system(), one('select app.server_room() as r')]);
-      return { clients, days, settings: s, plans, system: sys, room };
+        one('select jsonb_agg(to_jsonb(p) order by p.sort) as r from public.plans p'), system(), one('select app.server_room() as r'), auth.twoStepStatus(user.id)]);
+      return { clients, days, settings: s, plans, system: sys, room, my_two_step: two.on };
     },
     async instances() {
       return { instances: await instances() };

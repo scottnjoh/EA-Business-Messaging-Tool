@@ -75,6 +75,23 @@ describe('two-step sign-in', () => {
     expect(JSON.parse(localStorage.getItem(KEY)!)).toHaveLength(9);
   }, 15_000);
 
+  it('changing the password asks for the current one', async () => {
+    render(<App />);
+    const user = await password();
+    await inside();
+    await user.click(screen.getAllByRole('button', { name: 'Settings' })[0]);
+    await user.click(await screen.findByRole('button', { name: /Privacy/ }));
+    await user.type(await screen.findByLabelText('Current password'), 'wrong');
+    await user.type(screen.getByLabelText('New password'), 'Better2day');
+    await user.type(screen.getByLabelText('Type it again'), 'Better2day');
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+    expect(await screen.findByText('That is not your password.')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Current password'));
+    await user.type(screen.getByLabelText('Current password'), DEMO_PASSWORD);
+    await user.click(screen.getByRole('button', { name: 'Change password' }));
+    expect(await screen.findByText(/other devices were signed out/)).toBeInTheDocument();
+  }, 15_000);
+
   it('also asks after an emailed code, and Cancel goes back without signing in', async () => {
     localStorage.setItem(KEY, '["AAAAA-BBBBB"]');
     render(<App />);

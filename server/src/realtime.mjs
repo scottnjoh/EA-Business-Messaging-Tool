@@ -189,10 +189,11 @@ export function createHub(db, log = () => {}) {
     },
 
     /** Ends this person's live connections (signed out everywhere), or one session's. */
-    drop(userId, tokenHash) {
+    /** Ends a person's live connections: all, or one session's; or all except `keep`'s. */
+    drop(userId, tokenHash, keep) {
       for (const cid of [...(byUser.get(userId) ?? [])]) {
         const c = conns.get(cid);
-        if (tokenHash && c.tokenHash !== tokenHash) continue;
+        if ((tokenHash && c.tokenHash !== tokenHash) || (keep && c.tokenHash === keep)) continue;
         write(c, { k: 'signed-out' });
         c.res.end();
         close(cid);

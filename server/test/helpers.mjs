@@ -112,6 +112,7 @@ export async function startServer(extraEnv = {}, opts = {}) {
       body: json !== undefined ? JSON.stringify(json) : raw,
     });
     const text = await res.text();
+    await app.idle(); // emails that the answer didn't wait for
     let body = text;
     try {
       body = JSON.parse(text);

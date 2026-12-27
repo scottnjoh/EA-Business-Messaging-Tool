@@ -1,9 +1,10 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { BLANKS, DETAILS, isPublished, missing, valueOf, type Blank, type Details } from '../legal/details';
 import en from '../legal/en';
 import fr from '../legal/fr';
+import * as security from '../legal/security';
 import type { Block, LegalText } from '../legal/types';
 
 const strings = (b: Block): string[] => typeof b === 'string' ? [b] : 'list' in b ? b.list : 'steps' in b ? b.steps : 'rows' in b ? b.rows.flat() : b.cards.flatMap((c) => [c.h, ...c.rows.flat()]);
@@ -16,6 +17,7 @@ const complete: Details = { approved: true, values: Object.fromEntries(Object.ke
 
 describe('terms and privacy', () => {
   beforeEach(() => { localStorage.clear(); sessionStorage.clear(); window.location.hash = ''; });
+  afterEach(cleanup);
 
   it('can’t be published with a blank, or before they are approved', () => {
     expect(isPublished(complete)).toBe(true);
@@ -37,6 +39,19 @@ describe('terms and privacy', () => {
     a.forEach((x, i) => expect(marks(b[i]), x).toEqual(marks(x)));
     const known = [...Object.keys(BLANKS), 'contact', 'terms', 'privacy'];
     expect(a.flatMap(marks).filter((m) => !known.includes(m))).toEqual([]);
+  });
+
+  it('the security page says the same in both languages, with the same proofs, and is open to everyone', async () => {
+    expect(shape(security.fr)).toEqual(shape(security.en));
+    const urls = (t: LegalText) => all(t).flatMap((x) => [...x.matchAll(/\((https:[^)]+)\)/g)].map((m) => m[1]));
+    expect(urls(security.fr)).toEqual(urls(security.en));
+    expect(all(security.en).join(' ')).toContain('EA Meet itself doesn’t have a security certificate yet');
+    render(<App />);
+    act(() => { window.location.hash = '#/security'; });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Security at EA Meet' })).toBeInTheDocument();
+    expect(screen.queryByText('Draft, not in force.')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Wasabi’s certificate' })).toHaveAttribute('href', 'https://docs.wasabi.com/docs/iso-27001-compliance');
+    expect(within(screen.getByRole('contentinfo')).getByRole('link', { name: 'Security' })).toBeInTheDocument();
   });
 
   it('ask for every blank somewhere', () => {

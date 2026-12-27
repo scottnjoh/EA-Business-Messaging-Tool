@@ -36,6 +36,8 @@ $ADDRESS {
 		X-Frame-Options "DENY"
 		X-Robots-Tag "noindex, nofollow"
 		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "frame-ancestors 'none'"
+		Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()"
 		-Server
 	}
 	root * $APP/web/dist-console

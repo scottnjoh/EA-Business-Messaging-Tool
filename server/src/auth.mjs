@@ -28,15 +28,17 @@ export function passwordProblem(pw) {
 export function createAuth(db, secret = '') {
   const cache = new Map(); // token hash -> { user, until }: saves a database look-up per request
   const signInTries = limiter(10, 10 * 60_000); // per email and address
+  const wrongForAccount = limiter(50, 60 * 60_000); // per email, from all addresses together
+  const wrongFromAddress = limiter(100, 10 * 60_000); // per address, over all accounts: an office shares one
   const emailSends = limiter(1, 60_000); // one email a minute per address, like before
   const emailSendsHour = limiter(6, 60 * 60_000);
   const toUser = (r) => ({ id: r.id, email: r.email, needsPassword: !!r.invited_at && !r.password_set });
 
-  async function startSession(userId, userAgent, c = db.pool) {
+  async function startSession(userId, userAgent, c = db.pool, byEmail = false) {
     const token = newToken();
     await c.query(
-      `insert into app.sessions (token_hash, user_id, expires_at, user_agent) values ($1, $2, now() + $3::interval, $4)`,
-      [sha256(token), userId, `${SESSION_DAYS} days`, String(userAgent ?? '').slice(0, 300) || null],
+      `insert into app.sessions (token_hash, user_id, expires_at, user_agent, email_proof_at) values ($1, $2, now() + $3::interval, $4, case when $5::boolean then now() end)`,
+      [sha256(token), userId, `${SESSION_DAYS} days`, String(userAgent ?? '').slice(0, 300) || null, byEmail],
     );
     await c.query('update app.users set last_sign_in_at = now() where id = $1', [userId]);
     const u = (await c.query('select id, email, invited_at, password_set from app.users where id = $1', [userId])).rows[0];
@@ -82,15 +84,16 @@ export function createAuth(db, secret = '') {
 
   /**
    * The person proved who they are once (password, emailed link or code): signs them in, or
-   * hands back a ticket for the second step when they turned that on.
+   * hands back a ticket for the second step when they turned that on. `byEmail`: with an
+   * emailed link or code, so they may choose a new password without the old one.
    */
-  async function signedInOnce(userId, userAgent, knowsTwoStep) {
-    if (!(await db.one('select 1 as x from app.two_step where user_id = $1', [userId]))) return startSession(userId, userAgent);
+  async function signedInOnce(userId, userAgent, knowsTwoStep, byEmail = false) {
+    if (!(await db.one('select 1 as x from app.two_step where user_id = $1', [userId]))) return startSession(userId, userAgent, db.pool, byEmail);
     // An app from before two-step sign-in existed can't ask for the code.
     if (!knowsTwoStep) throw new HttpError(400, 'This account uses two-step sign-in. Update EA Meet, then sign in again.');
     tidy(tickets);
     const ticket = newToken();
-    tickets.set(sha256(ticket), { userId, until: Date.now() + 10 * 60_000, tries: 0 });
+    tickets.set(sha256(ticket), { userId, byEmail, until: Date.now() + 10 * 60_000, tries: 0 });
     return { twoStep: ticket };
   }
 
@@ -134,7 +137,9 @@ export function createAuth(db, secret = '') {
 
     async signIn(email, password, ip, userAgent, knowsTwoStep) {
       const e = cleanEmail(email);
-      if (!signInTries.hit(`${e}|${ip}`)) throw new HttpError(429, 'Too many tries. Wait a few minutes and try again.');
+      // All three count every try, so many at the same moment can't slip through; a good one is taken back.
+      const allowed = [signInTries.hit(`${e}|${ip}`), wrongForAccount.hit(e), wrongFromAddress.hit(ip)];
+      if (allowed.includes(false)) throw new HttpError(429, 'Too many tries. Wait a few minutes and try again.');
       // One bcrypt check is always run, so a wrong email takes as long as a wrong password.
       const r = await db.one(
         `select u.id, u.password_hash as stored, crypt($2, coalesce(u.password_hash, $3)) as given
@@ -142,6 +147,8 @@ export function createAuth(db, secret = '') {
         [e, String(password ?? '').slice(0, 200), '$2a$10$abcdefghijklmnopqrstuuJ4/2xwt6Qqv8ACq6hWsyUL8zrZFxZq6']);
       if (!r?.id || !r.stored || r.stored !== r.given) throw new HttpError(400, 'Wrong email or password.');
       signInTries.reset(`${e}|${ip}`);
+      wrongForAccount.undo(e);
+      wrongFromAddress.undo(ip);
       return signedInOnce(r.id, userAgent, knowsTwoStep);
     },
     async signOut(tokenHash) {
@@ -153,6 +160,32 @@ export function createAuth(db, secret = '') {
       await db.q('delete from app.sessions where user_id = $1', [userId]);
     },
 
+    /**
+     * Someone changes their own password. They give the current one, unless they have none yet
+     * or have just come in through an email. Every other device is signed out. Answers
+     * whether there was a password before.
+     */
+    async changePassword(user, password, current) {
+      const problem = passwordProblem(password);
+      if (problem) throw new HttpError(400, problem);
+      const r = await db.one(
+        `select u.password_hash as stored, crypt($2, u.password_hash) as given, s.email_proof_at > now() - interval '1 hour' as by_email
+         from app.users u join app.sessions s on s.user_id = u.id and s.token_hash = $3 where u.id = $1`,
+        [user.id, String(current ?? '').slice(0, 200), user.tokenHash]);
+      if (!r) throw new HttpError(401, 'Sign in again.');
+      if (r.stored && !r.by_email) {
+        if (!current) throw new HttpError(400, 'Type your current password too. If EA Meet doesn’t ask for it, update the app first.');
+        if (!signInTries.hit(`password|${user.id}`)) throw new HttpError(429, 'Too many tries. Wait a few minutes and try again.');
+        if (r.stored !== r.given) throw new HttpError(400, 'That is not your password.');
+        signInTries.reset(`password|${user.id}`);
+      }
+      await this.setPassword(user.id, password);
+      await db.q('delete from app.sessions where user_id = $1 and token_hash <> $2', [user.id, user.tokenHash]);
+      await db.q('update app.sessions set email_proof_at = null where token_hash = $1', [user.tokenHash]);
+      this.forget(user.id);
+      return !!r.stored;
+    },
+    /** Stores a new password, without questions (changePassword above asks them). */
     async setPassword(userId, password) {
       const problem = passwordProblem(password);
       if (problem) throw new HttpError(400, problem);
@@ -183,24 +216,24 @@ export function createAuth(db, secret = '') {
         `update app.email_tokens set used_at = now() where token_hash = $1 and used_at is null and expires_at > now() and kind = any($2::text[])
          returning user_id, kind`, [sha256(String(token ?? '')), kinds]);
       if (!r) throw new HttpError(400, 'This link has expired or was already used.');
-      return signedInOnce(r.user_id, userAgent, knowsTwoStep);
+      return signedInOnce(r.user_id, userAgent, knowsTwoStep, true);
     },
     /** Signs in with the 6-digit code from a sign-in email. Five wrong tries cancel the code. */
     async verifyCode(email, code, userAgent, knowsTwoStep) {
       const fail = new HttpError(400, 'That code is wrong or has expired. Ask for a new email.');
       const t = await db.one(
-        `select t.token_hash, t.user_id, t.code_hash, t.attempts from app.email_tokens t join app.users u on u.id = t.user_id
-         where u.email = $1 and t.kind = 'signin' and t.used_at is null and t.expires_at > now() order by t.created_at desc limit 1`,
+        // The try is counted before it is checked, so many at the same moment get five in all.
+        `update app.email_tokens set attempts = attempts + 1 where attempts < 5 and used_at is null and token_hash =
+           (select t.token_hash from app.email_tokens t join app.users u on u.id = t.user_id
+            where u.email = $1 and t.kind = 'signin' and t.used_at is null and t.expires_at > now() order by t.created_at desc limit 1)
+         returning token_hash, user_id, code_hash`,
         [cleanEmail(email)]);
-      if (!t || !t.code_hash || t.attempts >= 5) throw fail;
+      if (!t || !t.code_hash) throw fail;
       const given = sha256(`${t.user_id}:${String(code ?? '').trim()}`);
-      if (!crypto.timingSafeEqual(Buffer.from(given), Buffer.from(t.code_hash))) {
-        await db.q('update app.email_tokens set attempts = attempts + 1 where token_hash = $1', [t.token_hash]);
-        throw fail;
-      }
+      if (!crypto.timingSafeEqual(Buffer.from(given), Buffer.from(t.code_hash))) throw fail;
       const used = await db.one('update app.email_tokens set used_at = now() where token_hash = $1 and used_at is null returning user_id', [t.token_hash]);
       if (!used) throw fail;
-      return signedInOnce(t.user_id, userAgent, knowsTwoStep);
+      return signedInOnce(t.user_id, userAgent, knowsTwoStep, true);
     },
     signedInOnce,
 
@@ -216,7 +249,7 @@ export function createAuth(db, secret = '') {
       }
       if (!(await useCode(t.userId, code))) throw new HttpError(400, 'That code is wrong. Use the newest one your app shows.');
       tickets.delete(h);
-      return startSession(t.userId, userAgent);
+      return startSession(t.userId, userAgent, db.pool, t.byEmail);
     },
     async twoStepStatus(userId) {
       const r = await db.one('select cardinality(codes) as n from app.two_step where user_id = $1', [userId]);

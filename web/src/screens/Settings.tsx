@@ -417,6 +417,7 @@ function AppearanceSettings() {
 // ---------------------------------------------------------------- Privacy and security
 
 function PrivacySettings() {
+  const [old, setOld] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -429,10 +430,11 @@ function PrivacySettings() {
     if (pw !== pw2) return setMsg({ ok: false, text: 'The two passwords don’t match.' });
     setBusy(true);
     try {
-      await backend.setPassword(pw);
+      await backend.setPassword(pw, old);
+      setOld('');
       setPw('');
       setPw2('');
-      setMsg({ ok: true, text: 'Password changed.' });
+      setMsg({ ok: true, text: 'Password changed. Your other devices were signed out.' });
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not change the password.' });
     } finally {
@@ -441,8 +443,9 @@ function PrivacySettings() {
   };
   return (
     <>
-      <Card title="Change password" note="At least 6 characters, with a capital letter, a small letter and a number. You can also sign in with an emailed link.">
+      <Card title="Change password" note="At least 6 characters, with a capital letter, a small letter and a number. Never had a password? Leave the first box empty.">
         <form onSubmit={change} noValidate className="set-form">
+          <div className="field"><label htmlFor="pw-old">Current password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-old" type="password" autoComplete="current-password" value={old} onChange={(e) => { setOld(e.target.value); setMsg(null); }} /></div></div>
           <div className="field"><label htmlFor="pw-new">New password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-new" type="password" autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); setMsg(null); }} /></div></div>
           <div className="field"><label htmlFor="pw-again">Type it again</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-again" type="password" autoComplete="new-password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMsg(null); }} /></div></div>
           {msg ? <p className={msg.ok ? 'set-ok' : 'form-err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p> : null}

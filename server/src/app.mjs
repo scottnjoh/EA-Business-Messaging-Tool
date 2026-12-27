@@ -121,6 +121,12 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const sendLetters = agents.watch('letters', () => clients.sendLetters());
   const letters = setInterval(() => void sendLetters(), 5 * 60_000);
   letters.unref();
+  // Work the answer doesn't wait for, so its time doesn't tell a stranger whether an email has an account.
+  const pending = new Set();
+  const later = (work) => {
+    const p = work().catch((e) => void log('later:', e.message)).finally(() => pending.delete(p));
+    pending.add(p);
+  };
   const running = { ...readVersion(CODE_DIR), started_at: new Date().toISOString() };
 
   const routes = {
@@ -162,12 +168,13 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
       const email = cleanEmail((await readJson(req)).email);
       if (!validEmail(email)) return { ok: true };
       if (!auth.maySend(email)) throw new HttpError(429, 'Too many sign-in emails. Wait a minute and try again.');
-      const u = await db.one('select id from app.users where email = $1', [email]);
-      if (u) {
+      later(async () => {
+        const u = await db.one('select id from app.users where email = $1', [email]);
+        if (!u) return;
         const { token, code } = await auth.emailToken(u.id, 'signin');
         await mail.send({ to: email, ...templates(langOf(req)).signin({ link: `${cfg.appUrl}/#access_token=${encodeURIComponent(token)}&type=magiclink`, code }) })
           .catch((e) => log('mail: sign-in link failed:', e.message));
-      }
+      });
       return { ok: true };
     },
     'POST /api/auth/verify-code': async (req) => {
@@ -178,11 +185,12 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     'POST /api/auth/recover': async (req) => {
       const email = cleanEmail((await readJson(req)).email);
       if (!validEmail(email) || !auth.maySend(email)) return { ok: true };
-      const u = await db.one('select id from app.users where email = $1', [email]);
-      if (u) {
+      later(async () => {
+        const u = await db.one('select id from app.users where email = $1', [email]);
+        if (!u) return;
         const { token } = await auth.emailToken(u.id, 'recovery');
         await mail.send({ to: email, ...templates(langOf(req)).recovery({ link: link('/reset-password', token) }) }).catch((e) => log('mail: reset link failed:', e.message));
-      }
+      });
       return { ok: true };
     },
     // The person pressed the button on an invite or reset page (or arrived from a sign-in link).
@@ -193,7 +201,10 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     },
     'POST /api/auth/password': async (req) => {
       const u = await needUser(req);
-      await auth.setPassword(u.id, (await readJson(req)).password);
+      const b = await readJson(req);
+      const had = await auth.changePassword(u, b.password, b.current);
+      hub.drop(u.id, null, u.tokenHash);
+      if (had) later(async () => mail.send({ to: u.email, ...(await writeIn(u.email, langOf(req))).changed({ link: `${cfg.appUrl}/#/forgot-password` }) }).catch((e) => log('mail: password notice failed:', e.message)));
       return { ok: true };
     },
 
@@ -371,6 +382,8 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
       server.once('error', reject);
       server.listen(cfg.port, cfg.host, () => resolve(server.address()));
     }),
+    /** Waits for work that answers didn't wait for, such as emails. */
+    idle: () => Promise.all(pending),
     async stop() {
       clearInterval(tidy);
       clearInterval(hourly);
@@ -378,6 +391,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
       clearInterval(laterTimer);
       if (copying) clearInterval(copying);
       await sending;
+      await Promise.all(pending);
       listener.stop();
       hub.stop();
       const closed = new Promise((r) => server.close(r));

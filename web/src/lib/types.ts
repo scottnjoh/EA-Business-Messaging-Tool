@@ -273,8 +273,11 @@ export interface Backend {
    * person presses the button, so email link scanners can't use the link up first.
    */
   openEmailLink(tokenHash: string, type: 'invite' | 'recovery'): Promise<void>;
-  /** Sets a new password for the signed-in user (after a reset or invite link). */
-  setPassword(password: string): Promise<void>;
+  /**
+   * Sets a new password for the signed-in user and signs their other devices out. `current` is
+   * needed except after a reset, invite or sign-in link.
+   */
+  setPassword(password: string, current?: string): Promise<void>;
   /** The people in a workspace, with their role there. Includes you. */
   listProfiles(workspaceId: string): Promise<Profile[]>;
   /** Your own profile, whatever workspace you're in (or none). */

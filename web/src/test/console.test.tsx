@@ -230,6 +230,7 @@ describe('console numbers', () => {
     expect(attention(calm, [{ ...down, up: true }, { ...down, up: null }])).toEqual([]);
     const full = { ...calm, system: { ...calm.system, disk: { total: 100, free: 10 }, lastBackup: '2020-01-01T00:00:00Z', mail: 'none' } };
     expect(attention(full, null).map((a) => a.id)).toEqual(['disk', 'backup', 'mail']);
+    expect(attention({ ...calm, myTwoStep: false }, null).map((a) => a.id)).toEqual(['two-step']);
   });
   it('rounds chart tops and makes channel names', () => {
     expect([0, 3, 7, 12, 23, 101, 2600].map(niceTop)).toEqual([4, 4, 10, 20, 25, 200, 5000]);

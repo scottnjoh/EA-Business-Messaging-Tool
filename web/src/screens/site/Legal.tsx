@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { lang } from '../../lib/i18n';
 import { BLANKS, DETAILS, isPublished, missing, valueOf, type Blank } from '../../legal/details';
+import { SECURITY_DATE } from '../../legal/security';
 import type { Block, LegalText, LegalTexts } from '../../legal/types';
 import { legalVisible } from '../../legal/visible';
 import { SiteLayout, useContact, useTitle } from './SiteLayout';
@@ -9,14 +10,17 @@ import { SiteLayout, useContact, useTitle } from './SiteLayout';
 /**
  * NEW (not in the design): the Terms and Privacy pages. The texts are in src/legal, one file per
  * language. On the real website they stay hidden until they are finished and approved (details.ts).
+ * The Security page (src/legal/security.ts) looks the same and is always shown.
  */
 
 const VERSION = '[[updated]]';
 
 function Words({ text }: { text: string }) {
   const contact = useContact();
-  return text.split(/(\*\*.+?\*\*|\[\[\w+\]\])/).map((x, i): ReactNode => {
+  return text.split(/(\*\*.+?\*\*|\[\[\w+\]\]|\[[^[\]]+\]\(https:[^)]+\))/).map((x, i): ReactNode => {
     if (x.startsWith('**')) return <b key={i}>{x.slice(2, -2)}</b>;
+    const out = /^\[(.+)\]\((https:.+)\)$/.exec(x);
+    if (out) return <a key={i} className="site-a" href={out[2]} target="_blank" rel="noopener noreferrer">{out[1]}</a>;
     if (!x.startsWith('[[')) return <Fragment key={i}>{x}</Fragment>;
     const key = x.slice(2, -2);
     if (key === 'contact') return <a key={i} className="site-a" href={`mailto:${contact}`}>{contact}</a>;
@@ -37,17 +41,21 @@ function Part({ block }: { block: Block }) {
   return block.cards.map((c) => <Fragment key={c.h}><h3>{c.h}</h3><Rows rows={c.rows} /></Fragment>);
 }
 
-export function LegalPage({ which }: { which: keyof LegalTexts }) {
+const TITLES = { terms: 'Terms', privacy: 'Privacy', security: 'Security' };
+const load = async (which: keyof LegalTexts | 'security') => which === 'security' ? (await import('../../legal/security'))[lang] : (await (lang === 'fr' ? import('../../legal/fr') : import('../../legal/en'))).default[which];
+
+export function LegalPage({ which }: { which: keyof LegalTexts | 'security' }) {
+  const legal = which !== 'security';
   const [text, setText] = useState<LegalText | null>(null);
   const [failed, setFailed] = useState(false);
-  useTitle(`${which === 'terms' ? 'Terms' : 'Privacy'} · EA Meet`);
+  useTitle(`${TITLES[which]} · EA Meet`);
   useEffect(() => {
     let live = true;
     setText(null);
-    (lang === 'fr' ? import('../../legal/fr') : import('../../legal/en')).then((m) => live && setText(m.default[which]), () => live && setFailed(true));
+    load(which).then((t) => live && setText(t), () => live && setFailed(true));
     return () => { live = false; };
   }, [which]);
-  if (!legalVisible()) return <Navigate to="/home" replace />;
+  if (legal && !legalVisible()) return <Navigate to="/home" replace />;
   const blanks = missing(DETAILS).length;
   const go = (i: number) => {
     const at = document.getElementById(`s${i + 1}`);
@@ -60,10 +68,10 @@ export function LegalPage({ which }: { which: keyof LegalTexts }) {
         {!text ? <p role="status" className="page-h">{failed ? 'This page can’t be shown right now. Reload it to try again.' : 'Loading…'}</p> : (
           <>
             <div className="page-h">
-              {isPublished(DETAILS) ? null : <p className="legal-draft"><b>Draft, not in force.</b> {blanks} details still to fill in, marked in yellow. A lawyer has to check this text first.</p>}
+              {!legal || isPublished(DETAILS) ? null : <p className="legal-draft"><b>Draft, not in force.</b> {blanks} details still to fill in, marked in yellow. A lawyer has to check this text first.</p>}
               <h1>{text.title}</h1>
               <p className="lead">{text.lead}</p>
-              <p className="legal-v"><span>Version: <Words text={VERSION} /></span> <button type="button" className="site-a" onClick={() => window.print()}>Print or save as PDF</button></p>
+              <p className="legal-v"><span>Version: {legal ? <Words text={VERSION} /> : SECURITY_DATE[lang]}</span> <button type="button" className="site-a" onClick={() => window.print()}>Print or save as PDF</button></p>
             </div>
             <div className="legal">
               <nav aria-label="On this page"><ol>{text.sections.map((s, i) => <li key={s.h}><button type="button" onClick={() => go(i)}><span>{i + 1}</span>{s.h}</button></li>)}</ol></nav>

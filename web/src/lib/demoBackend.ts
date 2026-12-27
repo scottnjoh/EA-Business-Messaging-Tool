@@ -240,9 +240,10 @@ export function createDemoBackend(): Backend {
       await wait();
       throw new Error('The demo has no email links.');
     },
-    async setPassword() {
+    async setPassword(_password, current) {
       await wait();
       const s = readSession();
+      if (current !== undefined && current !== DEMO_PASSWORD) throw new Error('That is not your password.');
       if (!s?.needsPassword) return;
       localStorage.setItem(K_SESSION, JSON.stringify({ userId: s.userId, email: s.email }));
       emit();

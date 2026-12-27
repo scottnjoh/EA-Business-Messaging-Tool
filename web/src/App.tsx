@@ -69,6 +69,7 @@ export function App() {
           <Route path="/signup" element={<SignUp />} />
           <Route path="/terms" element={<LegalPage which="terms" />} />
           <Route path="/privacy" element={<LegalPage which="privacy" />} />
+          <Route path="/security" element={<LegalPage which="security" />} />
           <Route path="/join" element={<Ready><Join /></Ready>} />
           <Route path="/call/:token" element={<GuestPage />} />
           <Route path="/company" element={<SignedIn><CompanyPage /></SignedIn>} />

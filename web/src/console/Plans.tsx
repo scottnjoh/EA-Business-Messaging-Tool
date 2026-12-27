@@ -78,7 +78,8 @@ function Room({ o, run }: { o: ConsoleOverview; run: Run }) {
   };
   return (
     <section className="panel" aria-label="Shared server"><h2>Shared server</h2>
-      <Given label="Places given out" given={r.peopleGiven} of={r.people} unit="people" />
+      <Given label="People using it" given={r.peopleUsed} of={r.people} unit="people" />
+      <div className="usage"><span>Places promised to clients</span><b>{r.peopleGiven} people</b></div>
       {o.system.bucket ? <div className="usage"><span>Files kept at Wasabi</span><b>{formatBytes(o.system.bucket.bytes)}, no limit for clients</b></div>
         : <Given label="File space given out" given={r.gbGiven} of={r.gb} unit="GB" />}
       <form className="of con-room" onSubmit={submit} noValidate>
@@ -87,7 +88,7 @@ function Room({ o, run }: { o: ConsoleOverview; run: Run }) {
           {o.system.bucket ? null : <label>Room for files (GB)<input inputMode="numeric" value={gb} onChange={(e) => setGb(e.target.value)} /></label>}
           <button type="submit" className="btn btn-primary btn-sm">Save</button>
         </div>
-        <p className="set-p">Change these after you make the server bigger at Vultr. The console warns you from 80%.</p>
+        <p className="set-p">{o.system.bucket ? 'Change this' : 'Change these'} after you make the server bigger at Vultr. The console warns you when 80% is used. Fewer places in free trials: under “Payments and registration” for everyone, or on a client’s own page.</p>
         {err ? <p className="form-err" role="alert">{err}</p> : null}
       </form>
     </section>

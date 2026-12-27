@@ -180,7 +180,8 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       await needClient(b.id);
       const [people, orders, days] = await Promise.all([
         one('select app.console_people($1) as r', [b.id]), one('select app.console_orders($1) as r', [b.id]), one('select app.console_days($1) as r', [b.id])]);
-      return { people, orders, days, bucket: cfg.bucket ? (await one('select name as r from app.client_buckets where company_id = $1', [b.id])) ?? '' : null };
+      return { people, orders, days, bucket: cfg.bucket ? (await one('select name as r from app.client_buckets where company_id = $1', [b.id])) ?? '' : null,
+        trial_people: await one('select trial_people as r from public.companies where id = $1', [b.id]) };
     },
     /** What the automatic helpers did, for everyone or for one client (agents.mjs). */
     async agents(_user, b) {
@@ -242,6 +243,15 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
     async notes(_user, b) {
       await needClient(b.id);
       await db.q('update public.companies set notes = $2 where id = $1', [b.id, String(b.notes ?? '').slice(0, 2000)]);
+      return { ok: true };
+    },
+    /** Places in one client's free trial. null: the usual number. People who are already in stay in. */
+    async places(_user, b) {
+      await needClient(b.id);
+      const n = num(b.people);
+      if (n !== null && !(Number.isInteger(n) && n >= 1 && n <= 100_000)) throw new HttpError(400, 'Enter a whole number of people, at least 1.');
+      const done = await db.one('update public.companies set trial_people = $2 where id = $1 and not house and coalesce(paid_until <= now(), true) returning id', [b.id, n]);
+      if (!done) throw new HttpError(409, 'This client is not on a free trial. Its places follow what it paid for.');
       return { ok: true };
     },
     async rule(user, b) {

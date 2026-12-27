@@ -119,6 +119,7 @@ export function ClientPage({ c, o, run, go }: { c: ConsoleClient; o: ConsoleOver
           <div className="usage"><span>People</span><b>{c.people}{c.peopleLimit === null ? '' : ` of ${c.peopleLimit}`}</b></div>
           <div className="usage"><span>Files</span><b>{formatBytes(c.storageUsed)}{c.storageGb === null ? ', no limit' : ` of ${c.storageGb} GB`}</b></div>
           {typeof d?.bucket === 'string' ? <div className="usage"><span>Own bucket at Wasabi</span><b>{d.bucket || 'Made with the first file'}</b></div> : null}
+          {d && !c.house && c.payment !== 'paid' ? <TrialPlaces key={String(d.trialPeople)} c={c} own={d.trialPeople ?? null} usual={o.settings.trialPeople} run={run} /> : null}
           {c.openOrder ? <OpenOrder o={c.openOrder} name={c.name} run={run} /> : null}
           {paying ? <PaymentForm c={c} plans={o.plans} currency={o.settings.currency} vatRate={o.settings.vatRate} run={run} onClose={() => setPaying(false)} /> : (
             <div className="set-btns">
@@ -153,6 +154,31 @@ export function ClientPage({ c, o, run, go }: { c: ConsoleClient; o: ConsoleOver
         </>
       ) : !err ? <p role="status">Loading…</p> : null}
     </>
+  );
+}
+
+/** How many people one client may have during its free trial. */
+function TrialPlaces({ c, own, usual, run }: { c: ConsoleClient; own: number | null; usual: number; run: Run }) {
+  const [n, setN] = useState(String(own ?? usual));
+  const [err, setErr] = useState<string | null>(null);
+  const save = (people: number | null) => void run(() => clientsApi.places(c.id, people), `${c.name} can have ${plural(people ?? usual, 'person', 'people')} in its free trial.`);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const p = Number(n);
+    if (!Number.isInteger(p) || p < 1) return setErr('Enter a whole number, at least 1.');
+    setErr(null);
+    save(p === usual ? null : p);
+  };
+  return (
+    <form className="of con-places" onSubmit={submit} noValidate>
+      <div className="of-r last">
+        <label>People allowed in the free trial<input inputMode="numeric" value={n} onChange={(e) => setN(e.target.value)} /></label>
+        <button type="submit" className="btn btn-ghost btn-sm">Save</button>
+        {own !== null ? <button type="button" className="con-linkbtn" onClick={() => save(null)}>Back to the usual {usual}</button> : null}
+      </div>
+      <p className="set-p">{c.people > Number(n) && Number(n) > 0 ? `${plural(c.people, 'person', 'people')} already there: nobody is removed, but nobody new can join.` : 'Only for this client. A payment replaces it with the places paid for.'}</p>
+      {err ? <p className="form-err" role="alert">{err}</p> : null}
+    </form>
   );
 }
 

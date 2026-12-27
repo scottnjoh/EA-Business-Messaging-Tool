@@ -68,7 +68,7 @@ function ServerPanel({ s, room }: { s: ServerState; room: ConsoleOverview['room'
     <section className="panel" aria-label="Server">
       <h2>Server</h2>
       {bars.map(([name, u]) => <div className="usage" key={name}><span>{name}</span><b>{u.text}</b><i aria-hidden="true"><i style={{ width: `${u.pct}%` }} /></i></div>)}
-      <Given label="Places given to clients" given={room.peopleGiven} of={room.people} unit="people" />
+      <Given label="People" given={room.peopleUsed} of={room.people} unit="people" />
       <dl className="con-dl">
         <dt>Database</dt><dd>{formatBytes(s.database)}</dd>
         <dt>Last backup</dt><dd>{s.lastBackup ? when(s.lastBackup) : 'Not recorded yet'}</dd>

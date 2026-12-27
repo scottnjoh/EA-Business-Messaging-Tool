@@ -138,6 +138,21 @@ describe('console website', () => {
     expect((await screen.findAllByRole('button', { name: 'Send invitation again' })).length).toBe(2);
   });
 
+  it('changes how many people one client may have in its trial, and back', async () => {
+    const user = await signIn('scotty@acme.com');
+    await user.click(await screen.findByRole('link', { name: 'Clients' }));
+    await user.click(await screen.findByRole('button', { name: 'Atlas Studio' }));
+    const plan = await screen.findByRole('region', { name: 'Plan and payment' });
+    const field = await within(plan).findByLabelText('People allowed in the free trial');
+    await user.clear(field);
+    await user.type(field, '6');
+    await user.click(within(plan).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Atlas Studio can have 6 people in its free trial.')).toBeInTheDocument();
+    expect(within(plan).getByText('4 of 6')).toBeInTheDocument();
+    await user.click(await within(plan).findByRole('button', { name: 'Back to the usual 25' }));
+    expect(await within(plan).findByText('4 of 25')).toBeInTheDocument();
+  });
+
   it('shows how full the shared server is, and fills in suggested prices only when asked', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = await signIn('scotty@acme.com');
@@ -150,7 +165,13 @@ describe('console website', () => {
     expect(await screen.findByText('Shared server saved.')).toBeInTheDocument();
     let o = (await demoClientAction('overview', {})) as ConsoleOverview;
     expect(o.room.people).toBe(80);
-    expect(attention(o, null).some((a) => a.text.startsWith('The shared server is full'))).toBe(true);
+    const says = (people: number) => attention({ ...o, room: { ...o.room, people } }, null).find((a) => a.id === 'room');
+    expect(says(80)).toMatchObject({ level: 'normal', text: expect.stringMatching(/^The shared server is 86% full/) });
+    expect(says(60)).toMatchObject({ level: 'high', text: expect.stringMatching(/^The shared server is full/) });
+    expect(says(500)).toBeUndefined();
+    // Promised is not used: two trials of 25 on a server for 50.
+    expect(attention({ ...o, room: { ...o.room, people: 50, peopleGiven: 53, peopleUsed: 5 } }, null).find((a) => a.id === 'room'))
+      .toMatchObject({ level: 'normal', text: expect.stringMatching(/^The server is not full: 5 of 50 places are used/) });
     expect(o.plans.every((p) => p.prices === null)).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Use these prices' }));
     expect(await screen.findByText(/Prices saved/)).toBeInTheDocument();

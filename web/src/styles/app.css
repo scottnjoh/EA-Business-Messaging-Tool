@@ -995,6 +995,7 @@ html, body { overflow-x: hidden; }
 .con-setup { display: grid; gap: 6px; }
 .con-setup code { background: var(--cream-2); border-radius: 8px; padding: 8px 10px; overflow-wrap: anywhere; }
 .con .usage + .set-btns, .con .wait + .set-btns { margin-top: 20px; }
+.con-places { margin: 18px 0; }
 .con-payf { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
 .con-lane .btn-dark { background: var(--ink); color: #fff; }
 .con .of input[type=radio] { width: 18px; height: 18px; padding: 0; accent-color: var(--accent-deep); flex: none; margin: 2px 0 0; box-shadow: none; }

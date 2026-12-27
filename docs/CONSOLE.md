@@ -44,6 +44,14 @@ deleted after 90 days.
 - **The timed helpers:** when each last ran. A helper that hasn't run when it should have shows as
   *Look at this*.
 
+## Places and the size of the server
+
+*Plans and payments → Shared server* shows two numbers: the people really using EA Meet, and
+the places promised to clients. Only the first one fills the server; the console warns from
+80%. Places in a free trial can be changed for every trial at once (*Payments and
+registration → Free trial, most people*), or for one client on its own page. Fewer places never
+remove anyone: nobody new can join until there is room again.
+
 ## Clients that don't pay
 
 - **By hand:** *Deactivate* stops a client's people from sending messages, calling and

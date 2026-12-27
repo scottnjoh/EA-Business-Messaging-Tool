@@ -38,7 +38,7 @@ const base = { name: 'Nova Ltd', country: 'Cameroon', size: '11-50', plan: 'busi
 let nova, nina;
 
 test('only the owner can do any of it', async () => {
-  for (const a of ['overview', 'instances', 'client', 'onboard', 'resend', 'company', 'payment', 'paid', 'notes', 'rule', 'plan', 'settings']) assert.equal((await con(a, { id: owner.id }, zed)).status, 403, a);
+  for (const a of ['overview', 'instances', 'client', 'onboard', 'resend', 'company', 'payment', 'paid', 'notes', 'places', 'rule', 'plan', 'settings']) assert.equal((await con(a, { id: owner.id }, zed)).status, 403, a);
   assert.equal((await con('constructor')).status, 400);
   await assert.rejects(s.rpc(zed.token, 'platform_set_auto_pause', { on_: true, days: 1 }), /Only the platform owner/);
   await assert.rejects(s.rpc(zed.token, 'platform_record_payment', { co: owner.id, plan: 'company', people: 1, months: 3, amount: 0, reference: '' }), /not available/);
@@ -204,6 +204,31 @@ test('plans and settings can be changed from the console', async () => {
   const after = await ok('overview');
   assert.deepEqual([after.plans[0].prices[1], after.settings.currency, after.settings.auto_pause], [4, 'XAF', true]);
   assert.deepEqual([after.room.people, after.room.gb], [50, 200], 'what isn’t sent stays');
+});
+
+test('places in one client’s free trial, and what the server really holds', async () => {
+  await s.app.db.q('update app.platform_settings set trial_people = 25, signup_open = true');
+  const who = await s.person('tom@trial.com', 'Tom Trial');
+  const ws = await s.rpc(who.token, 'create_company', { company_name: 'Trial Ltd', country: 'Cameroon', size: '1-10', plan: 'company' });
+  const id = (await s.app.db.one('select company_id as id from public.workspaces where id = $1', [ws])).id;
+  const [was, before] = [await client(id), (await ok('overview')).room];
+  assert.equal(was.people_limit, 25);
+  await ok('places', { id, people: 2 });
+  const after = (await ok('overview')).room;
+  assert.deepEqual([(await client(id)).people_limit, (await ok('client', { id })).trial_people], [2, 2]);
+  assert.deepEqual([after.people_given, after.people_used], [before.people_given - 23, before.people_used], 'promised places change, people don’t');
+  const invite = (email) => s.call('POST', '/api/invite', { token: who.token, json: { workspaceId: ws, email } });
+  assert.equal((await invite('one@trial.com')).status, 200);
+  const full = await invite('two@trial.com');
+  assert.match(full.body.error, /covers 2 people/);
+  await ok('places', { id, people: 1 });
+  assert.equal((await client(id)).people, 2, 'nobody is removed');
+  await ok('places', { id, people: null });
+  assert.equal((await client(id)).people_limit, 25);
+  for (const people of [0, -1, 2.5, 'x', 1e9]) assert.equal((await con('places', { id, people })).status, 400, String(people));
+  await ok('payment', { id, plan: 'company', people: 4, months: 1, amount: 0, reference: 'gift' });
+  assert.equal((await con('places', { id, people: 50 })).status, 409, 'paid places follow the payment');
+  assert.equal((await con('places', { id: (await ok('overview')).clients.find((c) => c.house).id, people: 5 })).status, 409);
 });
 
 test('the version comes from Git’s own files', () => {

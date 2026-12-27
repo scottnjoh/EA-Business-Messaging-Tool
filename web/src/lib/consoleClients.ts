@@ -75,8 +75,8 @@ export interface ConsoleOverview {
   settings: ConsoleSettings;
   plans: Plan[];
   system: ServerState;
-  /** What the shared server has room for, and what clients were given. */
-  room: { people: number; gb: number; peopleGiven: number; gbGiven: number };
+  /** What the shared server has room for, the places promised to clients, and the people who are really there. */
+  room: { people: number; gb: number; peopleGiven: number; peopleUsed: number; gbGiven: number };
 }
 
 /** An online version of EA Meet, as it answered just now. up = null: it has no address yet. */
@@ -99,6 +99,8 @@ export interface ClientDetail {
   days: Day[];
   /** Where this client's files are kept at Wasabi. Empty until its first file; null without Wasabi. */
   bucket?: string | null;
+  /** Places in its free trial, when it isn't the usual number. */
+  trialPeople?: number | null;
 }
 
 export interface NewClient {
@@ -131,8 +133,11 @@ export function attention(o: ConsoleOverview, instances: Instance[] | null, now 
   if (memory.free / memory.total < 0.08) add('high', 'memory', 'The server is short of memory.');
   if (o.system.bucket?.waiting) add('high', 'bucket', `${o.system.bucket.waiting} shared ${o.system.bucket.waiting === 1 ? 'file is' : 'files are'} not at Wasabi yet. Check the storage key.`);
   if (lastBackup && now - new Date(lastBackup).getTime() > 1.5 * DAY) add('high', 'backup', `The last backup is from ${new Date(lastBackup).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. There should be one every night.`);
-  const full = Math.max(o.room.peopleGiven / o.room.people, o.room.gbGiven / o.room.gb);
-  if (full >= 0.8) add(full >= 1 ? 'high' : 'normal', 'room', full >= 1 ? 'The shared server is full. Make it bigger before you add clients.' : `The shared server is ${Math.round(full * 100)}% given out. Plan a bigger one.`, { page: 'plans' });
+  // Files at Wasabi take no room here. Promised places cost nothing until people come, so only real people make it full.
+  const { people, peopleGiven, peopleUsed, gb, gbGiven } = o.room;
+  const full = Math.max(peopleUsed / people, o.system.bucket ? 0 : gbGiven / gb);
+  if (full >= 0.8) add(full >= 1 ? 'high' : 'normal', 'room', full >= 1 ? 'The shared server is full. Make it bigger before you add clients.' : `The shared server is ${Math.round(full * 100)}% full. Plan a bigger one.`, { page: 'plans' });
+  else if (peopleGiven > people) add('normal', 'room', `The server is not full: ${peopleUsed} of ${people} places are used. But clients were promised ${peopleGiven}. Give free trials fewer places, or raise the room for people.`, { page: 'plans' });
   if (mail === 'none') add('high', 'mail', 'Email is not set up, so nobody can be invited.');
   for (const c of o.clients) {
     if (c.house) continue;
@@ -186,6 +191,7 @@ function seed() {
     plans: DEMO_PLANS(),
     orders: { kribi: [demoOrder(3, {})], mbalmayo: [demoOrder(2, { people: 45, months: 6, amount: 567000, unitPrice: 94500, paidUntil: at(5) })], savane: [demoOrder(1, { paidUntil: at(-4) })] } as Record<string, Order[]>,
     invited: {} as Record<string, string[]>,
+    places: {} as Record<string, number | null>,
   };
 }
 let store = seed();
@@ -218,8 +224,8 @@ export async function demoClientAction(action: string, b: Record<string, unknown
       return structuredClone({
         clients: store.clients, settings: store.settings, plans: store.plans, days: demoDays(70),
         room: store.clients.filter((x) => x.state === 'active' || x.state === 'trial').reduce(
-          (r, x) => ({ ...r, peopleGiven: r.peopleGiven + (x.peopleLimit ?? x.people), gbGiven: r.gbGiven + (x.storageGb ?? 0) }),
-          { people: store.settings.serverPeople ?? 50, gb: store.settings.serverGb ?? 30, peopleGiven: 0, gbGiven: 0 }),
+          (r, x) => ({ ...r, peopleGiven: r.peopleGiven + (x.peopleLimit ?? x.people), peopleUsed: r.peopleUsed + x.people, gbGiven: r.gbGiven + (x.storageGb ?? 0) }),
+          { people: store.settings.serverPeople ?? 50, gb: store.settings.serverGb ?? 30, peopleGiven: 0, peopleUsed: 0, gbGiven: 0 }),
         system: { memory: { total: 2.1e9, free: 9e8 }, disk: { total: 5.5e10, free: 3.9e10 }, database: 6.2e7, load: 0.2, cpus: 1, startedAt: at(-3), lastBackup: at(-0.4), bucket: { name: 'ea-meet', bytes: 6.2e9, waiting: 0, buckets: 7 }, mail: 'mailersend', relay: true, connections: 23, people: 19, calls: 2 },
       });
     case 'agents': return demoAgents(b.id as string | undefined);
@@ -232,7 +238,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
       if (!c) throw new Error('That company no longer exists.');
       const invited = store.invited[c.id] ?? [];
       const people = Array.from({ length: Math.max(1, c.people - invited.length) }, (_, i) => ({ id: `${c.id}-${i}`, name: i ? `Colleague ${i}` : c.contactName ?? 'Admin', email: i ? `person${i}@${c.id}.example` : c.contact ?? '', admin: i === 0, joined: c.setup.adminIn, lastDay: c.setup.adminIn && c.lastDay ? new Date(new Date(c.lastDay).getTime() - (i % 9) * DAY).toISOString().slice(0, 10) : null }));
-      return structuredClone({ bucket: `ea-meet-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-1f2e3d4c`, people: [...people, ...invited.map((e) => ({ id: e, name: e.split('@')[0], email: e, admin: false, joined: false, lastDay: null }))], orders: [...(c.openOrder ? [c.openOrder] : []), ...(store.orders[c.id] ?? [])], days: demoDays(c.active30).map((d) => (c.lastDay && d.day <= c.lastDay ? d : { ...d, people: 0, messages: 0, calls: 0 })) });
+      return structuredClone({ trialPeople: store.places[c.id] ?? null, bucket: `ea-meet-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-1f2e3d4c`, people: [...people, ...invited.map((e) => ({ id: e, name: e.split('@')[0], email: e, admin: false, joined: false, lastDay: null }))], orders: [...(c.openOrder ? [c.openOrder] : []), ...(store.orders[c.id] ?? [])], days: demoDays(c.active30).map((d) => (c.lastDay && d.day <= c.lastDay ? d : { ...d, people: 0, messages: 0, calls: 0 })) });
     }
     case 'onboard': {
       const n = b as unknown as NewClient;
@@ -267,6 +273,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
     }
     case 'seller': Object.assign(store.settings, { seller: camel(b.seller), vatRate: b.vatRate }); return { ok: true };
     case 'notes': if (c) c.notes = String(b.notes); return { ok: true };
+    case 'places': { const x = need(); store.places[x.id] = b.people as number | null; x.peopleLimit = (b.people as number | null) ?? store.settings.trialPeople; return { ok: true }; }
     case 'resend': return { ok: true };
     case 'rule': Object.assign(store.settings, { autoPause: b.on, graceDays: b.days }); return { ok: true };
     case 'plan': { const p = b.plan as Record<string, unknown>; Object.assign(plan(p.id), { name: p.name, summary: p.summary, prices: p.prices, minPeople: p.min_people, maxPeople: p.max_people, storageGb: p.storage_gb, listed: p.listed }); return { ok: true }; }

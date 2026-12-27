@@ -31,7 +31,7 @@ export function OnboardPage({ o, go, onDone }: { o: ConsoleOverview; go: Go; onD
   const users = Number(f.size) || 1;
   const plans = o.plans.filter((p) => p.listed !== false);
   const plan = sizeFor(plans, users, f.plan);
-  const left = o.room.people - o.room.peopleGiven;
+  const left = o.room.people - o.room.peopleUsed;
   const colleagues = [...new Set(f.colleagues.split(/[\s,;<>]+/).filter(Boolean).map((x) => x.toLowerCase()))].filter((x) => x !== f.adminEmail.trim().toLowerCase());
   const total = 1 + colleagues.length;
   const payment = f.paid ? readPayment(f, 1, plan) : null;

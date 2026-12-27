@@ -108,7 +108,7 @@ export const frenchTemplates = ({ layout: base, plain, money: amount, waysToPay 
       subject: 'Trois gestes pour bien commencer avec EA Meet',
       ...layout({
         heading: 'Trois gestes pour bien commencer',
-        lines: [`${plain(company)} est sur EA Meet. Aujourd’hui, faites seulement ceci :`, '1. Invitez trois collègues.', '2. Créez un canal pour un projet en cours.', '3. Déposez-y le fichier que tout le monde demande.', 'Une question ? Répondez à cet e-mail, une personne vous lit.'],
+        lines: [`${plain(company)} est sur EA Meet. Aujourd’hui, faites seulement ceci :`, '1. Invitez vos collègues.', '2. Créez un canal pour un projet en cours.', '3. Déposez-y le fichier que tout le monde demande.', 'Une question ? Répondez à cet e-mail, une personne vous lit.'],
         button: 'Ouvrir EA Meet',
         link,
         footer: `Vous recevez au plus trois de ces e-mails autour de votre essai gratuit. Pour ne plus en recevoir : ${stop}`,

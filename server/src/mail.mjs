@@ -157,7 +157,7 @@ const english = {
     subject: 'Three steps to start well with EA Meet',
     ...layout({
       heading: 'Three steps to start well',
-      lines: [`${plain(company)} is on EA Meet. Today, do only this:`, '1. Invite three colleagues.', '2. Create a channel for a project you are working on.', '3. Put in it the file everyone keeps asking for.', 'A question? Reply to this email. A person reads it.'],
+      lines: [`${plain(company)} is on EA Meet. Today, do only this:`, '1. Invite your colleagues.', '2. Create a channel for a project you are working on.', '3. Put in it the file everyone keeps asking for.', 'A question? Reply to this email. A person reads it.'],
       button: 'Open EA Meet',
       link,
       footer: `You get up to three of these emails around your free trial. To stop them: ${stop}`,

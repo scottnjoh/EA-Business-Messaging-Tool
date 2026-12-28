@@ -98,9 +98,16 @@ test('call signalling: members of a live call only, with the sender set by the s
   await none(lb, (e) => e.k === 'signal', 100);
   // Not in the room: can't send into it.
   assert.equal((await s.call('POST', '/api/realtime/call-signal', { token: cat.token, json: { cid: lc.cid, callId: call, m: { kind: 'bye' } } })).status, 409);
-  // Closing the app takes you out of the room.
+  // Hanging up: the others are told that you are gone, so they don't wait for you to come back.
+  const alone = (after) => la.next((e) => e.k === 'peers' && e.call === call && e.ids.length === 1 && la.events.indexOf(e) > la.events.indexOf(after));
+  assert.equal((await s.call('POST', '/api/realtime/call-leave', { token: ben.token, json: { cid: lb.cid, callId: call } })).status, 200);
+  const left = await alone(got);
+  assert.deepEqual(left.gone, [ben.id]);
+  assert.equal((await join(ben, lb)).status, 200);
+  await la.next((e) => e.k === 'peers' && e.ids.length === 2 && la.events.indexOf(e) > la.events.indexOf(left));
+  // A lost connection takes you out of the room too, but you may be back in a moment.
   lb.close();
-  await la.next((e) => e.k === 'peers' && e.call === call && e.ids.length === 1 && la.events.indexOf(e) > la.events.indexOf(got));
+  assert.equal((await alone(left)).gone, undefined);
   await la.next((e) => e.k === 'presence' && e.userId === ben.id && e.status === 'offline');
   lb = await s.live(ben.token);
   // Once the call has ended, its channel is closed to everyone.

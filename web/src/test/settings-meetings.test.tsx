@@ -144,8 +144,10 @@ describe('screens', () => {
     await user.click(screen.getByRole('radio', { name: /Larger/ }));
     expect(getPrefs().textSize).toBe('larger');
     await user.click(within(nav).getByRole('button', { name: /Notifications/ }));
-    await user.click(screen.getByRole('switch', { name: /Play sounds/ }));
+    await user.click(screen.getByRole('switch', { name: /Play sounds for new/ }));
     expect(getPrefs().sounds).toBe(false);
+    await user.click(screen.getByRole('switch', { name: /during calls/ }));
+    expect(getPrefs().callSounds).toBe(false);
     // Workspace: Scotty is the admin, so he can make Amara an admin and invite people.
     await user.click(within(nav).getByRole('button', { name: /Workspace/ }));
     await user.selectOptions(await screen.findByLabelText('Role for Amara Okafor'), 'admin');

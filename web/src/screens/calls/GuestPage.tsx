@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { backend } from '../../lib/backend';
+import { useCallSounds } from '../../lib/callSounds';
 import { callClock, mediaControls, useNow } from '../../lib/calls';
 import { plural } from '../../lib/chatRules';
 import { errText } from '../../lib/format';
 import { meetingWhen } from '../../lib/meetings';
+import { getPrefs } from '../../lib/prefs';
 import { linkIsDead } from '../../lib/serverGuests';
+import { allowSounds, play } from '../../lib/sounds';
 import type { CallPerson, GuestLook, GuestStatus, GuestVisit, MediaSession, MediaState } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
 import { AuthLayout, Field } from '../AuthLayout';
@@ -32,6 +35,13 @@ function Visit({ token }: { token: string }) {
   const [visit, setVisit] = useState<GuestVisit | null>(() => backend.guests.resume(token));
   const [status, setStatus] = useState<GuestStatus | null>(null);
   const state = status?.state ?? 'waiting';
+
+  useEffect(allowSounds, []);
+  const wasIn = useRef(false);
+  useEffect(() => {
+    if (wasIn.current && state !== 'in' && getPrefs().callSounds) play('hangup', { inCall: true });
+    wasIn.current = state === 'in';
+  }, [state]);
 
   // Follow what happens to the request, and to the call.
   useEffect(() => {
@@ -156,6 +166,8 @@ function GuestCall({ visit, status, onLeave }: { visit: GuestVisit; status: Gues
       session.current = null;
     };
   }, [visit, tries]);
+
+  useCallSounds({ callId: visit.id, meId: visit.id, media, muted, speaker, calling: false });
 
   // Someone who just left is still on screen for a moment: keep their name.
   const known = useRef(new Map<string, CallPerson>());

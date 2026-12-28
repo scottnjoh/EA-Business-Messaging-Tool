@@ -11,6 +11,7 @@ import { appInFront, incomingCallAttention, showDesktopAlert } from './desktop';
 import { useLater } from './later';
 import { meetingIsOn, useMeetings } from './meetings';
 import { getPrefs } from './prefs';
+import { play } from './sounds';
 import type { Conversation, Message, Profile } from './types';
 
 export interface FeedItem {
@@ -113,29 +114,6 @@ export function useNotificationFeed() {
   return { items, unseen, seenAt, markSeen };
 }
 
-/** A short two-note chime (no audio files needed). */
-export function chime() {
-  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AC) return;
-  try {
-    const ctx = new AC();
-    [0, 0.12].forEach((at, i) => {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.frequency.value = i ? 1046 : 784;
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + at);
-      g.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + at + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.25);
-      o.connect(g).connect(ctx.destination);
-      o.start(ctx.currentTime + at);
-      o.stop(ctx.currentTime + at + 0.27);
-    });
-    window.setTimeout(() => void ctx.close(), 600);
-  } catch {
-    /* sound is optional */
-  }
-}
-
 function desktopAlert(title: string, body: string, tag: string, onClick: () => void) {
   // The desktop app shows a Windows alert; a browser uses its own alerts, as before.
   if (showDesktopAlert(title, body, onClick)) return;
@@ -172,7 +150,7 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
       return;
     }
     const prefs = getPrefs();
-    let sound = false;
+    let sound: 'msg' | 'mention' | null = null;
     for (const m of all) {
       if (seen.current.has(m.id)) continue;
       seen.current.add(m.id);
@@ -180,14 +158,14 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
       if (!c || !shouldAlert(m, c, me, prefs.notify)) continue;
       const looking = appInFront() && chat.activeId === c.id;
       if (looking) continue;
-      sound = true;
+      sound = sound === 'mention' || mentionsMe(m.body, me) ? 'mention' : 'msg';
       if (!appInFront()) {
         const who = people.find((p) => p.id === m.authorId)?.fullName ?? 'Someone';
         const where = c.kind === 'dm' ? who : `${who} in ${c.kind === 'channel' ? '#' : ''}${conversationTitle(c, me.id, people)}`;
         desktopAlert(where, messagePreview(m), `msg-${c.id}`, () => openRef.current(c.id));
       }
     }
-    if (sound && prefs.sounds) chime();
+    if (sound && prefs.sounds) play(sound);
   }, [chat.messages, chat.ready, chat.conversations, chat.activeId, me, people]);
 
   // Incoming calls while EA Meet is in the background (the ring card shows when it's in front).
@@ -211,7 +189,7 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
     const fresh = (waiting ?? []).filter((g) => !asked.current.has(g.id));
     if (!fresh.length) return;
     fresh.forEach((g) => asked.current.add(g.id));
-    if (getPrefs().sounds) chime();
+    if (getPrefs().callSounds) play('lobby', { inCall: true });
     if (!appInFront()) desktopAlert(`${fresh[0].name} wants to join the call`, 'Open EA Meet to let them in.', `guest-${fresh[0].id}`, () => {});
   }, [waiting]);
 
@@ -226,7 +204,7 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
         if (m.cancelledAt || start - now > 5 * 6e4 || start - now < -60_000 || sessionStorage.getItem(key)) continue;
         sessionStorage.setItem(key, '1');
         if (getPrefs().notify === 'none') continue;
-        if (getPrefs().sounds) chime();
+        if (getPrefs().sounds) play('soon');
         desktopAlert(m.title, 'Starts in 5 minutes. Click to open.', `meet-${m.id}`, () => openRef.current(m.conversationId));
       }
     };
@@ -247,7 +225,7 @@ export function AlertsWatcher({ onOpenConversation }: { onOpenConversation(id: s
         if (at > now || now - at > 864e5 || localStorage.getItem(key)) continue;
         localStorage.setItem(key, '1');
         if (getPrefs().notify === 'none') continue;
-        if (getPrefs().sounds) chime();
+        if (getPrefs().sounds) play('msg');
         const who = m.authorId === me.id ? 'you' : people.find((p) => p.id === m.authorId)?.fullName ?? 'someone';
         desktopAlert(`Reminder: message from ${who}`, messagePreview(m), `remind-${m.id}`, () => openRef.current(m.conversationId, m.id));
       }

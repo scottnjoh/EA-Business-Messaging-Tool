@@ -46,17 +46,18 @@ export function createHub(db, log = () => {}) {
       log('presence', e.message);
     }
   };
-  const tellPeers = (callId) => {
+  /** "gone" tells the others to hang up on someone at once, instead of waiting for them to come back. */
+  const tellPeers = (callId, gone) => {
     const room = rooms.get(callId);
     if (!room) return;
     const ids = [...new Set(room.values())];
-    for (const cid of room.keys()) write(conns.get(cid), { k: 'peers', call: callId, ids });
+    for (const cid of room.keys()) write(conns.get(cid), { k: 'peers', call: callId, ids, ...(gone && !ids.includes(gone) ? { gone: [gone] } : {}) });
   };
-  const leaveRoom = (cid, callId) => {
+  const leaveRoom = (cid, callId, gone) => {
     const room = rooms.get(callId);
     if (!room?.delete(cid)) return;
     if (!room.size) rooms.delete(callId);
-    else tellPeers(callId);
+    else tellPeers(callId, gone);
   };
   const close = (cid) => {
     const c = conns.get(cid);
@@ -68,14 +69,13 @@ export function createHub(db, log = () => {}) {
     for (const callId of [...rooms.keys()]) leaveRoom(cid, callId);
     void tellPresence(c.userId);
   };
-  /** Takes someone out of a call at once; "gone" tells the others to hang up on them. */
+  /** Takes someone out of a call at once. */
   const kick = (userId, callId) => {
     const room = rooms.get(callId);
     if (!room || ![...room.values()].includes(userId)) return;
     for (const [cid, uid] of [...room]) if (uid === userId) room.delete(cid);
-    const ids = [...new Set(room.values())];
-    for (const cid of room.keys()) write(conns.get(cid), { k: 'peers', call: callId, ids, gone: [userId] });
     if (!room.size) rooms.delete(callId);
+    else tellPeers(callId, userId);
   };
   const enterCall = (user, cid, callId) => {
     own(user, cid);
@@ -173,7 +173,7 @@ export function createHub(db, log = () => {}) {
     enterCall,
     guests: () => [...new Set([...conns.values()].filter((c) => c.guest).map((c) => c.userId))],
     leaveCall(user, cid, callId) {
-      if (conns.get(cid)?.userId === user.id) leaveRoom(cid, callId);
+      if (conns.get(cid)?.userId === user.id) leaveRoom(cid, callId, user.id);
     },
     /** Passes a signalling message to the others in the call (or only to the one it is for). */
     signal(user, cid, callId, m) {

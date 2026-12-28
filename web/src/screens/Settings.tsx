@@ -234,6 +234,7 @@ function NotificationSettings() {
       <Card title="Sounds">
         <div className="toggles one">
           <Toggle icon="music" label="Play sounds for new messages and incoming calls" on={prefs.sounds} onChange={(v) => setPrefs({ sounds: v })} />
+          <Toggle icon="phone" label="Play sounds during calls, such as when someone joins or leaves" on={prefs.callSounds} onChange={(v) => setPrefs({ callSounds: v })} />
         </div>
       </Card>
       <Card title={`Muted chats · ${muted.length}`} note="Mute a chat from its details panel.">

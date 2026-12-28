@@ -19,6 +19,21 @@ Open EA Meet in two browsers (or on your phone), signed in as two people.
 - Press **Share screen** to share a screen, window or tab (computers only; phones can
   watch). It is only offered where the group's or channel's "Screen sharing" setting is on.
 
+## What you hear
+
+| Moment | Sound |
+|---|---|
+| You call someone | Two soft taps, until they answer |
+| Call picked up, a guest is waiting | A round, rising tone |
+| Someone joins, leaves, or raises a hand | Two or three taps of wood |
+| Your microphone goes off or on | One tap |
+| The call ends | Three falling taps |
+| Another call comes in during a call | Two taps every 5 seconds, not the full ringtone |
+
+People who were already there when you came in make no sound. **Speaker** off silences these
+too, and **Settings → Notifications → Sounds** turns them off for good. The sounds are lists of
+notes in `web/src/lib/sounds.ts`; when each one plays is in `web/src/lib/callSounds.ts`.
+
 ## Your computer's sound
 
 Sharing your screen never shares your computer's sound by itself. While you share, press

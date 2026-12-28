@@ -3,7 +3,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
 import { callClock, callLength, useCalls, useNow } from '../../lib/calls';
+import { useCallSounds } from '../../lib/callSounds';
 import { conversationTitle, dayLabel, plural, timeLabel } from '../../lib/chatRules';
+import { allowSounds, ringOn } from '../../lib/sounds';
 import type { Call, CallNote, CallPerson, Conversation, LiveParticipant, Profile } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
@@ -387,39 +389,23 @@ export function StartCallModal({ onClose }: { onClose(): void }) {
   );
 }
 
-/** Plays a soft two-tone ring while mounted (silently does nothing if the browser blocks sound). */
-function useRingtone() {
+/** Rings while mounted: the ringtone, or a softer sound when you're already in a call. */
+function useRingtone(inCall: boolean) {
   useEffect(() => {
-    if (!getPrefs().sounds) return; // Settings -> Notifications -> Sounds
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AC) return;
-    let ctx: AudioContext | null = null;
-    try {
-      ctx = new AC();
-    } catch {
-      return;
-    }
-    const beep = () => {
-      if (!ctx) return;
-      [0, 0.45].forEach((offset, i) => {
-        const o = ctx!.createOscillator();
-        const g = ctx!.createGain();
-        o.frequency.value = i ? 660 : 880;
-        g.gain.setValueAtTime(0.0001, ctx!.currentTime + offset);
-        g.gain.exponentialRampToValueAtTime(0.12, ctx!.currentTime + offset + 0.05);
-        g.gain.exponentialRampToValueAtTime(0.0001, ctx!.currentTime + offset + 0.4);
-        o.connect(g).connect(ctx!.destination);
-        o.start(ctx!.currentTime + offset);
-        o.stop(ctx!.currentTime + offset + 0.42);
-      });
-    };
-    beep();
-    const t = window.setInterval(beep, 2200);
-    return () => {
-      window.clearInterval(t);
-      void ctx?.close();
-    };
-  }, []);
+    if (getPrefs().sounds) return ringOn(inCall ? 'second' : 'ring', { inCall }); // Settings -> Notifications -> Sounds
+  }, [inCall]);
+}
+
+/** The sounds of the call you're in, wherever you are in the app. */
+export function CallSounds() {
+  const calls = useCalls();
+  const { me } = useAuth();
+  useEffect(allowSounds, []);
+  useCallSounds({
+    callId: calls.current?.callId ?? null, meId: me?.id ?? '', media: calls.media, muted: calls.muted, speaker: calls.speaker,
+    calling: !!calls.currentCall?.participants.some((p) => p.state === 'ringing' && p.userId !== me?.id),
+  });
+  return null;
 }
 
 /** Incoming call: a card on desktop (NEW) and the design's full-screen m-incoming on phones. */
@@ -427,7 +413,7 @@ export function IncomingCall({ call, onOpenConversation }: { call: Call; onOpenC
   const calls = useCalls();
   const chat = useChat();
   const { people, me } = useAuth();
-  useRingtone();
+  useRingtone(!!calls.current);
   const caller = people.find((p) => p.id === (call.participants.find((p) => p.userId === me?.id)?.invitedBy ?? call.startedBy));
   const conv = chat.conversations.find((c) => c.id === call.conversationId);
   const where = conv && conv.kind !== 'dm' ? callTitle(conv, me?.id ?? '', people) : null;

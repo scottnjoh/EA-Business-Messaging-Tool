@@ -12,6 +12,8 @@ export interface Prefs {
   notify: NotifyLevel;
   /** Message sound and ringtone. */
   sounds: boolean;
+  /** Sounds during a call: picked up, someone joins or leaves, a guest waits, hung up… */
+  callSounds: boolean;
   /** Chosen microphone and speaker (device ids); empty = the system default. */
   micId: string;
   /** Camera for video calls ('' = the browser's default). */
@@ -30,7 +32,7 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
-  notify: 'mentions', sounds: true, micId: '', camId: '', speakerId: '', blur: false, joinMuted: false, miniCall: true, textSize: 'normal', reduceMotion: false, enterSends: true,
+  notify: 'mentions', sounds: true, callSounds: true, micId: '', camId: '', speakerId: '', blur: false, joinMuted: false, miniCall: true, textSize: 'normal', reduceMotion: false, enterSends: true,
 };
 
 const KEY = 'parley.prefs.v1';
@@ -40,7 +42,9 @@ let cache: Prefs | null = null;
 export function getPrefs(): Prefs {
   if (cache) return cache;
   try {
-    cache = { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>) };
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Prefs>;
+    // Whoever had turned the other sounds off gets no new ones.
+    cache = { ...DEFAULT_PREFS, callSounds: saved.sounds ?? true, ...saved };
   } catch {
     cache = { ...DEFAULT_PREFS };
   }

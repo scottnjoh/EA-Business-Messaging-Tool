@@ -11,6 +11,7 @@ import { Icon } from '../../ui/Icon';
 import { AuthLayout, Field } from '../AuthLayout';
 import { LegalLine } from '../site/Legal';
 import { CallNotices, CallTiles, HandsUp, MediaButtons, PeopleRow, QUALITY, SharedScreen } from './CallParts';
+import { FloatButton, FloatingCall } from './FloatingCall';
 
 /** Joining a call by link, without an account: type a name, wait to be let in, and talk. */
 
@@ -167,10 +168,11 @@ function GuestCall({ visit, status, onLeave }: { visit: GuestVisit; status: Gues
   const clock = <span className="chip rec" role="timer" aria-label="Call length">{status.startedAt ? callClock(status.startedAt, now) : '0:00'}</span>;
   return (
     <div className="guest-call">
+      <FloatingCall on={on} tiles={tiles} meId={visit.id} person={person} title="EA Meet call" startedAt={status.startedAt} onEnd={onLeave} />
       <main className="stage" aria-label="Call">
         {media?.screen ? (
           <>
-            <PeopleRow tiles={tiles} meId={visit.id} person={person} hands={hands} presenter={media.screen.userId}>{clock}</PeopleRow>
+            <PeopleRow tiles={tiles} meId={visit.id} person={person} hands={hands} presenter={media.screen.userId}>{clock}<FloatButton /></PeopleRow>
             <SharedScreen on={on} meId={visit.id} people={[...known.current.values()]} />
           </>
         ) : (
@@ -182,6 +184,8 @@ function GuestCall({ visit, status, onLeave }: { visit: GuestVisit; status: Gues
               </div>
               {clock}
               <span className={`chip q-${quality}`} role="status">{QUALITY[quality]}</span>
+              <div style={{ flex: 1 }} />
+              <FloatButton />
             </div>
             {media?.micError ? <p className="call-warn" role="alert"><Icon name="micoff" size={15} />{media.micError}</p> : null}
             <CallNotices on={on} />

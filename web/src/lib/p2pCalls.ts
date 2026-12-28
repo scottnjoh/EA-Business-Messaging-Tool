@@ -353,6 +353,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     audio.autoplay = true;
     audio.muted = !speaker;
     box.appendChild(audio);
+    // A pause key on the keyboard, or another program taking the speaker, may pause it: a call goes on.
+    audio.addEventListener('pause', () => window.setTimeout(() => { if (peers.get(id)?.audio === audio && audio.paused) playAll(); }, 300));
     if (speakerId) (audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }).setSinkId?.(speakerId).catch(() => {});
     const p: Peer = {
       pc, since: Date.now(), localTypes: {}, iceErrors: [], remoteCands: 0, sid: theirSid, goneTimer: 0, polite: userId > id, makingOffer: false, ignoreOffer: false, queue: Promise.resolve(), audio, streams: new Map(), senders: {},
@@ -552,6 +554,16 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     else wakeLevel();
   };
   document.addEventListener('visibilitychange', back);
+  // The chosen speaker or headset was unplugged: carry on with the computer's own.
+  const devices = navigator.mediaDevices as MediaDevices | undefined;
+  const speakersChanged = async () => {
+    const all = await devices!.enumerateDevices().catch(() => []);
+    if (left || !all.length) return;
+    const id = all.some((d) => d.kind === 'audiooutput' && d.deviceId === speakerId) ? speakerId : '';
+    for (const p of peers.values()) await (p.audio as HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }).setSinkId?.(id).catch(() => {});
+    if (!left) playAll();
+  };
+  devices?.addEventListener?.('devicechange', speakersChanged);
   window.addEventListener('pagehide', report); // the page was closed during the call
 
   await sig.join((ids, gone = []) => {
@@ -750,6 +762,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       left = true;
       window.clearInterval(lineTimer);
       document.removeEventListener('visibilitychange', back);
+      devices?.removeEventListener?.('devicechange', speakersChanged);
       send({ kind: 'bye' });
       sig.leave();
       for (const id of [...peers.keys()]) removePeer(id);

@@ -39,6 +39,20 @@ export function routeExternalLinks(): void {
 // ---------------------------------------------------------------- Is EA Meet in front?
 
 let windowFocused = true;
+const frontSubs = new Set<(front: boolean) => void>();
+
+function setFocused(f: boolean) {
+  if (f === windowFocused) return;
+  windowFocused = f;
+  frontSubs.forEach((s) => s(f));
+}
+
+/** Desktop app: says when its window comes to the front, or no longer is (also minimised or in the tray). */
+export function onFrontChange(f: (front: boolean) => void): () => void {
+  frontSubs.add(f);
+  if (!windowFocused) f(false);
+  return () => frontSubs.delete(f);
+}
 
 /**
  * Is the person looking at EA Meet right now? A browser tab counts while it's visible.
@@ -53,12 +67,22 @@ export function appInFront(): boolean {
 async function trackFocus() {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');
   const win = getCurrentWindow();
-  const ask = () => quiet(win.isFocused().then((f) => (windowFocused = f)));
+  const ask = () => quiet(win.isFocused().then(setFocused));
   ask();
-  await win.onFocusChanged(({ payload }) => (windowFocused = payload));
+  await win.onFocusChanged(({ payload }) => setFocused(payload));
   window.addEventListener('focus', ask);
   window.addEventListener('blur', ask);
   document.addEventListener('visibilitychange', ask);
+}
+
+/** Opens or closes the small call window that stays on top of other programs. */
+export function callWindow(open: boolean): void {
+  if (inDesktopApp()) quiet(shell(open ? 'show_call_window' : 'hide_call_window'));
+}
+
+/** Brings the EA Meet window to the front. */
+export function showEaMeet(): void {
+  if (inDesktopApp()) quiet(shell('show_window'));
 }
 
 // ---------------------------------------------------------------- Windows alerts
@@ -242,6 +266,7 @@ async function watchTray() {
 export function startDesktop(): void {
   if (!inDesktopApp()) return;
   quiet(trackFocus());
+  callWindow(false); // left over when the page was loaded again during a call
   quiet(watchLinks());
   quiet(watchTray());
   quiet(shell('set_language', { lang })); // the tray menu and the Save window

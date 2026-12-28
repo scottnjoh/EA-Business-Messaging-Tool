@@ -11,6 +11,7 @@ import { RichText } from '../../ui/RichText';
 import { Composer } from '../chat/Composer';
 import { Modal, PeoplePicker } from '../chat/Groups';
 import { BlurButton, CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, SharedScreen, Signs, Wave } from './CallParts';
+import { FloatButton, FloatingCall } from './FloatingCall';
 import { GuestLink, RemoveGuest, guestPerson } from './Guests';
 
 /** "#product-launch huddle", "Q1 Launch Squad huddle" or the other person's name. */
@@ -67,6 +68,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
           <>
             <PeopleRow tiles={tiles} meId={meId} person={person} hands={hands} presenter={screen.userId}>
               <span className="chip rec" role="timer" aria-label="Call length">{call ? callClock(call.startedAt, now) : '0:00'}</span>
+              <FloatButton />
               <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /></button>
             </PeopleRow>
             <SharedScreen on={calls} meId={meId} people={everyone} />
@@ -82,6 +84,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
             <span className="chip" title="Audio, video and screens are encrypted between the browsers in the call"><Icon name="shield" size={13} /> Encrypted</span>
             <span className={`chip q-${quality}`} role="status">{QUALITY[quality]}</span>
             <div style={{ flex: 1 }} />
+            <FloatButton />
             <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /> Back to chat</button>
           </div>
           {calls.media?.micError ? <p className="call-warn" role="alert"><Icon name="micoff" size={15} />{calls.media.micError}</p> : null}
@@ -479,6 +482,13 @@ export function IncomingCall({ call, onOpenConversation }: { call: Call; onOpenC
       </div>
     </div>
   );
+}
+
+/** The small window that keeps your call on top of other programs. */
+export function CallOnTop({ onOpen }: { onOpen(): void }) {
+  const { calls, meId, call, person, tiles, title } = useCallView();
+  if (!calls.current) return null;
+  return <FloatingCall key={calls.current.callId} on={calls} tiles={tiles} meId={meId} person={person} title={title} startedAt={call?.startedAt ?? null} onEnd={() => void calls.leave()} onOpen={onOpen} />;
 }
 
 /** The design's "Live in #product-launch" bar in the sidebar, while you're in a call. */

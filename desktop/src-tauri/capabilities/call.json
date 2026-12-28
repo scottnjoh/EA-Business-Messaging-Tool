@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "call",
+  "description": "The small window shown on top of other programs during a call may only be dragged. Everything else goes through the EA Meet window.",
+  "windows": ["call"],
+  "permissions": ["core:window:allow-start-dragging"]
+}

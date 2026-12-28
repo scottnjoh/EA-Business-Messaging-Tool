@@ -11,7 +11,7 @@ import { MobileChat, MobileHome } from './chat/Mobile';
 import { BrowseModal, CreateGroupModal, MobileNewGroup } from './chat/Groups';
 import { FilesPage, MobileFiles } from './chat/Files';
 import { useCalls } from '../lib/calls';
-import { CallEndedNotes, CallStage, CallsPage, IncomingCall, LiveBar, MobileCall, MobileCalls, MobileReturnBar, StartCallModal } from './calls/Calls';
+import { CallEndedNotes, CallOnTop, CallStage, CallsPage, IncomingCall, LiveBar, MobileCall, MobileCalls, MobileReturnBar, StartCallModal } from './calls/Calls';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
@@ -157,6 +157,7 @@ export function AppShell() {
     <>
       {calls.incoming ? <IncomingCall call={calls.incoming} onOpenConversation={openConversation} /> : null}
       <GuestRequests />
+      <CallOnTop onOpen={() => { setProfileId(null); setTab('calls'); }} />
       <CallEndedNotes onSeeCalls={() => setTab('calls')} />
       {calls.error ? (
         <div className="toast" role="alert">

@@ -31,6 +31,29 @@ A video you play without sharing its sound can still reach the others through yo
 your microphone. EA Meet asks the browser to take everything the computer plays out of your
 microphone, but not every browser can. Headphones always prevent it.
 
+## While you use another program
+
+The sound of a call goes on when EA Meet is behind another program, minimised or in the tray.
+If a pause key or another program pauses it, EA Meet starts it again; if the chosen headset is
+unplugged, the call goes on through the computer's own speaker.
+
+A small window keeps the call in sight: who speaks (or their camera, or the screen they share),
+the time, **Mute**, **Open call** and hang up.
+
+| | When it opens |
+|---|---|
+| **Windows app** | By itself, when another program is in front. It sits in the bottom right corner and can be dragged. The **x** hides it until your next call. |
+| **Chrome and Edge on a computer** | With the button at the top of the call screen, for members and guests. Chrome may also open it by itself when you go to another tab, and may ask you first. A browser doesn't let a page open it when you go to another *program*. |
+| **Firefox, Safari, phones** | Not there; the sound goes on in Firefox and Safari on a computer. |
+
+Settings -> Calls and audio -> **Show a small call window when I leave EA Meet during a call**
+switches the automatic part off. In the Windows app, people you share your screen with don't
+see the small window (Windows 10 version 2004 or later).
+
+How it is made: `web/src/screens/calls/FloatingCall.tsx`. In the Windows app it is a second
+window (`web/call.html`, opened by `show_call_window` in `desktop/src-tauri/src/main.rs`) that
+only draws what the main window sends it; the call stays in the main window.
+
 ## What a call needs from the internet connection
 
 Measured between two browsers on 26 December 2026, each way and per person you are connected to:

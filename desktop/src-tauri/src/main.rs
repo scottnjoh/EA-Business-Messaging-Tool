@@ -15,12 +15,14 @@ use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{PermissionKind, PermissionResponse},
-    AppHandle, Emitter, Manager, UserAttentionType, WindowEvent,
+    AppHandle, Emitter, Manager, UserAttentionType, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 
 const MAIN: &str = "main";
 const TRAY: &str = "main";
+/// The small window that keeps a call on top of other programs (web/call.html).
+const CALL: &str = "call";
 /// Windows starts EA Meet with this when "Start EA Meet when I sign in" is on: stay in the tray.
 const HIDDEN_ARG: &str = "--hidden";
 
@@ -72,6 +74,59 @@ fn call_attention(app: AppHandle) {
             let _ = w.unminimize();
         }
         let _ = w.request_user_attention(Some(UserAttentionType::Critical));
+    }
+}
+
+/// Should the small call window be there? It takes a moment to open, and EA Meet may be back in front by then.
+static CALL_WANTED: AtomicBool = AtomicBool::new(false);
+const CALL_SIZE: (f64, f64) = (340.0, 236.0);
+
+/// During a call, once another program is in front: a small window in the corner, on top of
+/// everything, with the call's buttons. It never takes the keyboard when it opens, and people
+/// you share your screen with don't see it. (Async, because Windows can't open a window from
+/// inside an ordinary command.)
+#[tauri::command]
+async fn show_call_window(app: AppHandle) -> Result<(), String> {
+    CALL_WANTED.store(true, Ordering::SeqCst);
+    if app.get_webview_window(CALL).is_some() {
+        return Ok(());
+    }
+    let main = app.get_webview_window(MAIN).ok_or("EA Meet has no window")?;
+    let mut small = WebviewWindowBuilder::new(&app, CALL, WebviewUrl::App("call.html".into()))
+        .title("EA Meet")
+        .inner_size(CALL_SIZE.0, CALL_SIZE.1)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .decorations(false)
+        .shadow(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .content_protected(true);
+    // Windows refuses a second window whose browser settings differ from the first one's.
+    if let Some(args) = app.config().app.windows.iter().find(|w| w.label == MAIN).and_then(|w| w.additional_browser_args.as_deref()) {
+        small = small.additional_browser_args(args);
+    }
+    // The bottom right corner of the screen EA Meet is on, above the taskbar.
+    if let Some(screen) = main.current_monitor().ok().flatten().or(main.primary_monitor().ok().flatten()) {
+        let (area, scale) = (screen.work_area(), screen.scale_factor());
+        let x = (area.position.x as f64 + area.size.width as f64) / scale - CALL_SIZE.0 - 16.0;
+        let y = (area.position.y as f64 + area.size.height as f64) / scale - CALL_SIZE.1 - 16.0;
+        small = small.position(x, y);
+    }
+    let small = small.build().map_err(|e| e.to_string())?;
+    if !CALL_WANTED.load(Ordering::SeqCst) {
+        let _ = small.destroy();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn hide_call_window(app: AppHandle) {
+    CALL_WANTED.store(false, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window(CALL) {
+        let _ = w.destroy();
     }
 }
 
@@ -226,7 +281,7 @@ fn main() {
                 _ => PermissionResponse::Default,
             }
         })
-        .invoke_handler(tauri::generate_handler![show_window, call_attention, set_unread, set_language, save_file, restart_quietly, quit])
+        .invoke_handler(tauri::generate_handler![show_window, call_attention, show_call_window, hide_call_window, set_unread, set_language, save_file, restart_quietly, quit])
         .setup(|app| {
             // While developing (tauri dev) there is no installer to register eameet:// links.
             #[cfg(all(debug_assertions, any(windows, target_os = "linux")))]

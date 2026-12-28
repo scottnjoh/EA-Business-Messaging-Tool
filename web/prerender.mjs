@@ -43,7 +43,8 @@ export default function prerender() {
     configResolved(config) { mode = config.env.VITE_API_URL ? 'server' : 'demo'; },
     transformIndexHtml: {
       order: 'post',
-      async handler(html, { bundle }) {
+      async handler(html, { bundle, path }) {
+        if (!path.endsWith('/index.html')) return html;
         const pages = [];
         for (const lang of ['en', 'fr']) pages.push(`<template id="home-${lang}">${await draw(lang, mode)}</template>`);
         const font = Object.keys(bundle ?? {}).find((f) => /archivo-latin-wght-normal.*\.woff2$/.test(f));

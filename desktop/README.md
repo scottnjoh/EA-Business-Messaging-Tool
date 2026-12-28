@@ -15,6 +15,7 @@ change is in the next desktop release automatically.
 |---|---|
 | Alerts | Windows notifications for new messages and incoming calls. Click one to open that chat. |
 | Tray icon | EA Meet keeps running next to the clock when its window is closed, so calls still ring. A red dot on the icon and a number on the taskbar button show unread messages. Right-click the icon to quit. |
+| Small call window | During a call, a small window with Mute, Open call and hang up stays on top when you use another program. Settings -> Calls and audio switches it off. |
 | Start with Windows | Optional. Settings -> Get the app -> "Start EA Meet when I sign in to Windows". It starts quietly in the tray. |
 | One copy | Opening EA Meet again brings the running window forward. |
 | `eameet://` links | Invite and password-reset emails open a web page that offers "Open this in the app". For a sign-in email, type its 6-digit code into the app. |

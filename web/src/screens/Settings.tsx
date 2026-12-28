@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth';
 import { useCalls } from '../lib/calls';
 import { LastCallDetails } from './calls/CallParts';
 import { canBlur } from '../lib/camera';
+import { canFloat } from '../lib/miniCall';
 import { useChat } from '../lib/chat';
 import { lang, LANGUAGES, setLanguage, type Lang } from '../lib/i18n';
 import { conversationTitle } from '../lib/chatRules';
@@ -378,6 +379,7 @@ function AudioSettings() {
       <Card title="Joining calls">
         <div className="toggles one">
           <Toggle icon="micoff" label="Join calls with my microphone off" on={prefs.joinMuted} onChange={(v) => setPrefs({ joinMuted: v })} />
+          {inDesktopApp() || canFloat() ? <Toggle icon="external" label="Show a small call window when I leave EA Meet during a call" on={prefs.miniCall} onChange={(v) => setPrefs({ miniCall: v })} /> : null}
         </div>
         <LastCallDetails />
       </Card>

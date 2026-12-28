@@ -3,6 +3,7 @@ import type { Lane } from './console';
 import { DEMO_PLANS, placesFor } from './plans';
 import { demoAgents } from './consoleAgents';
 import { camel } from './serverCompanies';
+import { DEMO_PASSWORD } from './demoBackend';
 
 /**
  * What the console knows about clients (server/src/clients.mjs): names, numbers and orders,
@@ -105,6 +106,16 @@ export interface ClientDetail {
   trialPeople?: number | null;
 }
 
+/** Someone in the house company; admin = may open the console. */
+export interface ConsolePerson { id: string; name: string; email: string; admin: boolean; twoStep: boolean; joined: boolean }
+
+export interface AdministratorsReport {
+  /** The administrator who is looking. */
+  me: string;
+  people: ConsolePerson[];
+  changes: { at: string; what: 'added' | 'removed' | 'left'; name: string; email: string; byName: string | null }[];
+}
+
 export interface NewClient {
   name: string;
   country: string;
@@ -195,6 +206,13 @@ function seed() {
     orders: { kribi: [demoOrder(3, {})], mbalmayo: [demoOrder(2, { people: 45, months: 6, amount: 567000, unitPrice: 94500, paidUntil: at(5) })], savane: [demoOrder(1, { paidUntil: at(-4) })] } as Record<string, Order[]>,
     invited: {} as Record<string, string[]>,
     places: {} as Record<string, number | null>,
+    team: [
+      { id: 'scotty', name: 'Scotty N.', email: 'scotty@acme.com', admin: true, twoStep: true, joined: true },
+      { id: 'amara', name: 'Amara Diallo', email: 'amara@acme.com', admin: false, twoStep: false, joined: true },
+      { id: 'nadia', name: 'Nadia Fouda', email: 'nadia@acme.com', admin: false, twoStep: true, joined: true },
+      { id: 'joel', name: 'Joel Tabi', email: 'joel@acme.com', admin: false, twoStep: false, joined: false },
+    ] as ConsolePerson[],
+    teamChanges: [] as AdministratorsReport['changes'],
   };
 }
 let store = seed();
@@ -231,6 +249,16 @@ export async function demoClientAction(action: string, b: Record<string, unknown
           { people: store.settings.serverPeople ?? 50, gb: store.settings.serverGb ?? 30, peopleGiven: 0, peopleUsed: 0, gbGiven: 0 }),
         system: { memory: { total: 2.1e9, free: 9e8 }, disk: { total: 5.5e10, free: 3.9e10 }, database: 6.2e7, load: 0.2, cpus: 1, startedAt: at(-3), lastBackup: at(-0.4), bucket: { name: 'ea-meet', bytes: 6.2e9, waiting: 0, buckets: 7 }, mail: 'mailersend', relay: true, connections: 23, people: 19, calls: 2 },
       });
+    case 'administrators': return structuredClone({ me: 'scotty', people: store.team, changes: store.teamChanges }) satisfies AdministratorsReport;
+    case 'admin_add':
+    case 'admin_remove': {
+      if (b.password !== DEMO_PASSWORD) throw new Error('That is not your password.');
+      const p = store.team.find((x) => x.id === b.userId);
+      if (!p) throw new Error('Choose a person.');
+      p.admin = action === 'admin_add';
+      store.teamChanges.unshift({ at: at(0), what: p.admin ? 'added' : 'removed', name: p.name, email: p.email, byName: 'Scotty N.' });
+      return { ok: true };
+    }
     case 'agents': return demoAgents(b.id as string | undefined);
     case 'instances':
       return { instances: [

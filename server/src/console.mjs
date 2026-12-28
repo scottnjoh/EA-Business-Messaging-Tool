@@ -9,7 +9,7 @@
 //
 // Everything about clients (watching, bringing on board, activating, payments) is in clients.mjs.
 //
-// Only the platform owner (profiles.role = 'admin') may use it. Every promote and rollback
+// Only administrators (profiles.role = 'admin': the owner, and whom they add) may use it. Every promote and rollback
 // is written to public.releases, which is the console's history. Settings: GITHUB_TOKEN
 // (fine-grained, "Contents: Read and write" on this repository), GITHUB_REPO, STAGING_URL,
 // PRODUCTION_URL. See docs/CONSOLE.md.
@@ -87,8 +87,9 @@ export function createConsole(db, cfg, fetchImpl = fetch, clients = null) {
       [r.version, r.kind, r.from, r.to, r.before, r.after, JSON.stringify(r.commits), r.dbChanges, r.functionChanges, r.byUser, r.byName, r.status, r.error ?? null, r.note ?? null]);
 
   return async function handle(user, body) {
-    const prof = await db.one('select role, full_name from public.profiles where id = $1', [user.id]);
-    if (prof?.role !== 'admin') throw new HttpError(403, 'Only the platform owner can open the console.');
+    const prof = await db.one('select app.administrator_state(id) as state, full_name from public.profiles where id = $1', [user.id]);
+    if (prof?.state === 'two-step') throw new HttpError(403, 'Administrators need two-step sign-in. In EA Meet, open Settings, then Privacy and security, and turn it on. Then come back here.');
+    if (prof?.state !== 'yes') throw new HttpError(403, 'Only administrators can open the console.');
     const act = clients && Object.hasOwn(clients.actions, String(body.action)) ? clients.actions[body.action] : null;
     if (act) return act(user, body);
     const byName = prof.full_name || user.email || 'Owner';

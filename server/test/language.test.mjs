@@ -40,6 +40,7 @@ const values = {
   paused: { company: 'Acme', unpaid: true, link: 'https://x/l' },
   active: { company: 'Acme', link: 'https://x/l' },
   invite: { link: 'https://x/l', workspace: 'Acme', inviter: 'Ann' },
+  administrator: { person: 'Ben', email: 'ben@acme.com', by: 'Ann', added: true, link: 'https://x/l' },
   changed: { link: 'https://x/l' },
   recovery: { link: 'https://x/l' },
   signin: { link: 'https://x/l', code: '123456' },

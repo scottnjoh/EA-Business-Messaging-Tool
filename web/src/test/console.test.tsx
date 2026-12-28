@@ -50,7 +50,31 @@ describe('console website', () => {
 
   it('turns away everyone but the owner', async () => {
     await signIn('amara@acme.com');
-    expect(await screen.findByRole('alert')).toHaveTextContent('not the platform owner');
+    expect(await screen.findByRole('alert')).toHaveTextContent('not an administrator');
+  });
+
+  it('adds and removes an administrator, with your own password', async () => {
+    const user = await signIn('scotty@acme.com');
+    await user.click(await screen.findByRole('link', { name: 'Administrators' }));
+    const list = await screen.findByRole('region', { name: 'Who has access' });
+    expect(within(list).queryByRole('button')).toBeNull(); // you can't remove yourself
+    const add = screen.getByRole('region', { name: 'Add an administrator' });
+    expect(within(add).queryByRole('option', { name: /Joel/ })).toBeNull(); // hasn't signed in yet
+    await user.selectOptions(within(add).getByLabelText('Colleague'), 'amara');
+    expect(within(add).getByText(/have to turn on two-step sign-in/)).toBeInTheDocument();
+    await user.type(within(add).getByLabelText('Your own password'), 'wrong');
+    await user.click(within(add).getByRole('button', { name: 'Add administrator' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('not your password');
+    await user.type(within(add).getByLabelText('Your own password'), DEMO_PASSWORD);
+    await user.click(within(add).getByRole('button', { name: 'Add administrator' }));
+    expect(await screen.findByText(/Amara Diallo is an administrator now/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(await within(list).findByRole('button', { name: 'Remove Amara Diallo' }));
+    expect(within(list).getByText(/can’t open the console yet/)).toBeInTheDocument();
+    await user.type(within(list).getByLabelText('Your own password'), DEMO_PASSWORD);
+    await user.click(within(list).getByRole('button', { name: 'Yes, remove' }));
+    expect(await screen.findByText(/Amara Diallo can’t open the console any more/)).toBeInTheDocument();
+    expect(await screen.findByText(/Amara Diallo was removed/)).toBeInTheDocument();
   });
 
   it('shows what needs attention and opens the client', async () => {

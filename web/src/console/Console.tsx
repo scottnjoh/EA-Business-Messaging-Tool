@@ -3,6 +3,7 @@ import type { ConsoleOverview, Instance } from '../lib/consoleClients';
 import { errText } from '../lib/format';
 import { BrandMark } from '../screens/BrandMark';
 import { clientsApi, type ConsoleUser } from './api';
+import { AdministratorsPage } from './Administrators';
 import { AgentsPage } from './Agents';
 import { ClientPage, ClientsPage } from './Clients';
 import { EnvironmentsPage } from './Environments';
@@ -11,18 +12,18 @@ import { OverviewPage } from './Overview';
 import { PlansPage } from './Plans';
 
 /**
- * The platform console (owner only): its own website, separate from the app. Clients and their
+ * The platform console (administrators only): its own website, separate from the app. Clients and their
  * payments, how much EA Meet is used, bringing new clients on board, and the three versions
  * (Development, Staging, Production).
  */
 
-type Page = 'overview' | 'agents' | 'clients' | 'client' | 'new' | 'environments' | 'plans';
+type Page = 'overview' | 'agents' | 'clients' | 'client' | 'new' | 'environments' | 'plans' | 'administrators';
 export type Go = (page: Page, id?: string) => void;
 /** Does something, says what happened and shows the new numbers. True when it worked. */
 export type Run = (f: () => Promise<unknown>, done: string) => Promise<boolean>;
 
-const NAV: [Page, string][] = [['overview', 'Overview'], ['clients', 'Clients'], ['agents', 'Agents'], ['environments', 'Environments'], ['plans', 'Plans and payments']];
-const PAGES: Page[] = ['overview', 'agents', 'clients', 'client', 'new', 'environments', 'plans'];
+const NAV: [Page, string][] = [['overview', 'Overview'], ['clients', 'Clients'], ['agents', 'Agents'], ['environments', 'Environments'], ['plans', 'Plans and payments'], ['administrators', 'Administrators']];
+const PAGES: Page[] = ['overview', 'agents', 'clients', 'client', 'new', 'environments', 'plans', 'administrators'];
 
 /** The page is in the address (#/clients), so Back and bookmarks work. */
 function usePage(): [Page, string | undefined, Go] {
@@ -114,6 +115,7 @@ export function ConsolePage({ user, onSignOut }: { user: ConsoleUser; onSignOut(
               : page === 'clients' ? <ClientsPage o={o} run={run} go={go} />
                 : page === 'new' ? <OnboardPage o={o} go={go} onDone={load} />
                   : page === 'plans' ? <PlansPage o={o} run={run} />
+                  : page === 'administrators' ? <AdministratorsPage run={run} />
                     : client ? <ClientPage key={client.id} c={client} o={o} run={run} go={go} />
                       : <div className="con-note">That client is not here any more. <a href="#/clients">All clients</a></div>}
       </main>

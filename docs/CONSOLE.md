@@ -2,8 +2,8 @@
 
 The console is EA Meet's control room for the platform owner. It is a website of its own,
 separate from the app (for example `https://console.meet.example.com`), with its own
-sign-in page. Only the owner (the first account) gets in, with their EA Meet email and
-password. It shows names, numbers and payments, never anyone's messages or files.
+sign-in page. Only administrators get in: the owner (the first account) and the colleagues they
+add, with their EA Meet email and password. It shows names, numbers and payments, never anyone's messages or files.
 
 | Page | What it is for |
 | --- | --- |
@@ -13,6 +13,7 @@ password. It shows names, numbers and payments, never anyone's messages or files
 | **New client** | Brings a client on board in five steps: company, plan or free trial, admin and colleagues, channels, check. Everything is made in one go and the invitations go out. This also works while registration on the website is closed |
 | **Environments** | Development, Staging and Production: is each one running, a button to open it, and moving versions up or back |
 | **Plans and payments** | Payments to check, the rule for clients that don't pay, prices, your details on invoices, registration |
+| **Administrators** | Who may open the console: add or remove a colleague |
 
 ## Setting it up (once)
 
@@ -31,6 +32,20 @@ password. It shows names, numbers and payments, never anyone's messages or files
 Fine-grained tokens → Generate new token*. Repository access: *Only select repositories* →
 this repository. Permissions → Repository → **Contents: Read and write**. Expiration: 1 year.
 It is typed on the server only and stays in `/etc/ea-meet/env`.
+
+## More than one administrator
+
+An administrator can do everything the owner can: see every client, change prices, record
+payments, deactivate clients, and add or remove other administrators.
+
+1. In EA Meet, invite the person to a workspace of your own company, and let them sign in once.
+2. Turn on two-step sign-in for your own account (*Settings → Privacy and security*).
+3. In the console, open *Administrators*, choose the person and enter your own password.
+4. They turn on two-step sign-in too, then sign in to the console with their EA Meet password.
+
+As soon as there are two administrators, the console opens only for those with two-step
+sign-in. Nobody can remove themselves, so one always stays. Whoever leaves your company loses
+access at once. All administrators get an email about every change, and the page lists them.
 
 ## Agents: where it comes from
 

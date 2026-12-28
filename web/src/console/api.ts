@@ -1,5 +1,5 @@
 import { demoConsole } from '../lib/console';
-import { demoClientAction, type ClientDetail, type ConsoleOverview, type ConsoleSettings, type Instance, type NewClient, type Onboarded } from '../lib/consoleClients';
+import { demoClientAction, type AdministratorsReport, type ClientDetail, type ConsoleOverview, type ConsoleSettings, type Instance, type NewClient, type Onboarded } from '../lib/consoleClients';
 import type { AgentsReport } from '../lib/consoleAgents';
 import { camel, planRow } from '../lib/serverCompanies';
 import type { Plan, PlatformSettings, Seller } from '../lib/types';
@@ -7,8 +7,8 @@ import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
 
 /**
  * Sign-in and server calls for the console website. It signs in to the same EA Meet server
- * as the app, but keeps its own sign-in (its own web address), and only the platform owner
- * (profiles.role = 'admin') gets in. Without a server address it runs in demo mode.
+ * as the app, but keeps its own sign-in (its own web address), and only administrators
+ * (profiles.role = 'admin') get in. Without a server address it runs in demo mode.
  */
 
 export interface ConsoleUser {
@@ -18,7 +18,7 @@ export interface ConsoleUser {
 
 export interface ConsoleApi {
   readonly mode: 'server' | 'demo';
-  /** The signed-in owner, or null. Signs out anyone who isn't the owner. */
+  /** The signed-in administrator, or null. Signs out anyone else. */
   current(): Promise<ConsoleUser | null>;
   /** Answers null when the account uses two-step sign-in: `secondStep` finishes it. */
   signIn(email: string, password: string): Promise<ConsoleUser | null>;
@@ -28,7 +28,7 @@ export interface ConsoleApi {
   call(action: string, body?: Record<string, unknown>): Promise<unknown>;
 }
 
-const NOT_OWNER = 'This account is not the platform owner. Only the owner can use the console.';
+const NOT_OWNER = 'This account is not an administrator of EA Meet, so it can’t open the console.';
 const UNREACHABLE = 'The console could not reach the server. Check the server is running and that its CONSOLE_URL setting is this address (docs/CONSOLE.md).';
 
 function serverApi(apiUrl: string): ConsoleApi {
@@ -143,6 +143,10 @@ export const clientsApi = {
   notes: (id: string, notes: string) => ask('notes', { id, notes }),
   /** Places in this client's free trial; null = the usual number. */
   places: (id: string, people: number | null) => ask('places', { id, people }),
+  /** Who may open the console, and the colleagues who could be added. */
+  administrators: () => ask<AdministratorsReport>('administrators'),
+  addAdministrator: (userId: string, password: string) => ask('admin_add', { userId, password }),
+  removeAdministrator: (userId: string, password: string) => ask('admin_remove', { userId, password }),
   rule: (on: boolean, days: number) => ask('rule', { on, days }),
   savePlan: (p: Plan) => ask('plan', { plan: planRow(p) }),
   saveSettings: (s: PlatformSettings | ConsoleSettings) => ask('settings', {

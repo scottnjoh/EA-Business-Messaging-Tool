@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { administratorActions } from './administrators.mjs';
 import { cleanEmail, validEmail } from './auth.mjs';
 import { templates } from './mail.mjs';
 import { HttpError, isUuid } from './http.mjs';
@@ -166,6 +167,7 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
   }
 
   const actions = {
+    ...administratorActions({ db, cfg, auth, mailTo }),
     async overview(user) {
       const [clients, days, s, plans, sys, room, two] = await Promise.all([
         one('select app.console_clients() as r'), one('select app.console_days() as r'),

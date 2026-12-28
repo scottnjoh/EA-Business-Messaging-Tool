@@ -42,7 +42,7 @@ const DAY = 24 * HOUR;
 const EMAILS: Record<string, string> = {
   signup: 'code to register', join: 'invitation', invite: 'invitation', order: 'invoice', paid: 'payment confirmation', toCheck: 'notice to you about a payment', notFound: 'question about a payment',
   companyReady: 'welcome email', ending: 'reminder that a plan ends', arrived: 'notice to you about a new company', start: 'first trial email', guest: 'second trial email', after: 'last trial email',
-  paused: 'notice of deactivation', active: 'notice of activation', recovery: 'password reset', changed: 'password changed', signin: 'sign-in link',
+  paused: 'notice of deactivation', active: 'notice of activation', recovery: 'password reset', changed: 'password changed', administrator: 'administrator added or removed', signin: 'sign-in link',
 };
 const howLong = (s: number) => (s < 90 ? plural(s, 'second') : plural(Math.round(s / 60), 'minute'));
 

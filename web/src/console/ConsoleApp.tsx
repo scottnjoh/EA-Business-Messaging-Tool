@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { consoleApi, type ConsoleUser } from './api';
 import { ConsolePage } from './Console';
 
-/** The console website: its own sign-in page (owner only), then the console. */
+/** The console website: its own sign-in page (administrators only), then the console. */
 export function ConsoleApp() {
   const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
   useEffect(() => {
@@ -55,7 +55,7 @@ function ConsoleSignIn({ onIn }: { onIn(u: ConsoleUser): void }) {
             <input id="con-code" className="con-input" autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value)} />
           </>
         ) : <>
-        <p className="con-muted">For the platform owner only. Use your EA Meet email and password.</p>
+        <p className="con-muted">For administrators of EA Meet only. Use your EA Meet email and password.</p>
         <label className="con-label">Email
           <input className="con-input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
         </label>

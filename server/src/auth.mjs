@@ -251,16 +251,21 @@ export function createAuth(db, secret = '') {
       tickets.delete(h);
       return startSession(t.userId, userAgent, db.pool, t.byEmail);
     },
+    /** Before something important: is it really them, and not someone at their open computer? */
+    async confirmPassword(userId, password) {
+      if (!signInTries.hit(`confirm|${userId}`)) throw new HttpError(429, 'Too many tries. Wait a few minutes and try again.');
+      const r = await db.one('select password_hash as stored, crypt($2, password_hash) as given from app.users where id = $1', [userId, String(password ?? '').slice(0, 200)]);
+      if (!r?.stored) throw new HttpError(400, 'Choose a password first (above), then turn this on.');
+      if (r.stored !== r.given) throw new HttpError(400, 'That is not your password.');
+      signInTries.reset(`confirm|${userId}`);
+    },
     async twoStepStatus(userId) {
       const r = await db.one('select cardinality(codes) as n from app.two_step where user_id = $1', [userId]);
       return { on: !!r, codes_left: r?.n ?? 0 };
     },
     /** Starts turning it on: the key for the authenticator app. Nothing changes until a code from the app comes back. */
     async twoStepStart(user, password) {
-      if (!signInTries.hit(`two-step|${user.id}`)) throw new HttpError(429, 'Too many tries. Wait a few minutes and try again.');
-      const r = await db.one('select password_hash as stored, crypt($2, password_hash) as given from app.users where id = $1', [user.id, String(password ?? '').slice(0, 200)]);
-      if (!r?.stored) throw new HttpError(400, 'Choose a password first (above), then turn this on.');
-      if (r.stored !== r.given) throw new HttpError(400, 'That is not your password.');
+      await this.confirmPassword(user.id, password);
       if ((await this.twoStepStatus(user.id)).on) throw new HttpError(400, 'Two-step sign-in is already on.');
       tidy(settingUp);
       const secretKey = base32(crypto.randomBytes(20));

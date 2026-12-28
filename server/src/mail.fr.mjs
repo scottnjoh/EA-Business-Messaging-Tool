@@ -160,6 +160,17 @@ export const frenchTemplates = ({ layout: base, plain, money: amount, waysToPay 
         footer: 'Ce lien fonctionne une seule fois, pendant 7 jours. Si vous ne l’attendiez pas, vous pouvez ignorer cet e-mail.',
       }),
     }),
+    administrator: ({ person, email, by, added, link }) => ({
+      subject: added ? `${plain(person)} est maintenant administrateur d’EA Meet` : `${plain(person)} n’est plus administrateur d’EA Meet`,
+      ...layout({
+        heading: added ? 'Un nouvel administrateur' : 'Un administrateur a été retiré',
+        lines: [added ? `${plain(by)} a donné à ${plain(person)} (${email}) l’accès à la console d’EA Meet, avec tous les clients, les prix et les paiements.` : `${plain(by)} a retiré à ${plain(person)} (${email}) l’accès à la console d’EA Meet.`,
+          added ? 'La console s’ouvre une fois la connexion en deux étapes activée : dans EA Meet, ouvrez Paramètres, puis Confidentialité et sécurité.' : ''].filter(Boolean),
+        button: 'Ouvrir la console',
+        link,
+        footer: 'Si vous ne vous y attendiez pas, prévenez tout de suite les autres administrateurs et changez votre mot de passe.',
+      }),
+    }),
     changed: ({ link }) => ({
       subject: 'Votre mot de passe EA Meet a été modifié',
       ...layout({

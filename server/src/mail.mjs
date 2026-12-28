@@ -209,6 +209,18 @@ const english = {
       footer: 'This link works once, for 7 days. If you weren’t expecting it, you can ignore this email.',
     }),
   }),
+  /** To all administrators of EA Meet, and to the person: who may open the console has changed. */
+  administrator: ({ person, email, by, added, link }) => ({
+    subject: added ? `${plain(person)} is now an administrator of EA Meet` : `${plain(person)} is no longer an administrator of EA Meet`,
+    ...layout({
+      heading: added ? 'A new administrator' : 'An administrator was removed',
+      lines: [added ? `${plain(by)} gave ${plain(person)} (${email}) access to the EA Meet console, with all clients, prices and payments.` : `${plain(by)} took away the access of ${plain(person)} (${email}) to the EA Meet console.`,
+        added ? 'The console opens once two-step sign-in is on: in EA Meet, open Settings, then Privacy and security.' : ''].filter(Boolean),
+      button: 'Open the console',
+      link,
+      footer: 'If you didn’t expect this, tell the other administrators at once and change your password.',
+    }),
+  }),
   changed: ({ link }) => ({
     subject: 'Your EA Meet password was changed',
     ...layout({

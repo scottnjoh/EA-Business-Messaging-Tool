@@ -575,6 +575,8 @@ export interface MediaState {
   screen: ScreenShare | null;
   /** Set when your microphone could not be used (no permission, no device). */
   micError: string | null;
+  /** Others hear what your computer plays while you share your screen. Undefined where the browser can't do that. */
+  screenSound?: boolean;
   /** Your camera is on. */
   cameraOn?: boolean;
   /** A camera is paused so that the sound stays clear on a slow line. */
@@ -595,6 +597,8 @@ export interface MediaSession {
   /** Asks the browser which screen, window or tab to share, then shares it. */
   startScreenShare(): Promise<void>;
   stopScreenShare(): Promise<void>;
+  /** While you share: sends the computer's sound too, or stops sending it. Off when you start sharing. */
+  setShareSound?(on: boolean): Promise<void>;
   /** Turns your camera on or off (asks the browser the first time). */
   setCamera(on: boolean): Promise<void>;
   /** Your camera is on: blurs its background, or stops blurring it. */

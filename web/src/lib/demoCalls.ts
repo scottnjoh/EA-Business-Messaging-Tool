@@ -1,5 +1,5 @@
 import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, GuestApi, GuestStatus, GuestVisit, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
-import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare';
+import { PHONE_SHARE_MESSAGE, canShareSound, isPhoneBrowser, surfaceTitle } from './screenShare';
 import { openCamera, type Camera } from './camera';
 import { getPrefs } from './prefs';
 import { REACTION_MS } from './p2pCalls';
@@ -382,6 +382,7 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
   let stopMic = () => {};
   /** Your real screen share (shown only to you in the demo). */
   let mine: ScreenShare | null = null;
+  let mySound = false;
   /** The simulated presenter in the morning huddle. */
   let theirs: ScreenShare | null = null;
   /** Your real camera (shown only to you in the demo). */
@@ -395,6 +396,7 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
     quality: 'excellent',
     micError,
     screen: mine ?? theirs,
+    screenSound: canShareSound() ? mySound : undefined,
     cameraOn: !!myCam,
     participants: call.participants
       .filter((p) => p.state === 'joined')
@@ -489,11 +491,16 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       const track = stream.getVideoTracks()[0];
       // Sharing pauses the simulated presenter, as only one person presents at a time.
       theirs = null;
+      mySound = false;
       mine = { userId, stream, title: surfaceTitle(track) };
       track.addEventListener('ended', () => {
         mine = null;
         publish();
       });
+      publish();
+    },
+    async setShareSound(on) {
+      mySound = on;
       publish();
     },
     async stopScreenShare() {

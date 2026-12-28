@@ -544,6 +544,8 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .demo-screen { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: auto; background: #FFFFFF; }
 .shared:fullscreen { margin: 0; border: 0; border-radius: 0; }
 .shared-compact { margin: 0; border: 0; box-shadow: none; border-radius: 0; height: 100%; }
+.shared .presenter .sound { background: rgba(255, 255, 255, .16); gap: 5px; }
+.shared .presenter .sound.on { background: #fff; color: var(--brown); }
 .shared-compact .presenter { font-size: 11px; top: 6px; right: 6px; padding: 2px 3px 2px 9px; }
 .shared-compact .bar { height: 26px; font-size: 10px; }
 .shared-compact .bar .url { flex: 0 1 auto; }

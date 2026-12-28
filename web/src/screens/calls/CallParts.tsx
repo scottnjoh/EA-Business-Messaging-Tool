@@ -214,7 +214,15 @@ export function SharedScreen({ on, meId, people, compact = false }: { on: MediaC
       <div className="presenter">
         <Icon name="monitor" size={16} /> {label}
         {screen.userId === meId ? (
-          <button type="button" onClick={() => void on.toggleShare()}>Stop sharing</button>
+          <>
+            {on.media?.screenSound !== undefined ? (
+              <button type="button" className={`sound ${on.media.screenSound ? 'on' : ''}`} aria-pressed={on.media.screenSound} onClick={() => void on.toggleShareSound()}
+                title={on.media.screenSound ? 'Others hear what your computer plays' : 'Others don’t hear what your computer plays, such as a video'}>
+                <Icon name="vol" size={14} />{on.media.screenSound ? 'Stop sound' : 'Include sound'}
+              </button>
+            ) : null}
+            <button type="button" onClick={() => void on.toggleShare()}>Stop sharing</button>
+          </>
         ) : (
           <button type="button" onClick={full} aria-label="Full screen"><Icon name="max" size={14} /></button>
         )}

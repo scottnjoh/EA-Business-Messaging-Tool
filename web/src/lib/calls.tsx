@@ -30,6 +30,8 @@ export interface MediaControls {
   sharing: boolean;
   /** Start sharing (the browser asks what to share), or stop. */
   toggleShare(): Promise<void>;
+  /** While you share your screen: include the computer's sound, or stop including it. */
+  toggleShareSound(): Promise<void>;
   /** Your camera is on. */
   cameraOn: boolean;
   /** Camera on or off (the browser asks for permission the first time). */
@@ -377,6 +379,13 @@ export function mediaControls({ session, media, me, muted, setMuted, speaker, se
         else await s.startScreenShare();
       } catch (e) {
         // Closing the browser's "choose what to share" window isn't an error.
+        if (!shareCancelled(e)) fail(e);
+      }
+    },
+    async toggleShareSound() {
+      try {
+        await session.current?.setShareSound?.(!media?.screenSound);
+      } catch (e) {
         if (!shareCancelled(e)) fail(e);
       }
     },

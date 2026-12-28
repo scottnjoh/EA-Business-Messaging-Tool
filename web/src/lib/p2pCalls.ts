@@ -1,5 +1,5 @@
 import type { ConnectionQuality, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
-import { PHONE_SHARE_MESSAGE, isPhoneBrowser, surfaceTitle } from './screenShare';
+import { NO_SOUND_MESSAGE, PHONE_SHARE_MESSAGE, canShareSound, isPhoneBrowser, shareOptions, surfaceTitle } from './screenShare';
 import { openCamera, type Camera } from './camera';
 import { getPrefs } from './prefs';
 import { preferVp8, sending } from './codecs';
@@ -165,7 +165,9 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   let micError: string | null = null;
   let mic: MediaStream | null = null;
   const openMic = () => navigator.mediaDevices.getUserMedia({
-    audio: { deviceId: micId ? { ideal: micId } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    // "all": take out everything the computer plays (a video, music), not only the call's voices.
+    // Browsers that don't know it read it as "true".
+    audio: { deviceId: micId ? { ideal: micId } : undefined, echoCancellation: { ideal: 'all' } as unknown as boolean, noiseSuppression: true, autoGainControl: true },
   });
   if (!navigator.mediaDevices?.getUserMedia) {
     // For example the small browser inside some phone apps.
@@ -190,6 +192,9 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   let camTrack: MediaStreamTrack | null = null;
   let screenTrack: MediaStreamTrack | null = null;
   let screenTitle = '';
+  /** What the computer plays, mixed with your voice into the one sound the others get, so every version of the app hears it. */
+  let sound: { ctx: AudioContext; track: MediaStreamTrack; voice: MediaStreamAudioSourceNode | null; out: MediaStreamAudioDestinationNode } | null = null;
+  const voiceStream = new MediaStream();
   let screenAt = 0;
   let hand = 0;
   let reaction: string | null = null;
@@ -253,6 +258,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       linkError: failed.length
         ? 'The call can’t connect, so you won’t hear each other yet. Try another network (for example mobile data). If it keeps happening, press “Copy call details” and send them to your admin.'
         : null,
+      screenSound: canShareSound() ? !!sound : undefined,
       cameraOn: !!camTrack,
       videoPaused: others.some(([, p]) => pausedByThem(p) || (camTrack && p.guard.paused)),
       screen: mine ?? theirScreens[theirScreens.length - 1] ?? null,
@@ -356,7 +362,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     };
     peers.set(id, p);
 
-    if (micTrack && mic) p.senders.mic = pc.addTrack(micTrack, mic);
+    const heard = sound?.out.stream.getAudioTracks()[0] ?? micTrack;
+    if (heard) p.senders.mic = pc.addTrack(heard, mic ?? voiceStream);
     else pc.addTransceiver('audio', { direction: 'recvonly' }); // still hear the others
     if (camTrack) p.senders.cam = pc.addTrack(camTrack, camStream);
     if (screenTrack) p.senders.screen = pc.addTrack(screenTrack, screenStream);
@@ -524,7 +531,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       micTrack.enabled = !muted;
       micTrack.addEventListener?.('ended', () => void micAgain());
       micError = null;
-      for (const p of peers.values()) await p.senders.mic?.replaceTrack(micTrack).catch(() => {}); // they may just have left
+      if (sound) mixVoice();
+      else await sendHeard(micTrack);
       watchLevel(fresh);
     } catch {
       micError = 'Your microphone stopped, so others can’t hear you. Close other apps that use it, then come back to EA Meet.';
@@ -584,7 +592,63 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     }
   };
 
+  /** Changes what the others hear from you (null = nothing). */
+  async function sendHeard(track: MediaStreamTrack | null) {
+    for (const p of peers.values()) {
+      if (p.senders.mic) await p.senders.mic.replaceTrack(track).catch(() => {}); // they may just have left
+      else if (track) p.senders.mic = p.pc.addTrack(track, voiceStream);
+    }
+  }
+  function mixVoice() {
+    if (!sound) return;
+    sound.voice?.disconnect();
+    sound.voice = micTrack ? sound.ctx.createMediaStreamSource(new MediaStream([micTrack])) : null;
+    sound.voice?.connect(sound.out);
+  }
+  async function startSound(track: MediaStreamTrack) {
+    const ctx = new AudioContext();
+    void ctx.resume?.().catch(() => {});
+    sound = { ctx, track, voice: null, out: ctx.createMediaStreamDestination() };
+    ctx.createMediaStreamSource(new MediaStream([track])).connect(sound.out);
+    mixVoice();
+    track.addEventListener('ended', () => { if (sound?.track === track) void stopSound().then(publish); });
+    await sendHeard(sound.out.stream.getAudioTracks()[0]);
+  }
+  async function stopSound() {
+    if (!sound) return;
+    const s = sound;
+    sound = null;
+    s.track.stop();
+    await sendHeard(micTrack);
+    void s.ctx.close();
+  }
+
+  /** Asks what to share and shares it. */
+  async function share(withSound: boolean) {
+    if (isPhoneBrowser()) throw new Error(PHONE_SHARE_MESSAGE);
+    if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser can’t share screens. Try Chrome, Edge or Firefox on a computer.');
+    const s = await navigator.mediaDevices.getDisplayMedia(shareOptions(withSound));
+    if (left) return s.getTracks().forEach((t) => t.stop());
+    const track = s.getVideoTracks()[0];
+    track.contentHint = 'detail';
+    // Also fires when you press the browser's own "Stop sharing" button.
+    track.addEventListener('ended', () => { if (screenTrack === track) void stopScreen(); });
+    screenTrack?.stop();
+    screenTrack = track;
+    screenTitle = surfaceTitle(track);
+    screenAt = Date.now();
+    await stopSound();
+    await setVideo('screen', track);
+    const played = withSound ? s.getAudioTracks()[0] : undefined;
+    if (played) await startSound(played);
+    sendState();
+    publish();
+    if (withSound && !played) throw new Error(NO_SOUND_MESSAGE);
+  }
+
   async function stopScreen() {
+    if (!screenTrack) return;
+    await stopSound();
     if (!screenTrack) return;
     screenTrack.stop();
     screenTrack = null;
@@ -625,24 +689,14 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       send({ kind: 'react', emoji });
       publish();
     },
-    async startScreenShare() {
-      if (isPhoneBrowser()) throw new Error(PHONE_SHARE_MESSAGE);
-      if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('This browser can’t share screens. Try Chrome, Edge or Firefox on a computer.');
-      // A bigger picture than this is too heavy for many phones to watch.
-      const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15, width: { max: 1920 }, height: { max: 1080 } }, audio: false });
-      const track = s.getVideoTracks()[0];
-      track.contentHint = 'detail';
-      // Also fires when you press the browser's own "Stop sharing" button.
-      track.addEventListener('ended', () => void stopScreen());
-      screenTrack?.stop();
-      screenTrack = track;
-      screenTitle = surfaceTitle(track);
-      screenAt = Date.now();
-      await setVideo('screen', track);
-      sendState();
+    startScreenShare: () => share(false),
+    stopScreenShare: stopScreen,
+    async setShareSound(on) {
+      if (!screenTrack || on === !!sound) return;
+      if (on) return share(true); // the browser only gives the sound together with a new choice
+      await stopSound();
       publish();
     },
-    stopScreenShare: stopScreen,
     async setCamera(on) {
       if (on && !camTrack) {
         // 360p keeps a call with several cameras light on everyone's connection.
@@ -704,6 +758,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       mic?.getTracks().forEach((t) => t.stop());
       camera?.stop();
       screenTrack?.stop();
+      sound?.track.stop();
+      void sound?.ctx.close();
       box.remove();
       subs.clear();
     },

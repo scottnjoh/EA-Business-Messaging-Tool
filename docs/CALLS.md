@@ -19,6 +19,18 @@ Open EA Meet in two browsers (or on your phone), signed in as two people.
 - Press **Share screen** to share a screen, window or tab (computers only; phones can
   watch). It is only offered where the group's or channel's "Screen sharing" setting is on.
 
+## Your computer's sound
+
+Sharing your screen never shares your computer's sound by itself. While you share, press
+**Include sound** next to *Stop sharing*, choose the screen or tab again and tick **Also share
+audio**: the others then hear the video or music. **Stop sound** ends it; your picture stays.
+It works in Chrome, Edge and the Windows app. Older versions of them can only share the sound
+of one browser tab, so that nobody hears their own voice back.
+
+A video you play without sharing its sound can still reach the others through your speakers and
+your microphone. EA Meet asks the browser to take everything the computer plays out of your
+microphone, but not every browser can. Headphones always prevent it.
+
 ## What a call needs from the internet connection
 
 Measured between two browsers on 26 December 2026, each way and per person you are connected to:

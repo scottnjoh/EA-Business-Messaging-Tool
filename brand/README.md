@@ -29,5 +29,8 @@ EA Meet logo and the M stand for the product.
 
 In the app the colours are set at the top of `web/src/styles/ea-meet.css`. The company's mark is
 `web/src/screens/BrandMark.tsx`, EA Meet's logo is `web/src/screens/Logo.tsx`. The app's icons in
-`web/public/icons` and `desktop/src-tauri/icons` are made by `python3 brand/make-icons.py`.
+`web/public/icons` and `desktop/src-tauri/icons` are made by `python3 brand/make-icons.py`. After
+changing them, raise the `?v=` number in `web/public/manifest.webmanifest` and `web/index.html`:
+a phone that installed EA Meet keeps its old icon until the icon's address changes (an iPhone
+keeps it until EA Meet is removed from the Home Screen and added again).
 When the icon changes, give the Windows icon file a new name (`desktop/src-tauri/installer/hooks.nsh`).

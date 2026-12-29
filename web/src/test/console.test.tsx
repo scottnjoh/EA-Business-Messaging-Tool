@@ -61,7 +61,7 @@ describe('console website', () => {
     const add = screen.getByRole('region', { name: 'Add an administrator' });
     expect(within(add).queryByRole('option', { name: /Joel/ })).toBeNull(); // hasn't signed in yet
     await user.selectOptions(within(add).getByLabelText('Colleague'), 'amara');
-    expect(within(add).getByText(/have to turn on two-step sign-in/)).toBeInTheDocument();
+    expect(within(add).getByText(/They get an email with a guided setup: password, then two-step sign-in/)).toBeInTheDocument();
     await user.type(within(add).getByLabelText('Your own password'), 'wrong');
     await user.click(within(add).getByRole('button', { name: 'Add administrator' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('not your password');

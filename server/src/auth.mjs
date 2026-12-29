@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import { HttpError, limiter } from './http.mjs';
 import { base32, matchStep } from './totp.mjs';
+import { passwordProblem } from './passwords.mjs';
 
 const DAY = 86_400_000;
 const SESSION_DAYS = 30; // signed out after this long without using the app
@@ -16,13 +17,7 @@ const newToken = () => crypto.randomBytes(32).toString('base64url');
 export const cleanEmail = (s) => String(s ?? '').trim().toLowerCase();
 export const validEmail = (e) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 
-/** The same rule the app's forms use (web/src/lib/validation.ts). */
-export function passwordProblem(pw) {
-  if (typeof pw !== 'string' || pw.length < 6) return 'Use at least 6 characters.';
-  if (pw.length > 72) return 'Use 72 characters or fewer.';
-  if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/\d/.test(pw)) return 'Include a capital letter, a small letter and a number.';
-  return null;
-}
+export { passwordProblem };
 
 /** `secret` (FILE_SECRET) locks the authenticator keys, so a copy of the database alone doesn't hold them. */
 export function createAuth(db, secret = '') {
@@ -166,7 +161,7 @@ export function createAuth(db, secret = '') {
      * whether there was a password before.
      */
     async changePassword(user, password, current) {
-      const problem = passwordProblem(password);
+      const problem = passwordProblem(password, await this.about(user.id));
       if (problem) throw new HttpError(400, problem);
       const r = await db.one(
         `select u.password_hash as stored, crypt($2, u.password_hash) as given, s.email_proof_at > now() - interval '1 hour' as by_email
@@ -185,9 +180,13 @@ export function createAuth(db, secret = '') {
       this.forget(user.id);
       return !!r.stored;
     },
+    /** Whose password it is: a new one may not be their own name or email address. */
+    async about(userId) {
+      return (await db.one('select u.email, p.full_name as name from app.users u left join public.profiles p on p.id = u.id where u.id = $1', [userId])) ?? {};
+    },
     /** Stores a new password, without questions (changePassword above asks them). */
     async setPassword(userId, password) {
-      const problem = passwordProblem(password);
+      const problem = passwordProblem(password, await this.about(userId));
       if (problem) throw new HttpError(400, problem);
       await db.q(`update app.users set password_hash = crypt($2, gen_salt('bf', 10)), password_set = true where id = $1`, [userId, password]);
       // Links emailed before the change stop working.

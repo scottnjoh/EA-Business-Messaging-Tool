@@ -6,6 +6,7 @@ import { DEMO_SIGN_IN_CODE } from '../../lib/demoBackend';
 import { errText, plural } from '../../lib/format';
 import { fewest, fitPlan, placesFor, planPrice } from '../../lib/plans';
 import { validateEmail, validateName, validateNewPassword } from '../../lib/validation';
+import { PasswordHelp, ShowHide } from '../../ui/PasswordHelp';
 import { PeopleStepper } from '../../ui/PeopleStepper';
 import { Icon } from '../../ui/Icon';
 import { Field } from '../AuthLayout';
@@ -124,15 +125,17 @@ function EmailStep() {
 }
 
 function AccountStep() {
-  const { updateProfile } = useAuth();
+  const { updateProfile, session } = useAuth();
   const [name, setName] = useState('');
+  const [show, setShow] = useState(false);
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [errs, setErrs] = useState<{ name?: string | null; pw?: string | null; pw2?: string | null; form?: string }>({});
   const [busy, setBusy] = useState(false);
+  const about = { email: session?.email, name };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const next = { name: validateName(name), pw: validateNewPassword(pw), pw2: pw === pw2 ? null : 'Passwords don’t match.' };
+    const next = { name: validateName(name), pw: validateNewPassword(pw, about), pw2: pw === pw2 ? null : 'Passwords don’t match.' };
     setErrs(next);
     if (next.name || next.pw || next.pw2) return;
     setBusy(true);
@@ -150,9 +153,9 @@ function AccountStep() {
       <p>You’ll sign in with your email address and this password.</p>
       <form onSubmit={submit} noValidate>
         <Field id="su-name" label="Full name" icon="user" autoComplete="name" value={name} onChange={setName} error={errs.name} autoFocus />
-        <Field id="su-pw" label="Password" icon="lock" type="password" autoComplete="new-password" value={pw} onChange={setPw} error={errs.pw} />
-        <Field id="su-pw2" label="Confirm password" icon="lock" type="password" autoComplete="new-password" value={pw2} onChange={setPw2} error={errs.pw2} />
-        <p className="hint">At least 6 characters, with a capital letter, a small letter and a number.</p>
+        <Field id="su-pw" label="Password" icon="lock" type={show ? 'text' : 'password'} autoComplete="new-password" value={pw} onChange={setPw} error={errs.pw} trailing={<ShowHide shown={show} onToggle={() => setShow((x) => !x)} />} />
+        <PasswordHelp pw={pw} about={about} />
+        <Field id="su-pw2" label="Confirm password" icon="lock" type={show ? 'text' : 'password'} autoComplete="new-password" value={pw2} onChange={setPw2} error={errs.pw2} />
         {errs.form ? <p className="form-err" role="alert">{errs.form}</p> : null}
         <button type="submit" className="btn btn-primary btn-block" disabled={busy}>{busy ? 'Saving…' : 'Continue'}</button>
       </form>

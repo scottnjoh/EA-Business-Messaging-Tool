@@ -10,7 +10,7 @@ before(async () => {
 });
 after(async () => { await s.stop(); stopCluster(); });
 const post = (p, json, token, ip = '10.1.0.1') => s.call('POST', p, { json, token, ip });
-const signIn = () => post('/api/auth/sign-in', { email: 'ann@x.com', password: 'Passw0rd', twoStep: true });
+const signIn = () => post('/api/auth/sign-in', { email: 'ann@x.com', password: 'Sunny4days', twoStep: true });
 /** Codes work once; tests must not wait half a minute for the next one. */
 const freshCode = async () => {
   await s.app.db.q('update app.two_step set last_step = 0');
@@ -29,8 +29,8 @@ test('codes match the published examples (RFC 6238 and RFC 4648)', () => {
 test('turning it on needs the password and a code from the app', async () => {
   assert.deepEqual((await s.call('GET', '/api/auth/two-step', { token: ann.token })).body, { on: false, codes_left: 0 });
   assert.equal((await post('/api/auth/two-step/start', { password: 'nope' }, ann.token)).status, 400);
-  assert.equal((await post('/api/auth/two-step/start', { password: 'Passw0rd' })).status, 401);
-  const r = await post('/api/auth/two-step/start', { password: 'Passw0rd' }, ann.token);
+  assert.equal((await post('/api/auth/two-step/start', { password: 'Sunny4days' })).status, 401);
+  const r = await post('/api/auth/two-step/start', { password: 'Sunny4days' }, ann.token);
   secret = r.body.secret;
   assert.match(r.body.uri, /^otpauth:\/\/totp\/EA%20Meet:ann%40x\.com\?secret=[A-Z2-7]{32}&issuer=EA%20Meet$/);
   assert.ok((await signIn()).body.token, 'shown is not on yet');
@@ -42,7 +42,7 @@ test('turning it on needs the password and a code from the app', async () => {
   const row = await s.app.db.one('select secret, codes from app.two_step');
   assert.equal(JSON.stringify(row).includes(secret), false, 'the key is stored encrypted');
   assert.equal(JSON.stringify(row).includes(codes[0].replace('-', '')), false);
-  assert.equal((await post('/api/auth/two-step/start', { password: 'Passw0rd' }, ann.token)).status, 400, 'already on');
+  assert.equal((await post('/api/auth/two-step/start', { password: 'Sunny4days' }, ann.token)).status, 400, 'already on');
 });
 
 test('the password alone no longer signs in; password and code do', async () => {
@@ -57,7 +57,7 @@ test('the password alone no longer signs in; password and code do', async () => 
   assert.equal((await post('/api/auth/second-step', { ticket: first.body.twoStep, code })).status, 400, 'a ticket works once');
   const again = await signIn();
   assert.equal((await post('/api/auth/second-step', { ticket: again.body.twoStep, code })).status, 400, 'a code works once');
-  const old = await post('/api/auth/sign-in', { email: 'ann@x.com', password: 'Passw0rd' });
+  const old = await post('/api/auth/sign-in', { email: 'ann@x.com', password: 'Sunny4days' });
   assert.equal(old.status, 400);
   assert.match(old.body.error, /Update EA Meet/);
 });
@@ -100,11 +100,11 @@ test('guessing is stopped, also across new sign-ins', async () => {
 test('turning it off needs a code; the owner can do it from the server', async () => {
   // Ann is held back by the guesses above, so a second person shows this part.
   const ben = await s.person('ben@x.com', 'Ben');
-  const key = (await post('/api/auth/two-step/start', { password: 'Passw0rd' }, ben.token)).body.secret;
+  const key = (await post('/api/auth/two-step/start', { password: 'Sunny4days' }, ben.token)).body.secret;
   const { codes: benCodes } = (await post('/api/auth/two-step/on', { code: codeFor(key, stepNow()) }, ben.token)).body;
   assert.equal((await post('/api/auth/two-step/off', { code: '999999' }, ben.token)).status, 400);
   assert.equal((await post('/api/auth/two-step/off', { code: benCodes[3] }, ben.token)).status, 200);
-  assert.ok((await post('/api/auth/sign-in', { email: 'ben@x.com', password: 'Passw0rd' })).body.token);
+  assert.ok((await post('/api/auth/sign-in', { email: 'ben@x.com', password: 'Sunny4days' })).body.token);
   assert.equal(await s.app.auth.twoStepOff(ann.id, null, true), true);
   assert.ok((await signIn()).body.token);
 });

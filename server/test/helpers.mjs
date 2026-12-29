@@ -126,7 +126,7 @@ export async function startServer(extraEnv = {}, opts = {}) {
     return r.body;
   };
   /** Makes an account with a password, and signs it in. */
-  const person = async (email, name, password = 'Passw0rd') => {
+  const person = async (email, name, password = 'Sunny4days') => {
     const u = await app.db.one('insert into app.users (email, full_name) values ($1, $2) returning id', [email, name]);
     await app.auth.setPassword(u.id, password);
     const r = await call('POST', '/api/auth/sign-in', { json: { email, password }, ip: `10.0.0.${Math.floor(Math.random() * 250)}` });

@@ -32,8 +32,8 @@ link on this computer or type the 6-digit code from the email.
 
 **You were just invited:** open the invite email on this computer and click its link. On the
 page that opens, press **Set up my account** to finish in the browser, or **Open this in the
-app** to finish in EA Meet for Windows. Choose your name and a password (at least 6
-characters, with a capital letter, a small letter and a number).
+app** to finish in EA Meet for Windows. Choose your name and a password (at least 8
+characters, with a capital letter, a small letter and a number; the page shows how strong it is).
 
 The first time a link opens the app, your browser asks **"Open EA Meet?"**. Press **Open**.
 

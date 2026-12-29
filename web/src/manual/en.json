@@ -352,13 +352,13 @@
      "alt": "The privacy and security settings",
      "steps": [
       "Open **Settings → Privacy and security**.",
-      "Change your password there.",
+      "Change your password there. A new one needs at least 8 characters, with a capital letter, a small letter and a number. The page shows how strong it is: longer is stronger.",
       "Next to **Two-step sign-in**, press **Turn on**, and follow the steps with your phone. Keep the recovery codes somewhere safe.",
       "Lost a phone or a laptop? Press **Sign out everywhere**."
      ]
     }
    ],
-   "tip": "Forgot your password? On the sign-in page, press **Forgot password?** and EA Meet emails you a link."
+   "tip": "Forgot your password, or never chose one? On the sign-in page, press **Forgot password?** or **Set your password**, and EA Meet emails you a link to choose it."
   },
   {
    "id": "admins",

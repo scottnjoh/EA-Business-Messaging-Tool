@@ -242,6 +242,19 @@ const english = {
       footer: 'If you didn’t expect this, tell the other administrators at once and change your password.',
     }),
   }),
+  /** To someone who has just been made an administrator: how to get into the console. */
+  administratorWelcome: ({ by, link }) => ({
+    subject: 'You are now an administrator of EA Meet',
+    ...layout({
+      heading: 'Set up your access to the console',
+      lines: [`${plain(by)} made you an administrator of EA Meet. The console shows all clients, prices and payments.`,
+        'You sign in with your own EA Meet email address and password. Nobody is sent a password by email: if you never chose one, or forgot it, the setup lets you choose a new one.',
+        'The console also needs two-step sign-in (a code from an app on your phone). The setup turns it on with you. It takes about five minutes.'],
+      button: 'Set up my access',
+      link,
+      footer: 'If you didn’t expect this, tell the other administrators at once.',
+    }),
+  }),
   changed: ({ link }) => ({
     subject: 'Your EA Meet password was changed',
     ...layout({

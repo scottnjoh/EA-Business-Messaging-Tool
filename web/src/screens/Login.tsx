@@ -91,7 +91,8 @@ export function Login() {
       <button type="button" className="btn btn-ghost btn-block" onClick={() => void sendLink()} disabled={busy}>
         <Icon name="mail" size={17} />Email me a sign-in link
       </button>
-      <p className="hint" style={{ textAlign: 'center', margin: '14px 0 0' }}>New to EA Meet? <Link className="link" to="/signup">Register your company</Link></p>
+      <p className="hint" style={{ textAlign: 'center', margin: '14px 0 0' }}>Never chose a password? <Link className="link" to="/forgot-password?first">Set your password</Link></p>
+      <p className="hint" style={{ textAlign: 'center', margin: '6px 0 0' }}>New to EA Meet? <Link className="link" to="/signup">Register your company</Link></p>
       <SecureNote />
       {backend.mode === 'demo' ? (
         <p className="demo-hint">

@@ -352,13 +352,13 @@
      "alt": "Les réglages de confidentialité et de sécurité",
      "steps": [
       "Ouvrez **Paramètres → Confidentialité et sécurité**.",
-      "Changez-y votre mot de passe.",
+      "Changez-y votre mot de passe. Un nouveau doit avoir au moins 8 caractères, avec une majuscule, une minuscule et un chiffre. La page indique sa solidité : plus il est long, plus il est solide.",
       "Sous **Connexion en deux étapes**, appuyez sur **Activer** et suivez les étapes avec votre téléphone. Gardez les codes de secours en lieu sûr.",
       "Téléphone ou ordinateur perdu ? Appuyez sur **Se déconnecter partout**."
      ]
     }
    ],
-   "tip": "Mot de passe oublié ? Sur la page de connexion, appuyez sur **Mot de passe oublié ?** et EA Meet vous envoie un lien par e-mail."
+   "tip": "Mot de passe oublié, ou jamais choisi ? Sur la page de connexion, appuyez sur **Mot de passe oublié ?** ou **Choisir mon mot de passe**, et EA Meet vous envoie un lien par e-mail pour le choisir."
   },
   {
    "id": "admins",

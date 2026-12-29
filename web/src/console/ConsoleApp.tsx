@@ -3,19 +3,33 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { consoleApi, type ConsoleUser } from './api';
 import { ConsolePage } from './Console';
 import { Loading } from '../ui/Loading';
+import { Setup, setupFromAddress, type SetupStart } from './Setup';
 
-/** The console website: its own sign-in page (administrators only), then the console. */
+/** The console website: its own sign-in page (administrators only), the guided setup, then the console. */
 export function ConsoleApp() {
   const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
+  const [setup, setSetup] = useState<SetupStart | null>(setupFromAddress);
   useEffect(() => {
-    void consoleApi.current().then(setUser);
+    if (setup) return; // the setup signs in by itself
+    void consoleApi.current().then(async (u) => {
+      // Signed in from before, without two-step sign-in: the console would refuse every page.
+      if (u && !(await consoleApi.twoStep().catch(() => true))) setSetup({ at: 'protect', user: u });
+      setUser(u);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const leaveSetup = (u: ConsoleUser | null) => {
+    if (window.location.hash.startsWith('#/setup')) window.history.replaceState(null, '', window.location.pathname);
+    setSetup(null);
+    setUser(u);
+  };
+  if (setup) return <Setup start={setup} onDone={leaveSetup} onSignIn={() => { void consoleApi.signOut().then(() => leaveSetup(null)); }} />;
   if (user === undefined) return <Loading />;
-  if (!user) return <ConsoleSignIn onIn={setUser} />;
+  if (!user) return <ConsoleSignIn onIn={setUser} onSetup={setSetup} />;
   return <ConsolePage user={user} onSignOut={() => { void consoleApi.signOut().then(() => setUser(null)); }} />;
 }
 
-function ConsoleSignIn({ onIn }: { onIn(u: ConsoleUser): void }) {
+function ConsoleSignIn({ onIn, onSetup }: { onIn(u: ConsoleUser): void; onSetup(s: SetupStart): void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   /** null until the password was right for an account with two-step sign-in. */
@@ -36,6 +50,8 @@ function ConsoleSignIn({ onIn }: { onIn(u: ConsoleUser): void }) {
     setErr(null);
     try {
       const user = code === null ? await consoleApi.signIn(email, password) : await consoleApi.secondStep(code);
+      // The password was right, but the account has no two-step sign-in yet: the setup turns it on.
+      if (user && code === null && !(await consoleApi.twoStep())) return onSetup({ at: 'protect', user, password });
       if (user) return onIn(user);
       setCode('');
       setBusy(false);
@@ -66,7 +82,12 @@ function ConsoleSignIn({ onIn }: { onIn(u: ConsoleUser): void }) {
         </>}
         {err ? <div className="con-note bad" role="alert">{err}</div> : null}
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        {code !== null ? <button type="button" className="btn btn-ghost" onClick={() => { setCode(null); setPassword(''); setErr(null); }}>Cancel</button> : null}
+        {code !== null ? <button type="button" className="btn btn-ghost" onClick={() => { setCode(null); setPassword(''); setErr(null); }}>Cancel</button> : (
+          <p className="con-muted con-links">
+            <button type="button" className="link" onClick={() => onSetup({ at: 'email' })}>Forgot your password?</button>
+            <button type="button" className="link" onClick={() => onSetup({ at: 'welcome' })}>New administrator? Set up your access</button>
+          </p>
+        )}
         {consoleApi.mode === 'demo' ? <p className="con-muted">Demo mode: scotty@acme.com, password eameet-demo1.</p> : null}
       </form>
     </div>

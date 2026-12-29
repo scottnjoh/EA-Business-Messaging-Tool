@@ -3,10 +3,14 @@
     "n": 4,
     "date": "2026-12-29",
     "en": [
-      "The EA Meet logo moves while the app opens or loads"
+      "The EA Meet logo moves while the app opens or loads",
+      "New passwords are stronger: 8 characters, and the form shows how strong yours is",
+      "Forgot your password, or never chose one? Set it yourself from the sign-in page"
     ],
     "fr": [
-      "Le logo EA Meet s’anime pendant l’ouverture et le chargement"
+      "Le logo EA Meet s’anime pendant l’ouverture et le chargement",
+      "Les nouveaux mots de passe sont plus solides : 8 caractères, et le formulaire indique leur solidité",
+      "Mot de passe oublié ou jamais choisi ? Choisissez-le vous-même depuis la page de connexion"
     ]
   },
   {

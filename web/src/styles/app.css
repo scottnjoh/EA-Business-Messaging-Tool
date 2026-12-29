@@ -29,6 +29,29 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .ferr, .form-err { color: var(--danger); font-size: 12.5px; margin-top: 6px; font-weight: 600; }
 .form-err { margin: 0 0 12px; background: #FDECE8; border: 1px solid #F6C3B8; border-radius: 10px; padding: 8px 12px; }
 .hint { font-size: 12px; color: var(--muted); margin: -4px 0 14px; }
+/* A new password: how strong it is and the rules, ticked off while typing (ui/PasswordHelp.tsx). */
+.pw-help { margin: -4px 0 14px; font-size: 12.5px; color: var(--muted); text-align: left; }
+.pw-meter { display: flex; gap: 4px; }
+.pw-meter i { flex: 1; height: 4px; border-radius: 2px; background: var(--cream-3); transition: background-color .2s ease; }
+.pw-meter.s1 i:nth-child(-n+1) { background: #D9902B; }
+.pw-meter.s2 i:nth-child(-n+2) { background: #B7A21F; }
+.pw-meter.s3 i:nth-child(-n+3) { background: #4E9A51; }
+.pw-meter.s4 i { background: #2E7D4F; }
+.pw-strength { margin: 6px 0 4px; color: var(--ink); }
+.pw-help ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.pw-help li { display: flex; align-items: center; gap: 7px; }
+.pw-help li > span[aria-hidden] { flex: none; width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--cream-3); display: flex; align-items: center; justify-content: center; color: #fff; }
+.pw-help li.ok { color: var(--ink); }
+.pw-help li.ok > span[aria-hidden] { background: #2E7D4F; border-color: #2E7D4F; }
+.pw-tip { margin: 7px 0 0; }
+.set-form .pw-help { margin: 2px 0 12px; }
+/* Setting up a new account, step by step. */
+.wiz-steps { list-style: none; display: flex; gap: 8px; margin: 0 0 16px; padding: 0; font-size: 12.5px; color: var(--muted); }
+.wiz-steps li { flex: 1; display: flex; align-items: center; gap: 7px; padding-bottom: 8px; border-bottom: 3px solid var(--cream-3); }
+.wiz-steps li span { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--cream-3); color: var(--ink); font-weight: 700; font-size: 11.5px; display: flex; align-items: center; justify-content: center; }
+.wiz-steps li.on, .wiz-steps li.done { color: var(--ink); font-weight: 600; border-color: var(--accent-deep); }
+.wiz-steps li.on span, .wiz-steps li.done span { background: var(--accent-deep); color: #fff; }
+.wiz-two { text-align: left; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--cream-3); border-radius: 12px; background: var(--cream-2); }
 .flabel { font-size: 12px; font-weight: 700; color: var(--brown-3); display: block; margin-bottom: 6px; }
 fieldset.field { border: 0; }
 .login-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin: 4px 0 18px; }
@@ -929,6 +952,17 @@ html, body { overflow-x: hidden; }
 .con-signin { display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box; }
 .con-card { width: 100%; max-width: 400px; background: var(--paper); border: 1px solid var(--line); border-radius: 20px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
 .con-card h1 { font-size: 22px; margin: 4px 0 0; }
+/* The guided setup for administrators (console/Setup.tsx). */
+.con-setup { max-width: 460px; }
+.con-setup .wiz-steps { margin: 4px 0 0; }
+.con-setup .pw-help { margin: -6px 0 0; }
+.con-setup-list { margin: 0; padding-left: 20px; list-style: decimal; display: grid; gap: 8px; font-size: 13.5px; line-height: 1.45; }
+.con-check { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.con-links { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.con-setup .ts-scan { display: flex; flex-direction: column; gap: 12px; }
+.con-setup .ts-scan ol { margin-bottom: 0; }
+.con-setup .wiz-steps li { white-space: nowrap; }
+.con-key { display: block; margin-top: 6px; line-height: 1.7; word-spacing: 2px; }
 .con-bar { background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 .con-bar .con-in { display: flex; align-items: center; gap: 10px 28px; flex-wrap: wrap; min-height: 60px; }
 .con-brand .logo-name { height: 20px; }

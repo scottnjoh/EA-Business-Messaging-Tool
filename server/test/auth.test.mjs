@@ -29,7 +29,7 @@ test('the first account becomes the owner and chooses a password from its link',
   assert.equal(opened.body.user.needsPassword, true);
   // The link works once.
   assert.equal((await s.call('POST', '/api/auth/open-link', { json: { token, type: 'invite' } })).status, 400);
-  for (const bad of ['short', 'nouppercase1', 'NOLOWERCASE1', 'NoNumberHere', 'A1' + 'a'.repeat(80)]) {
+  for (const bad of ['short', 'Abcde1x', 'nouppercase1', 'NOLOWERCASE1', 'NoNumberHere', 'A1' + 'a'.repeat(80), 'Password1', 'P@ssw0rd!', 'Azerty123', 'Welcome2026', 'Aaaaaaaa1', 'Owner2026go']) {
     assert.equal((await s.call('POST', '/api/auth/password', { token: opened.body.token, json: { password: bad } })).status, 400, bad);
   }
   assert.equal((await s.call('POST', '/api/auth/password', { token: opened.body.token, json: { password: 'Sunny1day' } })).status, 200);
@@ -107,14 +107,14 @@ test('password reset by email', async () => {
   assert.ok(mail.text.includes('https://app.meet.test/#/reset-password?token_hash='));
   const opened = await s.call('POST', '/api/auth/open-link', { json: { token: tokenFrom(mail), type: 'recovery' } });
   assert.equal(opened.status, 200);
-  assert.equal((await s.call('POST', '/api/auth/password', { token: opened.body.token, json: { password: 'After2y' } })).status, 200);
+  assert.equal((await s.call('POST', '/api/auth/password', { token: opened.body.token, json: { password: 'After2years' } })).status, 200);
   assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'reset@x.com', password: 'Before1x' } })).status, 400);
-  assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'reset@x.com', password: 'After2y' } })).status, 200);
+  assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'reset@x.com', password: 'After2years' } })).status, 200);
   assert.equal((await s.call('GET', '/api/auth/session', { token: p.token })).status, 401, 'whoever was signed in before is out');
   assert.equal((await s.call('GET', '/api/auth/session', { token: opened.body.token })).status, 200);
   assert.match(s.outbox().at(-1).subject, /password was changed/);
   // The reset link allowed one change without the old password, not a second one.
-  assert.equal((await s.call('POST', '/api/auth/password', { token: opened.body.token, json: { password: 'Again3z' } })).status, 400);
+  assert.equal((await s.call('POST', '/api/auth/password', { token: opened.body.token, json: { password: 'Again3zebras' } })).status, 400);
 });
 
 test('changing the password needs the current one, and signs the other devices out', async () => {
@@ -122,18 +122,18 @@ test('changing the password needs the current one, and signs the other devices o
   const other = (await s.call('POST', '/api/auth/sign-in', { json: { email: 'change@x.com', password: 'Before1x' } })).body.token;
   const [here, there] = [await s.live(p.token), await s.live(other)];
   const change = (json) => s.call('POST', '/api/auth/password', { token: p.token, json });
-  assert.match((await change({ password: 'After2y' })).body.error, /current password/);
-  assert.match((await change({ password: 'After2y', current: 'Wrong1x' })).body.error, /not your password/);
+  assert.match((await change({ password: 'After2years' })).body.error, /current password/);
+  assert.match((await change({ password: 'After2years', current: 'Wrong1x' })).body.error, /not your password/);
   assert.equal((await s.call('GET', '/api/auth/session', { token: other })).status, 200, 'nothing happened yet');
-  assert.equal((await change({ password: 'After2y', current: 'Before1x' })).status, 200);
+  assert.equal((await change({ password: 'After2years', current: 'Before1x' })).status, 200);
   assert.equal((await s.call('GET', '/api/auth/session', { token: other })).status, 401);
   await there.next((e) => e.k === 'signed-out');
   assert.equal((await s.call('GET', '/api/auth/session', { token: p.token })).status, 200);
   assert.ok(!here.events.some((e) => e.k === 'signed-out'));
   here.close();
   assert.equal(s.outbox().at(-1).to, 'change@x.com');
-  for (let i = 0; i < 10; i++) await change({ password: 'After3z', current: 'Wrong1x' });
-  assert.equal((await change({ password: 'After3z', current: 'After2y' })).status, 429, 'guessing it is slowed down');
+  for (let i = 0; i < 10; i++) await change({ password: 'After3zebras', current: 'Wrong1x' });
+  assert.equal((await change({ password: 'After3zebras', current: 'After2years' })).status, 429, 'guessing it is slowed down');
 });
 
 test('guessing is stopped from many addresses, over many accounts, and all at once', async () => {
@@ -145,7 +145,7 @@ test('guessing is stopped from many addresses, over many accounts, and all at on
   assert.equal((await guess('nobody@x.com', '10.21.0.1')).status, 429, 'one address, many accounts');
   // Good sign-ins don't count, however many come from one office.
   const t = await s.person('busy@x.com', 'Bu Busy');
-  for (let i = 0; i < 60; i++) assert.equal((await guess(t.email, '10.22.0.1', 'Passw0rd')).status, 200);
+  for (let i = 0; i < 60; i++) assert.equal((await guess(t.email, '10.22.0.1', 'Sunny4days')).status, 200);
   // Forty guesses of an emailed code at the same moment: only five are looked at.
   const { code } = await s.app.auth.emailToken(t.id, 'signin');
   const wrong = code === '000000' ? '111111' : '000000';
@@ -156,8 +156,8 @@ test('guessing is stopped from many addresses, over many accounts, and all at on
 
 test('sign out here, and sign out everywhere', async () => {
   const a = await s.person('multi@x.com', 'Mo Multi');
-  const second = (await s.call('POST', '/api/auth/sign-in', { json: { email: 'multi@x.com', password: 'Passw0rd' } })).body.token;
-  const third = (await s.call('POST', '/api/auth/sign-in', { json: { email: 'multi@x.com', password: 'Passw0rd' } })).body.token;
+  const second = (await s.call('POST', '/api/auth/sign-in', { json: { email: 'multi@x.com', password: 'Sunny4days' } })).body.token;
+  const third = (await s.call('POST', '/api/auth/sign-in', { json: { email: 'multi@x.com', password: 'Sunny4days' } })).body.token;
   const stream = await s.live(third);
   assert.equal((await s.call('POST', '/api/auth/sign-out', { token: a.token })).status, 200);
   assert.equal((await s.call('GET', '/api/auth/session', { token: a.token })).status, 401);

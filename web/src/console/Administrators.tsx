@@ -19,7 +19,7 @@ export function AdministratorsPage({ run }: { run: Run }) {
   const me = admins.find((p) => p.id === r.me);
   const change = async (p: ConsolePerson, add: boolean, password: string) => {
     const ok = await run(() => (add ? clientsApi.addAdministrator(p.id, password) : clientsApi.removeAdministrator(p.id, password)),
-      add ? `${p.name || p.email} is an administrator now. An email goes to all administrators.` : `${p.name || p.email} can’t open the console any more. An email goes to all administrators.`);
+      add ? `${p.name || p.email} is an administrator now. They get an email with the steps to set up their access (password and two-step sign-in), and the other administrators are told.` : `${p.name || p.email} can’t open the console any more. An email goes to all administrators.`);
     if (ok) { setRemoving(null); await load(); }
     return ok;
   };
@@ -73,7 +73,7 @@ function Add({ people, onAdd }: { people: ConsolePerson[]; onAdd(p: ConsolePerso
         </select>
       </label>
       <p className="set-p">Only people in your own company are listed, never a client’s. Someone missing? Invite them in EA Meet first.</p>
-      {p ? <Confirm key={p.id} text={`${p.name || p.email} will see every client and can change prices and payments.${p.twoStep ? '' : ' They have to turn on two-step sign-in before the console opens for them.'}`} button="Add administrator" onSubmit={(pw) => onAdd(p, pw)} onCancel={() => setId('')} /> : null}
+      {p ? <Confirm key={p.id} text={`${p.name || p.email} will see every client and can change prices and payments.${p.twoStep ? '' : ' They get an email with a guided setup: password, then two-step sign-in.'}`} button="Add administrator" onSubmit={(pw) => onAdd(p, pw)} onCancel={() => setId('')} /> : null}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import type { AgentsReport } from '../lib/consoleAgents';
 import { camel, planRow } from '../lib/serverCompanies';
 import type { Plan, PlatformSettings, Seller } from '../lib/types';
 import { DEMO_PASSWORD, DEMO_SIGN_IN_CODE } from '../lib/demoBackend';
+import { passwordProblem } from '../lib/passwordRules';
 
 /**
  * Sign-in and server calls for the console website. It signs in to the same EA Meet server
@@ -24,6 +25,17 @@ export interface ConsoleApi {
   signIn(email: string, password: string): Promise<ConsoleUser | null>;
   secondStep(code: string): Promise<ConsoleUser>;
   signOut(): Promise<void>;
+  /** Emails a link to choose a password (console/Setup.tsx). Says nothing about whether the address has an account. */
+  recover(email: string): Promise<void>;
+  /** The link from that email. Answers null when the account uses two-step sign-in: `secondStep` finishes it. */
+  openLink(token: string): Promise<ConsoleUser | null>;
+  /** A new password, for someone who has just come in by an emailed link. */
+  setPassword(password: string): Promise<void>;
+  /** Is two-step sign-in on for the signed-in administrator? The console stays closed without it. */
+  twoStep(): Promise<boolean>;
+  twoStepStart(password: string): Promise<{ secret: string; uri: string }>;
+  /** Turns it on; answers the recovery codes, shown once. */
+  twoStepOn(code: string): Promise<string[]>;
   /** One of the server's console actions (server/src/console.mjs and clients.mjs). */
   call(action: string, body?: Record<string, unknown>): Promise<unknown>;
 }
@@ -36,13 +48,13 @@ function serverApi(apiUrl: string): ConsoleApi {
   const KEY = 'ea-meet-console-auth';
   const token = () => localStorage.getItem(KEY);
 
-  async function request<T>(path: string, body?: unknown, auth = true): Promise<T> {
+  async function request<T>(path: string, body?: unknown, auth = true, method: 'POST' | 'GET' = 'POST'): Promise<T> {
     let res: Response;
     try {
       res = await fetch(base + path, {
-        method: 'POST',
+        method,
         headers: { 'Content-Type': 'application/json', ...(auth && token() ? { Authorization: `Bearer ${token()}` } : {}) },
-        body: JSON.stringify(body ?? {}),
+        ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
       });
     } catch {
       throw new Error(UNREACHABLE);
@@ -89,6 +101,17 @@ function serverApi(apiUrl: string): ConsoleApi {
       await request('/auth/sign-out').catch(() => {});
       localStorage.removeItem(KEY);
     },
+    recover: async (email) => { await request('/auth/recover', { email: email.trim(), console: true }, false); },
+    async openLink(tokenHash) {
+      const s = await request<{ token: string } | { twoStep: string }>('/auth/open-link', { token: tokenHash, type: 'recovery', twoStep: true }, false);
+      if ('token' in s) return enter(s.token);
+      ticket = s.twoStep;
+      return null;
+    },
+    setPassword: async (password) => { await request('/auth/password', { password }); },
+    twoStep: async () => (await request<{ on: boolean }>('/auth/two-step', undefined, true, 'GET')).on,
+    twoStepStart: (password) => request('/auth/two-step/start', { password }),
+    twoStepOn: async (code) => (await request<{ codes: string[] }>('/auth/two-step/on', { code: code.trim() })).codes,
     call: (action, body = {}) => request('/console', { ...body, action }),
   };
 }
@@ -113,6 +136,26 @@ function demoApi(): ConsoleApi {
     },
     async signOut() {
       sessionStorage.removeItem(K);
+    },
+    // Demo mode: the link from the email is any token, and an account that comes in by it has no two-step sign-in yet.
+    recover: async () => {},
+    async openLink() {
+      sessionStorage.setItem(K, 'link');
+      return OWNER;
+    },
+    async setPassword(password) {
+      const problem = passwordProblem(password, OWNER);
+      if (problem) throw new Error(problem);
+    },
+    twoStep: async () => sessionStorage.getItem(K) !== 'link',
+    async twoStepStart(password) {
+      if (!password) throw new Error('That is not your password.');
+      return { secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', uri: 'otpauth://totp/EA%20Meet:scotty%40acme.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=EA%20Meet' };
+    },
+    async twoStepOn(code) {
+      if (code.trim() !== DEMO_SIGN_IN_CODE) throw new Error('That code is wrong. Use the newest one your app shows, and check that your phone’s clock is right.');
+      sessionStorage.setItem(K, '1');
+      return ['K7QM2XPA4T', 'R3WZ9LNB6H', 'D5VC8JYE2M', 'P9TG4KSU7Q', 'H2NX6BRA3W', 'M8LE5ZDV9C', 'Y4JS7QTK2P', 'B6UA3WHN8R', 'T9CP2MXE5L', 'W3KD8VJQ6Z'];
     },
     call: (action, body = {}) => (action === 'status' || action === 'promote' || action === 'rollback' ? demoConsole(action, body) : demoClientAction(action, body)),
   };

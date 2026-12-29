@@ -22,7 +22,12 @@ export function administratorActions({ db, cfg, auth, mailTo }) {
     if (r !== 'ok') throw new HttpError(r === 'not_you' ? 403 : 409, WHY[r]);
     const [who, by] = await Promise.all([b.userId, user.id].map((id) => db.one('select full_name as name, email from public.profiles where id = $1', [id])));
     const to = new Set([...(await emails()), who.email]);
-    await Promise.all([...to].map((email) => mailTo(null, email, 'administrator', { person: who.name || who.email, email: who.email, by: by.name || by.email, added, link: cfg.consoleUrl || cfg.appUrl })));
+    // The new administrator gets their own email, which leads to the guided setup (password, then two-step sign-in).
+    if (added) to.delete(who.email);
+    await Promise.all([
+      ...[...to].map((email) => mailTo(null, email, 'administrator', { person: who.name || who.email, email: who.email, by: by.name || by.email, added, link: cfg.consoleUrl || cfg.appUrl })),
+      ...(added ? [mailTo(null, who.email, 'administratorWelcome', { by: by.name || by.email, link: cfg.consoleUrl ? `${cfg.consoleUrl}/#/setup` : cfg.appUrl })] : []),
+    ]);
     return { ok: true };
   };
   return {

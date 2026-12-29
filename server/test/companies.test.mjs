@@ -9,7 +9,7 @@ const lastMail = (to) => s.outbox().filter((m) => m.to === to).at(-1);
 
 /** Registers like the website does: code by email, password, then the company. */
 let n = 0;
-async function verified(email, name = 'Someone', password = 'Passw0rd') {
+async function verified(email, name = 'Someone', password = 'Sunny4days') {
   const ip = `10.9.${(n += 1)}.1`;
   const c = await s.call('POST', '/api/signup/code', { json: { email }, ip });
   assert.deepEqual([c.status, c.body], [200, { ok: true }]);
@@ -55,7 +55,7 @@ test('registering makes a company with its own workspace, #general and a trial',
   assert.deepEqual([c.people, c.people_limit, c.plan_id], [1, 25, 'company']);
   assert.ok(new Date(c.trial_ends_at) > Date.now() + 14 * 86400_000);
   assert.ok(new Date(c.trial_ends_at) < Date.now() + 15.1 * 86400_000, 'a free trial is 15 days at most');
-  assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'ann@acme.com', password: 'Passw0rd' } })).status, 200);
+  assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'ann@acme.com', password: 'Sunny4days' } })).status, 200);
   assert.equal((await s.rpc(acme.token, 'my_profile')).role, 'member', 'a client never becomes the platform owner');
   for (const bad of ['', 'x', 'Visit http://evil.example', 'www.evil.com', '<b>x</b>']) await refused(s.rpc(acme.token, 'create_company', { company_name: bad, country: '', size: '', plan: 'company' }));
   await refused(s.rpc(acme.token, 'create_company', { company_name: 'Fine', country: '', size: '', plan: 'nope' }), /Choose a plan/);

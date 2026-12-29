@@ -41,7 +41,15 @@ payments, deactivate clients, and add or remove other administrators.
 1. In EA Meet, invite the person to a workspace of your own company, and let them sign in once.
 2. Turn on two-step sign-in for your own account (*Settings → Privacy and security*).
 3. In the console, open *Administrators*, choose the person and enter your own password.
-4. They turn on two-step sign-in too, then sign in to the console with their EA Meet password.
+4. They get an email, *You are now an administrator of EA Meet*, with a button to the console's
+   guided setup (`<console address>/#/setup`, `web/src/console/Setup.tsx`). It takes them through:
+   their password (the one of their EA Meet account; if they never chose one or forgot it, the
+   setup emails a link to choose it), then two-step sign-in, then into the console.
+
+No password is ever sent by email, and you never set one for them. The console's sign-in page
+has the same two ways in: *Forgot your password?* and *New administrator? Set up your access*.
+Someone who signs in with the right password but without two-step sign-in is taken to that
+step instead of being refused.
 
 As soon as there are two administrators, the console opens only for those with two-step
 sign-in. Nobody can remove themselves, so one always stays. Whoever leaves your company loses

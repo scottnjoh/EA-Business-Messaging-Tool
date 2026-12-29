@@ -5,8 +5,8 @@ import { startServer, stopCluster } from './helpers.mjs';
 let s, ann, ben, cat, house;
 const act = (p, action, body = {}) => s.call('POST', '/api/console', { token: p.token, json: { action, ...body } });
 const twoStep = (p, on = true) => s.app.db.q(on ? "insert into app.two_step (user_id, secret, codes) values ($1, 'x', '{}')" : 'delete from app.two_step where user_id = $1', [p.id]);
-const add = (by, who, password = 'Passw0rd') => act(by, 'admin_add', { userId: who.id, password });
-const remove = (by, who, password = 'Passw0rd') => act(by, 'admin_remove', { userId: who.id, password });
+const add = (by, who, password = 'Sunny4days') => act(by, 'admin_add', { userId: who.id, password });
+const remove = (by, who, password = 'Sunny4days') => act(by, 'admin_remove', { userId: who.id, password });
 
 before(async () => {
   s = await startServer({ CONSOLE_URL: 'https://console.meet.test' });
@@ -32,8 +32,12 @@ test('an administrator adds a colleague, who gets in once two-step sign-in is on
 
   assert.equal((await add(ann, ben)).status, 200);
   assert.match((await add(ann, ben)).body.error, /already/);
-  assert.deepEqual(s.outbox().slice(-2).map((m) => m.to).sort(), ['ann@x.com', 'ben@x.com']);
-  assert.match(s.outbox().at(-1).subject, /Ben Colleague is now an administrator/);
+  const [told, welcome] = ['ann@x.com', 'ben@x.com'].map((to) => s.outbox().slice(-2).find((m) => m.to === to));
+  assert.match(told.subject, /Ben Colleague is now an administrator/);
+  // The new administrator is led to the guided setup. No password is ever in an email.
+  assert.match(welcome.subject, /You are now an administrator/);
+  assert.ok(welcome.text.includes('https://console.meet.test/#/setup'), welcome.text);
+  assert.match(welcome.text, /Nobody is sent a password by email/);
   assert.match((await act(ben, 'overview')).body.error, /need two-step sign-in/);
   await assert.rejects(s.rpc(ben.token, 'platform_overview'), /need two-step sign-in/, 'not through the app either');
   await twoStep(ben);
@@ -69,4 +73,22 @@ test('someone who leaves the company is no administrator any more', async () => 
   await s.app.db.q('delete from public.workspace_members where user_id = $1', [ann.id]);
   assert.equal((await act(ann, 'overview')).status, 200);
   await assert.rejects(s.rpc(ben.token, 'update_my_profile', { patch: { role: 'admin' } }).then(async () => { if ((await act(ben, 'overview')).status === 403) throw new Error('still closed'); }), /./);
+});
+
+test('an administrator who forgot their password gets a link back to the console; anyone else to the app', async () => {
+  const link = async (email, body = {}) => {
+    const before = s.outbox().length;
+    assert.equal((await s.call('POST', '/api/auth/recover', { json: { email, ...body } })).status, 200);
+    for (let i = 0; i < 40 && s.outbox().length === before; i++) await new Promise((r) => setTimeout(r, 25));
+    return s.outbox().length > before ? s.outbox().at(-1).text.match(/https:\/\/\S+/)[0] : null;
+  };
+  const admin = await link('ann@x.com', { console: true });
+  assert.match(admin, /^https:\/\/console\.meet\.test\/#\/setup\?token_hash=/);
+  assert.match(await link('cat@client.com', { console: true }), /^https:\/\/app\.meet\.test\/#\/reset-password\?token_hash=/, 'not an administrator: the usual page');
+  assert.equal(await link('nobody@x.com', { console: true }), null, 'and the answer is the same for an address without an account');
+  // The link signs the administrator in to choose a password, without the old one. Two-step sign-in still stands.
+  const token = decodeURIComponent(admin.split('token_hash=')[1]);
+  const opened = await s.call('POST', '/api/auth/open-link', { json: { token, type: 'recovery', twoStep: true } });
+  assert.ok(opened.body.twoStep, 'ann has two-step sign-in: the link alone does not let anyone in');
+  assert.equal((await s.call('POST', '/api/auth/open-link', { json: { token, type: 'recovery', twoStep: true } })).status, 400, 'the link works once');
 });

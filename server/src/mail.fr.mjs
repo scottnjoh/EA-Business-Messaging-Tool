@@ -186,6 +186,18 @@ export const frenchTemplates = ({ layout: base, plain, money: amount, waysToPay 
         footer: 'Si vous ne vous y attendiez pas, prévenez tout de suite les autres administrateurs et changez votre mot de passe.',
       }),
     }),
+    administratorWelcome: ({ by, link }) => ({
+      subject: 'Vous êtes maintenant administrateur d’EA Meet',
+      ...layout({
+        heading: 'Configurez votre accès à la console',
+        lines: [`${plain(by)} vous a nommé administrateur d’EA Meet. La console montre tous les clients, les prix et les paiements.`,
+          'Vous vous connectez avec votre adresse e-mail et votre mot de passe EA Meet. Aucun mot de passe n’est envoyé par e-mail : si vous n’en avez jamais choisi, ou si vous l’avez oublié, la configuration vous permet d’en choisir un nouveau.',
+          'La console demande aussi la connexion en deux étapes (un code donné par une application sur votre téléphone). La configuration l’active avec vous. Comptez environ cinq minutes.'],
+        button: 'Configurer mon accès',
+        link,
+        footer: 'Si vous ne vous y attendiez pas, prévenez tout de suite les autres administrateurs.',
+      }),
+    }),
     changed: ({ link }) => ({
       subject: 'Votre mot de passe EA Meet a été modifié',
       ...layout({

@@ -186,13 +186,16 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
     },
     // Emails a password-reset link. Always answers the same.
     'POST /api/auth/recover': async (req) => {
-      const email = cleanEmail((await readJson(req)).email);
+      const b = await readJson(req);
+      const email = cleanEmail(b.email);
       if (!validEmail(email) || !auth.maySend(email)) return { ok: true };
       later(async () => {
-        const u = await db.one('select id from app.users where email = $1', [email]);
+        const u = await db.one(`select u.id, coalesce(p.role = 'admin', false) as admin from app.users u left join public.profiles p on p.id = u.id where u.email = $1`, [email]);
         if (!u) return;
         const { token } = await auth.emailToken(u.id, 'recovery');
-        await mail.send({ to: email, ...templates(langOf(req)).recovery({ link: link('/reset-password', token) }) }).catch((e) => log('mail: reset link failed:', e.message));
+        // Asked from the console's own sign-in page by an administrator: the link leads back there (web/src/console/Setup.tsx).
+        const to = b.console === true && u.admin && cfg.consoleUrl ? `${cfg.consoleUrl}/#/setup?token_hash=${encodeURIComponent(token)}` : link('/reset-password', token);
+        await mail.send({ to: email, ...templates(langOf(req)).recovery({ link: to }) }).catch((e) => log('mail: reset link failed:', e.message));
       });
       return { ok: true };
     },

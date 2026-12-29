@@ -23,10 +23,33 @@ emails go out through your MailerSend account ([SERVER-SETUP.md](SERVER-SETUP.md
 
 ## Passwords
 
-At least 6 characters, with a capital letter, a small letter and a number. The app and the
-server check the same rule. Passwords are stored scrambled (bcrypt); nobody, including the
-owner, can read them. Changing a password cancels any emailed links still waiting; other
-devices stay signed in. To sign out every device, use **Sign out everywhere** in Settings.
+Nobody is ever sent a password, and no administrator can see or set someone else's: each
+person chooses their own, from a link sent to their email address.
+
+**The rule for a new password** (`server/src/passwords.mjs`, and the same in the app's forms,
+`web/src/lib/passwordRules.ts`; a server test keeps the two equal):
+
+- 8 to 72 characters, with a capital letter, a small letter and a number;
+- not one of the passwords everybody tries first ("Password1", "Azerty123", "P@ssw0rd!"...);
+- not the person's own name or email address.
+
+Passwords chosen before this rule keep working: it is only asked of a new one. While someone
+types, the form ticks the rules off and says how strong the password is (longer counts most),
+and an eye shows what was typed.
+
+**The ways to choose one:**
+
+| Who | How |
+|---|---|
+| Someone invited | The invitation leads to two steps: name and password, then an offer to turn on two-step sign-in |
+| Someone whose invitation is too old | The page asks for their email address and sends a new link by itself (one hour) |
+| Someone who forgot it, or never chose one | *Forgot password?* or *Set your password* on the sign-in page |
+| Someone signed in | **Settings -> Privacy and security -> Change password**, with the current one |
+| An administrator of EA Meet | The console's own guided setup (`docs/CONSOLE.md`) |
+
+Passwords are stored scrambled (bcrypt); nobody, including the owner, can read them. Changing
+a password signs the person's other devices out, cancels any emailed links still waiting, and
+sends them an email saying so.
 
 ## Two-step sign-in
 

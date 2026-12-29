@@ -40,10 +40,10 @@ test('an admin invites someone new; they set a name and password and are in the 
 
   const opened = await s.call('POST', '/api/auth/open-link', { json: { token, type: 'invite' } });
   assert.equal(opened.body.user.needsPassword, true);
-  await s.call('POST', '/api/auth/password', { token: opened.body.token, json: { password: 'Welcome1' } });
+  await s.call('POST', '/api/auth/password', { token: opened.body.token, json: { password: 'Sunny4days' } });
   await s.rpc(opened.body.token, 'update_my_profile', { patch: { full_name: 'Nina New' } });
   assert.deepEqual((await s.rpc(opened.body.token, 'list_workspaces')).map((w) => [w.workspaces.name, w.role]), [['Elite Advisors', 'member']]);
-  assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'new.person@x.com', password: 'Welcome1' } })).status, 200);
+  assert.equal((await s.call('POST', '/api/auth/sign-in', { json: { email: 'new.person@x.com', password: 'Sunny4days' } })).status, 200);
   // Inviting them again says they already have an account.
   assert.equal((await invite(ann, 'new.person@x.com')).status, 409);
 });

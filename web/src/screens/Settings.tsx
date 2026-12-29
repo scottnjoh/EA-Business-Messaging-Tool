@@ -16,6 +16,7 @@ import { reportProblem } from '../lib/problems';
 import { setPrefs, usePrefs, type NotifyLevel, type TextSize } from '../lib/prefs';
 import type { Profile } from '../lib/types';
 import { validateAvatar, validateEmail, validateNewPassword } from '../lib/validation';
+import { PasswordHelp, ShowHide } from '../ui/PasswordHelp';
 import { canCreateWorkspace, CreateWorkspaceModal, WorkspaceLogo } from './Workspaces';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
@@ -444,9 +445,12 @@ function PrivacySettings() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [show, setShow] = useState(false);
+  const { me } = useAuth();
+  const about = { email: me?.email, name: me?.fullName };
   const change = async (e: FormEvent) => {
     e.preventDefault();
-    const v = validateNewPassword(pw);
+    const v = validateNewPassword(pw, about);
     if (v) return setMsg({ ok: false, text: v });
     if (pw !== pw2) return setMsg({ ok: false, text: 'The two passwords don’t match.' });
     setBusy(true);
@@ -464,10 +468,11 @@ function PrivacySettings() {
   };
   return (
     <>
-      <Card title="Change password" note="At least 6 characters, with a capital letter, a small letter and a number. Never had a password? Leave the first box empty.">
+      <Card title="Change password" note="Your other devices are signed out when you change it. Never had a password? Leave the first box empty.">
         <form onSubmit={change} noValidate className="set-form">
           <div className="field"><label htmlFor="pw-old">Current password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-old" type="password" autoComplete="current-password" value={old} onChange={(e) => { setOld(e.target.value); setMsg(null); }} /></div></div>
-          <div className="field"><label htmlFor="pw-new">New password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-new" type="password" autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); setMsg(null); }} /></div></div>
+          <div className="field"><label htmlFor="pw-new">New password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-new" type={show ? 'text' : 'password'} autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); setMsg(null); }} /><ShowHide shown={show} onToggle={() => setShow((x) => !x)} /></div></div>
+          <PasswordHelp pw={pw} about={about} />
           <div className="field"><label htmlFor="pw-again">Type it again</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-again" type="password" autoComplete="new-password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMsg(null); }} /></div></div>
           {msg ? <p className={msg.ok ? 'set-ok' : 'form-err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p> : null}
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>

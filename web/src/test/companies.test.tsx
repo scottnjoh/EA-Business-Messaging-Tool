@@ -32,8 +32,8 @@ async function register(email: string, company: string) {
   await user.type(await screen.findByLabelText('Code'), DEMO_SIGN_IN_CODE);
   await user.click(screen.getByRole('button', { name: 'Continue' }));
   await user.type(await screen.findByLabelText('Full name'), 'Nadia Ngo');
-  await user.type(screen.getByLabelText('Password'), 'Passw0rd');
-  await user.type(screen.getByLabelText('Confirm password'), 'Passw0rd');
+  await user.type(screen.getByLabelText('Password'), 'Sunny4days');
+  await user.type(screen.getByLabelText('Confirm password'), 'Sunny4days');
   await user.click(screen.getByRole('button', { name: 'Continue' }));
   await user.type(await screen.findByLabelText('Company name'), company);
   // The number of people starts at the fewest that are paid for, and never goes below.
@@ -272,7 +272,7 @@ describe('companies', () => {
     const { backend } = await import('../lib/backend');
     await backend.signOut();
     await backend.companies.verifySignUpCode('omar@northwind.com', DEMO_SIGN_IN_CODE);
-    await backend.setPassword('Passw0rd');
+    await backend.setPassword('Sunny4days');
     render(<App />);
     go('#/signup');
     await user.click(await screen.findByRole('button', { name: 'Join Northwind' }));

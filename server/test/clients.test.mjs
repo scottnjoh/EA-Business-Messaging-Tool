@@ -27,7 +27,7 @@ const con = (action, body = {}, who = owner) => s.call('POST', '/api/console', {
 const ok = async (...a) => { const r = await con(...a); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body; };
 const mails = (to) => s.outbox().filter((m) => m.to === to);
 const client = async (id) => (await ok('overview')).clients.find((c) => c.id === id);
-const accept = async (email, password = 'Passw0rd') => {
+const accept = async (email, password = 'Sunny4days') => {
   const token = decodeURIComponent(/accept-invite\?token_hash=([^\s"&<]+)/.exec(mails(email).findLast((m) => /accept-invite/.test(m.text)).text)[1]);
   const r = await s.call('POST', '/api/auth/open-link', { json: { token, type: 'invite' } });
   assert.equal(r.status, 200);

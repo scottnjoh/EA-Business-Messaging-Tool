@@ -41,6 +41,7 @@ const values = {
   active: { company: 'Acme', link: 'https://x/l' },
   invite: { link: 'https://x/l', workspace: 'Acme', inviter: 'Ann' },
   administrator: { person: 'Ben', email: 'ben@acme.com', by: 'Ann', added: true, link: 'https://x/l' },
+  administratorWelcome: { by: 'Ann Owner', link: 'https://console.x/#/setup' },
   changed: { link: 'https://x/l' },
   recovery: { link: 'https://x/l' },
   signin: { link: 'https://x/l', code: '123456' },

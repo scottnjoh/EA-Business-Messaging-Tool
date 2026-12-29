@@ -1,3 +1,4 @@
+import { passwordProblem, type About } from './passwordRules';
 /** Small, dependency-free input validators shared by the forms. */
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -9,15 +10,9 @@ export function validateEmail(email: string): string | null {
   return null;
 }
 
-/**
- * Password rule: at least 6 characters, with a capital letter, a small letter and a number.
- * (The server checks the same rule: server/src/auth.mjs.)
- */
-export function validateNewPassword(pw: string): string | null {
-  if (pw.length < 6) return 'Use at least 6 characters.';
-  if (pw.length > 72) return 'Use 72 characters or fewer.';
-  if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/\d/.test(pw)) return 'Include a capital letter, a small letter and a number.';
-  return null;
+/** The rule for a new password is in passwordRules.ts. `about`: whose it is, so it isn't their own name. */
+export function validateNewPassword(pw: string, about: About = {}): string | null {
+  return passwordProblem(pw, about);
 }
 
 export function validateName(name: string): string | null {

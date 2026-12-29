@@ -1,3 +1,4 @@
+import { clearDrafts } from './drafts';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from './backend';
 import { computeStatus, type StatusChoice } from './presence';
@@ -42,7 +43,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Load the saved session and follow sign-in / sign-out.
   useEffect(() => {
     void backend.getSession().then(setSession);
-    return backend.onAuthChange(setSession);
+    return backend.onAuthChange((next) => {
+      // Signed out (here, or from another device): unsent drafts don't stay behind on this device.
+      if (!next) clearDrafts();
+      setSession(next);
+    });
   }, []);
 
   const refreshWorkspaces = useCallback(async () => {

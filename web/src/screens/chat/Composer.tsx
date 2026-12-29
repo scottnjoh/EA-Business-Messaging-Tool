@@ -5,6 +5,8 @@ import type { IconName } from '../../ui/iconPaths';
 import { SendLaterModal } from './Later';
 import { UploadList, useFileDrop, useUploads } from './Files';
 import { getPrefs } from '../../lib/prefs';
+import { useAuth } from '../../lib/auth';
+import { readDraft, writeDraft } from '../../lib/drafts';
 
 /**
  * The design's message composer (".composer" with ".tools" and ".inrow").
@@ -22,6 +24,7 @@ export function Composer({
   conversationId,
   allowFiles = false,
   onDone,
+  draftOf,
 }: {
   placeholder: string;
   /** fileIds: uploaded files to attach (only when allowFiles). */
@@ -30,6 +33,8 @@ export function Composer({
   conversationId?: string;
   /** Show the paperclip and accept dropped or pasted files. */
   allowFiles?: boolean;
+  /** Where the unsent text is kept as a draft: the chat, or a thread in it (lib/drafts.ts). Not given when editing. */
+  draftOf?: string;
   /** Given in a chat's own message box: offers "Send later", then says when. */
   onDone?(msg: string): void;
   onTyping?(): void;
@@ -40,7 +45,13 @@ export function Composer({
   compact?: boolean;
   autoFocus?: boolean;
 }) {
-  const [text, setText] = useState(initial);
+  const who = useAuth().session?.userId ?? '';
+  const [text, setTextNow] = useState(() => initial || (draftOf ? readDraft(who, draftOf) : ''));
+  /** Every change is kept as the draft; sending empties the box, and with it the draft. */
+  const setText = (t: string) => {
+    setTextNow(t);
+    if (draftOf) writeDraft(who, draftOf, t);
+  };
   const [focused, setFocused] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [busy, setBusy] = useState(false);

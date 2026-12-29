@@ -71,6 +71,12 @@ fieldset.field { border: 0; }
 .rail button svg { width: 21px; height: 21px; }
 .quick button:first-child { background: var(--grad); color: #fff; }
 button.ch { width: 100%; text-align: left; }
+/* A message started in this chat and not sent yet (lib/drafts.ts). */
+.ch-draft { margin-left: auto; display: inline-flex; color: var(--accent-deep); }
+.ch-draft + .badge { margin-left: 6px; }
+.ch-draft svg { width: 13px; height: 13px; }
+.crow .tx p.draft { color: var(--ink); }
+.crow .tx p.draft b { display: inline; font-size: inherit; color: var(--accent-deep); }
 button.ch:hover:not(.on) { background: rgba(255,255,255,.07); }
 .side .scroll { overflow-y: auto; }
 .side .search[aria-disabled] { cursor: not-allowed; }

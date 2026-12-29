@@ -40,7 +40,7 @@
    "id": "messages",
    "icon": "msg",
    "title": "Envoyer des messages",
-   "intro": "Cliquez sur une personne, un groupe ou un canal, écrivez en bas et appuyez sur **Entrée**.",
+   "intro": "Cliquez sur une personne, un groupe ou un canal, écrivez en bas et appuyez sur **Entrée**. Si vous passez à une autre conversation avant d’envoyer, ce que vous avez écrit y reste en brouillon, et un petit crayon marque la conversation.",
    "parts": [
     {
      "title": "L’endroit où vous écrivez",

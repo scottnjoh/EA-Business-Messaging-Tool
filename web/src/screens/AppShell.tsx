@@ -1,3 +1,4 @@
+import { useDraftChats } from '../lib/drafts';
 import { Loading } from '../ui/Loading';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from '../lib/backend';
@@ -74,6 +75,9 @@ export function AppShell() {
   const active = chat.conversations.find((c) => c.id === chat.activeId) ?? null;
   const profile = people.find((p) => p.id === profileId) ?? null;
   const totalUnread = chat.conversations.reduce((n, c) => n + unread(c), 0);
+  // Like the pen next to a chat in Teams: something typed there is waiting to be sent (lib/drafts.ts).
+  const drafts = useDraftChats(meId);
+  const draftMark = (id: string) => (drafts.has(id) && !(chat.activeId === id && tab === 'chat') ? <span className="ch-draft" title="Draft: you started a message here"><Icon name="edit" size={13} /><span className="sr-only">, draft</span></span> : null);
 
   // Open a channel by default on desktop once chat has loaded.
   useEffect(() => {
@@ -222,7 +226,7 @@ export function AppShell() {
                 const n = unread(c);
                 return (
                   <button key={c.id} type="button" className={`ch ${chat.activeId === c.id && tab === 'chat' ? 'on' : ''} ${n ? 'unread' : ''}`} onClick={() => openConversation(c.id)} aria-label={`${c.name}${c.isPrivate ? ', private' : ''}${n ? `, ${n} unread` : ''}`}>
-                    <Icon name={c.isPrivate ? 'lock' : 'hash'} />{c.name}{n ? <span className="badge">{n}</span> : null}
+                    <Icon name={c.isPrivate ? 'lock' : 'hash'} />{c.name}{draftMark(c.id)}{n ? <span className="badge">{n}</span> : null}
                   </button>
                 );
               }) : <p className="side-empty">{chat.ready ? 'No channels yet.' : 'Loading…'}</p>}
@@ -233,7 +237,7 @@ export function AppShell() {
                 const n = unread(c);
                 return (
                   <button key={c.id} type="button" className={`ch ${chat.activeId === c.id && tab === 'chat' ? 'on' : ''} ${n ? 'unread' : ''}`} onClick={() => openConversation(c.id)} aria-label={`${c.name}, group${c.isPrivate ? ', private' : ''}${n ? `, ${n} unread` : ''}`}>
-                    <Icon name="users" />{c.name}{n ? <span className="badge">{n}</span> : null}
+                    <Icon name="users" />{c.name}{draftMark(c.id)}{n ? <span className="badge">{n}</span> : null}
                   </button>
                 );
               }) : <p className="side-empty">{chat.ready ? 'No groups yet. Make one with “New group”.' : 'Loading…'}</p>}
@@ -248,6 +252,7 @@ export function AppShell() {
                   <button key={p.id} type="button" className={`ch ${on ? 'on' : ''} ${n ? 'unread' : ''}`} onClick={() => openPerson(p.id)} aria-label={`${p.fullName}, ${statusLabel(statusOf(p))}${n ? `, ${n} unread` : ''}`}>
                     <Avatar person={p} size={22} status={statusOf(p)} />
                     {p.fullName}
+                    {c ? draftMark(c.id) : null}
                     {n ? <span className="badge">{n}</span> : null}
                   </button>
                 );
@@ -305,7 +310,7 @@ export function AppShell() {
             {!profile ? <MobileStatus status={myStatus} onSettings={() => setMobileSettings(true)} onManual={() => setTab('help')} /> : null}
           </div>
         ) : tab === 'chat' && active ? (
-          <MobileChat c={active} onBack={() => chat.open(null)} onProfile={(uid) => setProfileId(uid)} />
+          <MobileChat key={active.id} c={active} onBack={() => chat.open(null)} onProfile={(uid) => setProfileId(uid)} />
         ) : tab === 'files' ? (
           <MobileFiles />
         ) : tab === 'calls' ? (

@@ -40,7 +40,7 @@
    "id": "messages",
    "icon": "msg",
    "title": "Send messages",
-   "intro": "Click a person, a group or a channel, write at the bottom and press **Enter**.",
+   "intro": "Click a person, a group or a channel, write at the bottom and press **Enter**. If you go to another chat before sending, what you typed waits there as a draft, and a small pen marks the chat.",
    "parts": [
     {
      "title": "Where you write",

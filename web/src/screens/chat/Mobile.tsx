@@ -1,3 +1,4 @@
+import { readDraft, useDraftChats, writeDraft } from '../../lib/drafts';
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
@@ -34,6 +35,7 @@ export function MobileHome({ onOpen, onOpenMessage, onPerson, onProfile, onSearc
   const chat = useChat();
   const [filter, setFilter] = useState<Filter>('all');
   const meId = me?.id ?? '';
+  const drafts = useDraftChats(meId);
   const last = (c: Conversation) => {
     const l = (chat.messages[c.id] ?? []).filter((m) => !m.parentId);
     return l[l.length - 1];
@@ -79,6 +81,10 @@ export function MobileHome({ onOpen, onOpenMessage, onPerson, onProfile, onSearc
                 <b>{c.kind === 'channel' ? '#' : ''}{conversationTitle(c, meId, people)}{c.isPrivate && c.kind === 'channel' ? <Icon name="lock" /> : null}</b>
                 {typers.length ? (
                   <p className="ty"><span className="typing"><i /><i /><i /></span>{people.find((p) => p.id === typers[0])?.fullName.split(' ')[0]} is typing…</p>
+                ) : drafts.has(c.id) && readDraft(meId, c.id) ? (
+                  <p className="draft"><b>Draft:</b> {readDraft(meId, c.id).replace(/\s+/g, ' ').slice(0, 80)}</p>
+                ) : drafts.has(c.id) ? (
+                  <p className="draft"><b>Draft</b> in a thread</p>
                 ) : (
                   <p className={n ? 'bold' : ''}>
                     {m ? `${m.authorId === meId ? 'You' : c.kind !== 'dm' ? author?.fullName.split(' ')[0] : ''}${m.authorId === meId || c.kind !== 'dm' ? ': ' : ''}${m.deletedAt ? 'Message deleted' : messagePreview(m)}` : 'No messages yet'}
@@ -120,7 +126,7 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
   const meId = me?.id ?? '';
   const all = useMemo(() => chat.messages[c.id] ?? [], [chat.messages, c.id]);
   const threads = useMemo(() => threadIndex(all), [all]);
-  const [threadOf, setThreadOf] = useState<string | null>(null);
+  const [threadOf, setThreadNow] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
   const up = useUploads(c.allowFiles ? c.id : null);
   const picker = useRef<HTMLInputElement>(null);
@@ -132,7 +138,20 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
   const [reminding, setReminding] = useState<Message | null>(null);
   const [timing, setTiming] = useState(false);
   const { flash, node: flashNode } = useFlash();
-  const [text, setText] = useState('');
+  // What is typed is kept as the draft of this chat, or of the open thread (lib/drafts.ts).
+  const placeOf = (thread: string | null) => (thread ? `${c.id}#${thread}` : c.id);
+  const [text, setTextNow] = useState(() => readDraft(meId, c.id));
+  /** `keep`: false while editing a sent message, which is no draft. */
+  const setText = (t: string, keep = true) => {
+    setTextNow(t);
+    if (keep) writeDraft(meId, placeOf(threadOf), t);
+  };
+  /** Opening or leaving a thread: its own draft comes into the box. */
+  const setThreadOf = (thread: string | null) => {
+    setThreadNow(thread);
+    setEditing(null);
+    setTextNow(readDraft(meId, placeOf(thread)));
+  };
   const scroller = useRef<HTMLDivElement>(null);
   const ta = useRef<HTMLTextAreaElement>(null);
   const partner = people.find((p) => p.id === dmPartner(c, meId));
@@ -147,6 +166,14 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
     if (el) el.scrollTop = el.scrollHeight;
   }, [shown.length, typers.length, threadOf]);
 
+  // The box grows with what is in it, up to about five lines: a draft you come back to shows whole.
+  useEffect(() => {
+    const el = ta.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 124)}px`;
+  }, [text]);
+
   // Bring the message menu into view when it opens under a message near the bottom.
   useEffect(() => {
     if (selected) scroller.current?.querySelector('.msheet')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -160,7 +187,9 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
       if (editing) await chat.edit(editing.id, text);
       else await chat.send(text, threadOf, files);
       if (files.length) up.clear();
-      setText('');
+      // After an edit, the draft that was waiting comes back; after a message, the box is empty.
+      if (editing) setText(readDraft(meId, placeOf(threadOf)), false);
+      else setText('');
       setEditing(null);
     } catch {
       /* error toast shown; keep the text */
@@ -237,7 +266,7 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
                     <button key={e} type="button" onClick={() => { void chat.react(m.id, e); setSelected(null); }} aria-label={`React ${e}`}>{e}</button>
                   ))}
                   {!threadOf ? <button type="button" onClick={() => { setThreadOf(m.id); setSelected(null); }} aria-label="Reply in thread"><Icon name="reply" size={16} /></button> : null}
-                  <MobileMessageMenu m={m} c={c} onEdit={() => { setEditing(m); setText(m.body); setSelected(null); ta.current?.focus(); }} onForward={() => { setForwarding(m); setSelected(null); }} onRemind={() => { setReminding(m); setSelected(null); }} onDone={(t) => { flash(t); setSelected(null); }} />
+                  <MobileMessageMenu m={m} c={c} onEdit={() => { setEditing(m); setText(m.body, false); setSelected(null); ta.current?.focus(); }} onForward={() => { setForwarding(m); setSelected(null); }} onRemind={() => { setReminding(m); setSelected(null); }} onDone={(t) => { flash(t); setSelected(null); }} />
                 </div>
               ) : null}
             </Fragment>
@@ -254,14 +283,14 @@ export function MobileChat({ c, onBack, onProfile }: { c: Conversation; onBack()
       {reminding ? <RemindModal m={reminding} onClose={() => setReminding(null)} onDone={flash} /> : null}
       {timing ? <SendLaterModal conversationId={c.id} body={text} onClose={() => setTiming(false)} onDone={(t) => { setTiming(false); setText(''); flash(t); }} /> : null}
       {flashNode}
-      {editing ? <div className="mob-editing">Editing message <button type="button" className="link" onClick={() => { setEditing(null); setText(''); }}>Cancel</button></div> : null}
+      {editing ? <div className="mob-editing">Editing message <button type="button" className="link" onClick={() => { setEditing(null); setText(readDraft(meId, placeOf(threadOf)), false); }}>Cancel</button></div> : null}
       {up.uploads.length ? <div className="mob-ups"><UploadList uploads={up.uploads} onRemove={up.remove} /></div> : null}
       {locked ? <p className="composer-locked" role="note"><Icon name="lock" size={16} />Only admins can post here.</p> : <div className="mcomp">
         <button type="button" className="round" disabled={!c.allowFiles || !!editing || !!threadOf} onClick={() => picker.current?.click()} aria-label="Attach files" style={{ width: 40, height: 40 }}><Icon name="plus" /></button>
         <input ref={picker} type="file" multiple hidden onChange={(e) => { if (e.target.files) up.add(e.target.files); e.target.value = ''; }} />
         <label className="in">
           <span className="sr-only">Message</span>
-          <textarea ref={ta} rows={1} value={text} placeholder={threadOf ? 'Reply in thread…' : 'Message…'} onChange={(e) => { setText(e.target.value); chat.notifyTyping(); }} onKeyDown={onKey} />
+          <textarea ref={ta} rows={1} value={text} placeholder={threadOf ? 'Reply in thread…' : 'Message…'} onChange={(e) => { setText(e.target.value, !editing); chat.notifyTyping(); }} onKeyDown={onKey} />
         </label>
         {text.trim() && !editing && !threadOf && !up.uploads.length ? <button type="button" className="round" style={{ width: 40, height: 40 }} onClick={() => setTiming(true)} aria-label="Send later"><Icon name="clock" /></button> : null}
         <button type="button" className="round acc" onClick={() => void submit()} disabled={!canSend} aria-label={editing ? 'Save edit' : 'Send'}><Icon name={editing ? 'check' : 'send'} /></button>

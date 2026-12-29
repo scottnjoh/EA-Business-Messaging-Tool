@@ -116,7 +116,7 @@ export function ChatView({ c, detailsOpen, onToggleDetails }: { c: Conversation;
       {locked ? (
         <p className="composer-locked" role="note"><Icon name="lock" size={16} />Only admins can post here. You can still react and reply in threads.</p>
       ) : (
-        <Composer key={c.id} conversationId={c.id} allowFiles={c.allowFiles} placeholder={`Message ${c.kind === 'channel' ? `#${title}` : title}`} onSend={(t, ids) => chat.send(t, null, ids)} onTyping={chat.notifyTyping} onDone={flash} />
+        <Composer key={c.id} conversationId={c.id} draftOf={c.id} allowFiles={c.allowFiles} placeholder={`Message ${c.kind === 'channel' ? `#${title}` : title}`} onSend={(t, ids) => chat.send(t, null, ids)} onTyping={chat.notifyTyping} onDone={flash} />
       )}
       {flashNode}
     </main>

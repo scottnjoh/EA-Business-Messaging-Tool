@@ -16,6 +16,9 @@ if (!bundleDir || !outDir || !version || !tag || !repo) {
   process.exit(1);
 }
 
+// What changed, in English and French: installed copies show it with their "Update now" button.
+const changes = JSON.parse(readFileSync(new URL('../../web/src/whatsNew.json', import.meta.url), 'utf8'));
+
 const NAME = 'EA-Meet-Windows-Setup.exe';
 const installers = readdirSync(bundleDir).filter((f) => f.endsWith('-setup.exe'));
 const installer = installers.find((f) => f.includes(`_${version}_`)) ?? installers[0];
@@ -31,7 +34,11 @@ const notes = `EA Meet ${version} for Windows.
 
 **Install:** download \`${NAME}\` below and open it. Windows may say "Windows protected your PC": click **More info**, then **Run anyway**.
 
-**Already have EA Meet?** It offers this update by itself; press **Update and restart**.
+**Already have EA Meet?** It offers this update by itself; press **Update now**.
+
+**What's new**
+
+${changes[0].en.map((l) => `- ${l}`).join('\n')}
 `;
 writeFileSync(join(outDir, 'notes.md'), notes);
 
@@ -47,7 +54,7 @@ if (signed === 'true') {
   };
   const latest = {
     version,
-    notes: `EA Meet ${version}`,
+    notes: JSON.stringify(changes),
     pub_date: new Date().toISOString(),
     platforms: { 'windows-x86_64': platform, 'windows-x86_64-nsis': platform },
   };

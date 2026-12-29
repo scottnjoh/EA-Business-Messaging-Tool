@@ -17,6 +17,7 @@ import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
 import { ProfilePanel } from './ProfilePanel';
 import { GetAppCard } from './GetApp';
+import { WhatsNew } from './WhatsNew';
 import { PlanNotice } from './Company';
 import { SavedRow } from './chat/Later';
 import { HomePage, NotificationsPopover } from './Home';
@@ -157,6 +158,7 @@ export function AppShell() {
     <>
       {calls.incoming ? <IncomingCall call={calls.incoming} onOpenConversation={openConversation} /> : null}
       <CallSounds />
+      {calls.current || calls.incoming ? null : <WhatsNew />}
       <GuestRequests />
       <CallOnTop onOpen={() => { setProfileId(null); setTab('calls'); }} />
       <CallEndedNotes onSeeCalls={() => setTab('calls')} />

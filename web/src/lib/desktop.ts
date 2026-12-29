@@ -304,6 +304,8 @@ export interface UpdateState {
   status: 'idle' | 'checking' | 'current' | 'ready' | 'installing' | 'error';
   /** The newer version, when there is one. */
   version?: string;
+  /** What changed, as the release says it (whatsNew.ts reads it). */
+  changes?: unknown;
   /** Download progress while installing, 0 to 100, when the size is known. */
   percent?: number;
   message?: string;
@@ -311,6 +313,14 @@ export interface UpdateState {
 
 type Update = NonNullable<Awaited<ReturnType<typeof import('@tauri-apps/plugin-updater').check>>>;
 let pendingUpdate: Update | null = null;
+
+function readNotes(notes?: string): unknown {
+  try {
+    return JSON.parse(notes ?? '');
+  } catch {
+    return undefined; // releases made before 29 December 2026 only say their name
+  }
+}
 
 /** Asks GitHub Releases whether there's a newer EA Meet. `manual` shows errors (Settings button). */
 export async function checkForUpdate(manual = false): Promise<void> {
@@ -321,7 +331,7 @@ export async function checkForUpdate(manual = false): Promise<void> {
   try {
     const { check } = await import('@tauri-apps/plugin-updater');
     pendingUpdate = await check({ timeout: 30_000 });
-    updateState.set(pendingUpdate ? { status: 'ready', version: pendingUpdate.version } : { status: 'current' });
+    updateState.set(pendingUpdate ? { status: 'ready', version: pendingUpdate.version, changes: readNotes(pendingUpdate.body) } : { status: 'current' });
   } catch {
     // Offline, or no release published yet: only worth mentioning when the person asked.
     if (manual) updateState.set({ status: 'error', message: 'Couldn’t check for updates just now. Try again in a little while.' });
@@ -335,8 +345,8 @@ export async function checkForUpdate(manual = false): Promise<void> {
 export async function installUpdate(): Promise<void> {
   const update = pendingUpdate;
   if (!update) return;
-  const version = update.version;
-  updateState.set({ status: 'installing', version });
+  const about = { version: update.version, changes: updateState.value.changes };
+  updateState.set({ status: 'installing', ...about });
   let total = 0;
   let got = 0;
   try {
@@ -344,11 +354,11 @@ export async function installUpdate(): Promise<void> {
       if (e.event === 'Started') total = e.data.contentLength ?? 0;
       else if (e.event === 'Progress') {
         got += e.data.chunkLength;
-        if (total) updateState.set({ status: 'installing', version, percent: Math.min(100, Math.round((got / total) * 100)) });
+        if (total) updateState.set({ status: 'installing', ...about, percent: Math.min(100, Math.round((got / total) * 100)) });
       }
     });
   } catch {
-    updateState.set({ status: 'error', version, message: 'The update couldn’t be installed. Try again in a moment.' });
+    updateState.set({ status: 'error', ...about, message: 'The update couldn’t be installed. Try again in a moment.' });
   }
 }
 
@@ -364,7 +374,7 @@ export function setInCall(on: boolean): void {
 }
 
 /** A message, note or form somebody has started and not sent yet. */
-function hasUnsentText(): boolean {
+export function hasUnsentText(): boolean {
   return [...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('textarea, input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file])')].some((f) => f.value.trim() !== '');
 }
 

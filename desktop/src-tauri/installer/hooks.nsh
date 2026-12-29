@@ -4,7 +4,7 @@
 ; update, even when the app itself has a new icon. So the shortcuts point at an icon file
 ; whose name Windows hasn't seen before, and Windows is told to draw its icons again.
 ; When the logo changes again, give the file a new name here and in tauri.conf.json.
-!define EA_ICON "ea-meet-stripes.ico"
+!define EA_ICON "ea-meet-m.ico"
 
 !macro EaFreshIcon LNK
   ${If} ${FileExists} "${LNK}"

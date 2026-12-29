@@ -1,4 +1,4 @@
-import { BrandMark } from '../BrandMark';
+import { Logo } from '../Logo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth';
@@ -56,7 +56,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
     <div className="site">
       <header className="site-top">
         <div className="site-in">
-          <Link to="/home" className="site-brand" aria-label="EA Meet home"><BrandMark /><small>Elite Advisors</small><span>EA Meet</span></Link>
+          <Link to="/home" className="site-brand" aria-label="EA Meet home"><Logo /><small>by Elite Advisors</small></Link>
           <nav id="site-nav" className={menu ? 'open' : ''} aria-label="Main">
             <div>
               <Link to="/home" state={{ part: 'features' }}>Features</Link>

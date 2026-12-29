@@ -7,7 +7,7 @@ import { lang, locale } from '../../lib/i18n';
 import type { SiteInfo } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/iconPaths';
-import { BrandMark } from '../BrandMark';
+import { AppMark } from '../Logo';
 import { SiteLayout, useContact, useSite, useTitle } from './SiteLayout';
 
 /**
@@ -26,7 +26,7 @@ export function Home() {
       <section className="hero">
         <div className="site-in">
           <div>
-            <span className="hero-i"><BrandMark /></span>
+            <span className="hero-i"><AppMark /></span>
             <h1>EA Meet</h1>
             <p className="lead">Chat, meet and share files with your whole company. Your clients join a call from a link.</p>
             <div className="hero-b">

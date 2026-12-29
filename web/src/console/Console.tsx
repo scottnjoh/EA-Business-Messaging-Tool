@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ConsoleOverview, Instance } from '../lib/consoleClients';
 import { errText } from '../lib/format';
-import { BrandMark } from '../screens/BrandMark';
+import { Logo } from '../screens/Logo';
 import { clientsApi, type ConsoleUser } from './api';
 import { AdministratorsPage } from './Administrators';
 import { AgentsPage } from './Agents';
@@ -94,7 +94,7 @@ export function ConsolePage({ user, onSignOut }: { user: ConsoleUser; onSignOut(
     <div className="con" ref={box}>
       <header className="con-bar">
         <div className="con-in">
-          <span className="con-brand"><BrandMark /><span>EA Meet Console</span></span>
+          <span className="con-brand"><Logo /><span>Console</span></span>
           <nav aria-label="Console">
             {NAV.map(([p, label]) => <a key={p} href={`#/${p}`} aria-current={page === p || (p === 'clients' && (page === 'client' || page === 'new')) ? 'page' : undefined}>{label}</a>)}
           </nav>

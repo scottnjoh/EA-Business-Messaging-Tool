@@ -22,8 +22,8 @@
 .site-top { position: sticky; top: 0; z-index: 5; background: #fff; box-shadow: 0 1px 0 var(--rule); }
 .site-top .site-in { display: flex; align-items: center; min-height: 56px; gap: 24px; }
 .site-brand { display: flex; align-items: center; font-weight: 700; font-size: 18px; white-space: nowrap; }
-.site-brand .mark { width: 25px; height: 20px; margin-right: 10px; }
-.site-brand small { font-weight: 600; font-size: 17px; color: var(--grey); padding-right: 14px; margin-right: 14px; border-right: 2px solid var(--ink); line-height: 1.35; }
+.site-brand .logo-name { height: 23px; }
+.site-brand small { font-weight: 500; font-size: 14px; color: var(--grey); padding-left: 14px; margin-left: 14px; border-left: 1px solid var(--rule); line-height: 1.6; }
 .site-brand:hover { text-decoration: none !important; }
 .site-top nav { flex: 1; display: flex; justify-content: space-between; gap: 24px; font-size: 14.5px; white-space: nowrap; }
 .site-top nav > div { display: flex; align-items: center; gap: 24px; }
@@ -40,7 +40,7 @@
 .hero { background: #FBE6E2; }
 .hero > .site-in { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; min-height: 580px; padding-block: 56px; }
 .hero-i { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 8px; background: #fff; box-shadow: var(--card); }
-.hero-i .mark { width: 30px; height: 24px; }
+.hero-i .mark { width: 30px; height: 28px; }
 .site .hero h1 { font-size: clamp(44px, 4.4vw, 60px); margin-top: 24px; letter-spacing: -.025em; }
 .lead { font-size: 19px; line-height: 1.45; margin-top: 18px; max-width: 40ch; }
 .hero-b { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; margin-top: 28px; min-height: 48px; }
@@ -406,9 +406,23 @@
 .set-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .ws-actions { flex-wrap: wrap; justify-content: flex-start; }
 
-@media (max-width: 1100px) {
+@media (max-width: 1220px) {
   .site-brand small { display: none; }
-  .site-top nav, .site-top nav > div { gap: 16px; }
+  .site-top .site-in { gap: 16px; }
+  .site-brand .logo-name { height: 20px; }
+  .site-top nav, .site-top nav > div, .site-top nav > div + div { gap: 12px; }
+  .site-top nav .btn { padding-inline: 9px; }
+}
+/* Below this the French menu no longer fits on one line. */
+@media (max-width: 1000px) {
+  .site-burger { display: flex; }
+  .site-get { display: block; border: 1px solid var(--ink); border-radius: 4px; padding: 11px 12px; font-size: 14px; line-height: 1; font-weight: 600; white-space: nowrap; }
+  .site-brand { margin-right: auto; }
+  .site-top nav { display: none; }
+  .site-top nav.open { display: block; position: absolute; left: 0; right: 0; top: 100%; background: #fff; box-shadow: 0 12px 24px rgba(0,0,0,.12); border-top: 1px solid var(--rule); padding: 4px 40px 24px; }
+  .site-top nav.open > div { display: grid; gap: 0; }
+  .site-top nav.open a:not(.btn) { padding: 15px 0; border-bottom: 1px solid var(--rule); font-size: 18px; }
+  .site-top nav.open .btn { margin-top: 12px; padding: 14px; font-size: 17px; }
 }
 @media (max-width: 900px) {
   .hero > .site-in { grid-template-columns: minmax(0, 1fr); gap: 44px; }
@@ -422,14 +436,6 @@
   .maker { border-left: 0; padding-left: 0; }
   .manage-g { grid-template-columns: minmax(0, 1fr); }
   .wide-f { grid-column: 1 / -1; }
-  .site-burger { display: flex; }
-  .site-get { display: block; border: 1px solid var(--ink); border-radius: 4px; padding: 11px 12px; font-size: 14px; line-height: 1; font-weight: 600; white-space: nowrap; }
-  .site-brand { margin-right: auto; }
-  .site-top nav { display: none; }
-  .site-top nav.open { display: block; position: absolute; left: 0; right: 0; top: 100%; background: #fff; box-shadow: 0 12px 24px rgba(0,0,0,.12); border-top: 1px solid var(--rule); padding: 4px 40px 24px; }
-  .site-top nav.open > div { display: grid; gap: 0; }
-  .site-top nav.open a:not(.btn) { padding: 15px 0; border-bottom: 1px solid var(--rule); font-size: 18px; }
-  .site-top nav.open .btn { margin-top: 12px; padding: 14px; font-size: 17px; }
 }
 @media (max-width: 760px) {
   .site-in { width: calc(100% - 40px); }

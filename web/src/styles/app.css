@@ -110,6 +110,7 @@ button.ch:hover:not(.on) { background: rgba(255,255,255,.07); }
   .login { flex-direction: column; }
   .login .lpane { flex: none; padding: 18px 20px 0; background: var(--cream-2); }
   .login .lpane .brand { color: var(--ink); }
+  .login .lpane .logo-name { height: 62px; }
   .login .lpane :is(h1, .lead, .login-foot) { display: none; }
   .login .rpane { flex: 1; padding: 20px; align-items: flex-start; }
   .login .form { width: 100%; max-width: 420px; padding: 26px 22px; }
@@ -914,7 +915,7 @@ html, body { overflow-x: hidden; }
 .con-card h1 { font-size: 22px; margin: 4px 0 0; }
 .con-bar { background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 .con-bar .con-in { display: flex; align-items: center; gap: 10px 28px; flex-wrap: wrap; min-height: 60px; }
-.con-bar .mark { width: 26px; height: 26px; }
+.con-brand .logo-name { height: 20px; }
 .con-bar nav { display: flex; gap: 4px 22px; flex-wrap: wrap; flex: 1; align-self: stretch; }
 .con-bar nav a { display: flex; align-items: center; font-size: 14px; font-weight: 600; color: var(--brown); text-decoration: none; border-bottom: 2px solid transparent; border-top: 2px solid transparent; }
 .con-bar nav a:hover { color: var(--ink); }
@@ -1025,7 +1026,11 @@ html, body { overflow-x: hidden; }
 
 /* ===================== Brand mark ===================== */
 .mark { width: 31px; height: 25px; flex: none; display: block; fill: var(--accent); }
-.mgetapp-ic .mark { width: 35px; height: 28px; }
+.mgetapp-ic .mark { width: 34px; height: 32px; }
+/* EA Meet's name as a logo (screens/Logo.tsx): the letters take the colour of the text around it. */
+.logo-name { height: 24px; width: auto; flex: none; display: block; fill: currentColor; }
+.logo-bars { fill: var(--accent); }
+.lpane .logo-name { height: clamp(66px, 6.4vw, 84px); }
 
 /* "Staging: test copy", at the top of every page of a test copy (main.tsx). */
 .test-copy { position: fixed; z-index: 9999; top: 0; left: 50%; transform: translateX(-50%); pointer-events: none; background: #FBEBCB; color: #5B3D08; font-size: 12px; font-weight: 700; padding: 2px 14px 3px; border-radius: 0 0 9px 9px; box-shadow: 0 1px 3px rgba(43, 47, 54, .25); }
@@ -1147,3 +1152,16 @@ button.saved-open { cursor: pointer; }
 .mini-b .end { flex: 0 0 46px; background: var(--danger); }
 .mini-b .end:hover { background: #C93A31; }
 .mini-b svg.i { width: 16px; height: 16px; }
+
+/* "A new version is ready": a card in the corner, above the tab bar on phones. It never blocks the page. */
+.whats-new { position: fixed; right: 20px; bottom: 20px; z-index: 45; width: min(380px, calc(100vw - 24px)); padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card, #fff); color: var(--ink, #2B2F36); box-shadow: 0 18px 44px -16px rgba(31, 34, 40, .45); }
+.whats-new h2 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 16px; font-weight: 650; line-height: 1.3; }
+.whats-new h2 svg { flex: none; color: var(--accent); }
+.whats-new ul { margin: 10px 0 0; padding-left: 20px; list-style: disc; font-size: 14px; line-height: 1.45; }
+.whats-new li + li { margin-top: 5px; }
+.whats-new p { margin: 10px 0 0; font-size: 13px; color: #5D636D; }
+.whats-new-a { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+@media (max-width: 760px) {
+  .whats-new { right: 12px; left: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); width: auto; }
+  .whats-new-a .btn { flex: 1; min-height: 44px; justify-content: center; }
+}

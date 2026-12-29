@@ -1,4 +1,4 @@
-import { BrandMark } from './BrandMark';
+import { AppMark } from './Logo';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DESKTOP_RELEASES_REPO, WINDOWS_INSTALLER } from '../lib/config';
@@ -119,7 +119,7 @@ export function MobileGetApp() {
   if (offer.hidden || (offer.platform !== 'ios' && offer.platform !== 'android')) return null;
   return (
     <aside className="mgetapp" aria-label="Get the EA Meet app">
-      <span className="mgetapp-ic" aria-hidden="true"><BrandMark /></span>
+      <span className="mgetapp-ic" aria-hidden="true"><AppMark /></span>
       <div className="mgetapp-b">
         <b>Put EA Meet on your home screen</b>
         <small>Opens like an app, full screen, one tap away.</small>

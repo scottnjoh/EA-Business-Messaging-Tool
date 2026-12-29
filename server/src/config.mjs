@@ -40,6 +40,8 @@ export function loadConfig(env = process.env) {
     trustProxy: env.TRUST_PROXY !== '0',
     poolSize: Number(env.DB_POOL || 5),
     mail: {
+      // The logo in emails: only from an address that mail programs can reach.
+      logo: appUrl.startsWith('https://') ? `${appUrl}/icons/email-logo.png` : '',
       mode: env.MAIL_MODE || (env.MAILERSEND_API_TOKEN ? 'mailersend' : env.SMTP_HOST ? 'smtp' : 'none'),
       from: env.MAIL_FROM || '',
       fromName: env.MAIL_FROM_NAME || 'EA Meet',

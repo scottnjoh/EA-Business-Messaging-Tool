@@ -1,4 +1,4 @@
-import { BrandMark } from '../screens/BrandMark';
+import { Logo } from '../screens/Logo';
 import { useEffect, useState, type FormEvent } from 'react';
 import { consoleApi, type ConsoleUser } from './api';
 import { ConsolePage } from './Console';
@@ -46,7 +46,7 @@ function ConsoleSignIn({ onIn }: { onIn(u: ConsoleUser): void }) {
   return (
     <div className="con con-signin">
       <form className="con-card" onSubmit={(e) => void submit(e)} noValidate>
-        <div className="con-brand"><BrandMark /><span>EA Meet Console</span></div>
+        <div className="con-brand"><Logo /><span>Console</span></div>
         <h1>Sign in to the console</h1>
         {code !== null ? (
           <>

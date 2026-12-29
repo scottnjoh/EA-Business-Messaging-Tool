@@ -1,9 +1,9 @@
-import { BrandMark } from './BrandMark';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Icon } from '../ui/Icon';
 import { LanguageButton } from '../ui/LanguageButton';
 import { runningAsApp } from '../lib/install';
+import { Logo } from './Logo';
 
 /**
  * Two-pane sign-in screen: what EA Meet is and who runs it on the left, the form on the right. Reset-password and accept-invite screens reuse it.
@@ -12,8 +12,8 @@ export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="login">
       <div className="lpane" aria-hidden="false">
-        {runningAsApp() ? <div className="brand"><BrandMark />EA Meet</div>
-          : <Link to="/home" className="brand" aria-label="EA Meet home"><BrandMark />EA Meet</Link>}
+        {runningAsApp() ? <div className="brand"><Logo by /></div>
+          : <Link to="/home" className="brand" aria-label="EA Meet home"><Logo by /></Link>}
         <h1>Chat, calls and files for your company.</h1>
         <p className="lead">What is said and shared stays in your company’s workspace.</p>
         <p className="login-foot">Made and run by Elite Advisors, Douala</p>

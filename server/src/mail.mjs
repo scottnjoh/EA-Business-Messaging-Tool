@@ -10,6 +10,10 @@ import { frenchTemplates } from './mail.fr.mjs';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+/** The name on top of every email. Where the server has a public address, its picture takes this line's place. */
+const NAME_LINE = '<p style="margin:0 0 20px;font-size:18px;font-weight:700;color:#C2473B">EA Meet</p>';
+const namePicture = (src) => `<img src="${esc(src)}" width="150" height="25" alt="EA Meet" style="display:block;margin:0 0 22px;border:0;font-size:18px;font-weight:700;color:#C2473B">`;
+
 /** One plain layout for every email: a heading, a few lines, one button, and the link in full. */
 function layout({ heading, lines, button, link, code, footer, lang = 'en' }) {
   const fr = lang === 'fr';
@@ -20,7 +24,7 @@ function layout({ heading, lines, button, link, code, footer, lang = 'en' }) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:14px;padding:32px">
 <tr><td>
-<p style="margin:0 0 20px;font-size:18px;font-weight:700;color:#C2473B">EA Meet</p>
+${NAME_LINE}
 <h1 style="margin:0 0 12px;font-size:22px">${esc(heading)}</h1>
 ${lines.map((l) => `<p style="margin:0 0 12px;font-size:15px;line-height:1.5">${esc(l)}</p>`).join('\n')}
 ${link ? `<p style="margin:24px 0"><a href="${esc(link)}" style="background:#C2473B;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:10px;display:inline-block">${esc(button)}</a></p>` : ''}
@@ -352,8 +356,9 @@ export function createMailer(cfg, dataDir) {
   return {
     mode,
     ready: mode !== 'none',
-    async send({ to, replyTo, subject, text, html }) {
+    async send({ to, replyTo, subject, text, html: plainHtml }) {
       if (/[\r\n<>]/.test(`${to}${replyTo ?? ''}`) || /[\r\n]/.test(subject)) throw new Error('Bad email address');
+      const html = cfg.logo ? plainHtml.replace(NAME_LINE, namePicture(cfg.logo)) : plainHtml;
       const message = { from, fromName, to, ...(replyTo ? { replyTo } : {}), subject, text, html };
       if (mode === 'file') {
         const dir = path.join(dataDir, 'outbox');

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { startServer, stopCluster } from './helpers.mjs';
-import { smtpSend, createMailer } from '../src/mail.mjs';
+import { smtpSend, createMailer, templates } from '../src/mail.mjs';
 
 let s, ann, ben, ws;
 before(async () => {
@@ -189,5 +189,25 @@ test('email through the MailerSend API', async () => {
     await assert.rejects(mailer.send({ to: 'someone@x.com', subject: 'Hello', text: 't', html: 'h' }), /MailerSend refused the email \(422/);
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test('emails show the logo when the server has a public address, and the name as text when not', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ea-mail-'));
+  const sent = async (logo) => {
+    await createMailer({ mode: 'file', from: 'no-reply@cm-ea.com', fromName: 'EA Meet', logo }, dir).send({ to: 'someone@x.com', ...templates('fr').signup({ code: '123456' }) });
+    const box = path.join(dir, 'outbox');
+    const [file] = fs.readdirSync(box);
+    const mail = JSON.parse(fs.readFileSync(path.join(box, file), 'utf8'));
+    fs.rmSync(box, { recursive: true });
+    return mail.html;
+  };
+  try {
+    const html = await sent('https://meet.example.com/icons/email-logo.png');
+    assert.match(html, /<img src="https:\/\/meet\.example\.com\/icons\/email-logo\.png"[^>]*alt="EA Meet"/);
+    assert.match(await sent(''), />EA Meet<\/p>/);
+    assert.doesNotMatch(await sent(''), /<img/);
+  } finally {
+    fs.rmSync(dir, { recursive: true });
   }
 });

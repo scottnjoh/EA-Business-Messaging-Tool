@@ -178,7 +178,8 @@
      "points": [
       "Quand quelqu’un appelle, appuyez sur **Accepter** ou **Refuser**.",
       "**Appels** montre les appels en cours et ceux que vous avez manqués. Le téléphone à droite rappelle la personne.",
-      "Sur un ordinateur, une petite fenêtre garde l’appel visible quand vous utilisez un autre programme."
+      "Sur un ordinateur, une petite fenêtre garde l’appel visible quand vous utilisez un autre programme.",
+      "Sur un téléphone Android, appuyez sur le bouton de la petite fenêtre (la flèche qui sort d’un carré) avant de passer à une autre application : l’appel reste visible dans une petite image. Sur un iPhone, ouvrez EA Meet dans Safari pour un appel pendant lequel vous avez besoin d’autres applications : depuis l’écran d’accueil, l’iPhone coupe votre micro dès que vous quittez EA Meet."
      ]
     }
    ],

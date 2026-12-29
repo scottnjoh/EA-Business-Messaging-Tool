@@ -44,7 +44,16 @@ of one browser tab, so that nobody hears their own voice back.
 
 A video you play without sharing its sound can still reach the others through your speakers and
 your microphone. EA Meet asks the browser to take everything the computer plays out of your
-microphone, but not every browser can. Headphones always prevent it.
+microphone (`echoCancellation: "all"`, Chrome and Edge 141 or later), but not every browser or
+device can, and then only the voices of the call are taken out. The Windows app switches that
+filter on in its own browser engine (`--enable-features=GetUserMediaEchoCancellationModes,
+SystemLoopbackAsAecReference` in `desktop/src-tauri/tauri.conf.json`). Headphones always prevent it.
+
+**To know what a device really does:** Settings -> Calls and audio -> *Copy call details* (or
+"Report a problem" during the call). The line `microphone: echo all …` means everything the
+computer plays is taken out; `echo true` means only the call's voices are. The line above it
+says which EA Meet it is (Windows app and version, or browser) and, in the Windows app, whether
+the small call window opened when it was asked for.
 
 ## While you use another program
 
@@ -59,7 +68,8 @@ the time, **Mute**, **Open call** and hang up.
 |---|---|
 | **Windows app** | By itself, when another program is in front. It sits in the bottom right corner and can be dragged. The **x** hides it until your next call. |
 | **Chrome and Edge on a computer** | With the button at the top of the call screen, for members and guests. Chrome may also open it by itself when you go to another tab, and may ask you first. A browser doesn't let a page open it when you go to another *program*. |
-| **Firefox, Safari, phones** | Not there; the sound goes on in Firefox and Safari on a computer. |
+| **Android phones (Chrome), Safari** | With the small-window button of the call screen: the phone's own floating picture, which shows who speaks (or their camera or screen), the name and the time. See *On a phone* below. |
+| **Firefox, an iPhone's home screen** | Not there; the sound goes on in Firefox on a computer. |
 
 Settings -> Calls and audio -> **Show a small call window when I leave EA Meet during a call**
 switches the automatic part off. In the Windows app, people you share your screen with don't
@@ -68,6 +78,24 @@ see the small window (Windows 10 version 2004 or later).
 How it is made: `web/src/screens/calls/FloatingCall.tsx`. In the Windows app it is a second
 window (`web/call.html`, opened by `show_call_window` in `desktop/src-tauri/src/main.rs`) that
 only draws what the main window sends it; the call stays in the main window.
+
+## On a phone
+
+EA Meet on a phone is a web app, so the phone's browser decides what a call may do once you
+leave it (`web/src/lib/phoneCall.ts`).
+
+| | Android (Chrome, or EA Meet installed from Chrome) | iPhone: Safari | iPhone: EA Meet on the home screen |
+|---|---|---|---|
+| **The screen** | Stays on during a call | Stays on | Stays on (iOS 18.4 or later) |
+| **You switch to another app** | The call goes on; the camera stops until you are back | The sound goes on, by Apple's own account of Safari | **The iPhone turns the microphone off**, and usually the sound too |
+| **A small picture on top of other apps** | Yes: press the small-window button first | Yes | No: the iPhone refuses it there |
+
+- On an iPhone's home screen, the others see "Using another app" under the person's name, and the
+  person is told why when they come back. Nothing in a web app can change this; a real app from
+  the App Store could (it needs Apple's paid developer account).
+- The small picture has no buttons of EA Meet's own: a phone only floats a video. Tap it to come
+  back. Some Android phones add a microphone and a hang-up button to it.
+- None of this could be tried on real phones while it was written: try it on yours.
 
 ## What a call needs from the internet connection
 

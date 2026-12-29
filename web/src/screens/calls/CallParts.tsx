@@ -5,6 +5,7 @@ import { REACTIONS } from '../../lib/p2pCalls';
 import { canBlur } from '../../lib/camera';
 import { usePrefs } from '../../lib/prefs';
 import { lastCall } from '../../lib/callLine';
+import { iphoneApp } from '../../lib/phoneCall';
 import { reportProblem } from '../../lib/problems';
 import { canShareScreen } from '../../lib/screenShare';
 import type { CallPerson, ConnectionQuality, LiveParticipant, ScreenShare } from '../../lib/types';
@@ -126,6 +127,31 @@ export function LastCallDetails() {
 /** Always at hand in a call: EA Meet can't notice everything, such as a microphone nobody hears. */
 export function ReportButton({ on }: { on: MediaControls }) {
   return <button type="button" className="chip chip-btn" onClick={() => reportProblem({ topic: 'call', call: on.details() })} aria-label="Report a problem" title="Report a problem"><Icon name="alert" size={13} /></button>;
+}
+
+/**
+ * An iPhone turns off the microphone of an app on its home screen while another app is in
+ * front. Nothing can be done about it from here, so the person is told once they are back.
+ */
+export function WasInBackground() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    if (!iphoneApp()) return;
+    let left = 0;
+    const f = () => {
+      if (document.hidden) left = Date.now();
+      else if (left && Date.now() - left > 3000) setShow(true);
+    };
+    document.addEventListener('visibilitychange', f);
+    return () => document.removeEventListener('visibilitychange', f);
+  }, []);
+  if (!show) return null;
+  return (
+    <p className="call-warn slow" role="status">
+      <span>While EA Meet was in the background, the others couldn’t hear you: an iPhone turns off the microphone of an app on the home screen. To use other apps during a call, open EA Meet in Safari.</span>
+      <button type="button" className="link-btn" onClick={() => setShow(false)}>OK</button>
+    </p>
+  );
 }
 
 /** Record the call's sound, or stop. Asks first, because everyone in the call is recorded. */
@@ -306,7 +332,7 @@ export function CallTiles({ on, tiles, meId, person, hands, roleOf }: { on: Medi
             {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
             {p && !t.video ? <Avatar person={p} size={92} /> : null}
             <div className="nm">{name}{t.speaking ? <Wave /> : null}</div>
-            <div className="role">{t.ringing ? 'Ringing…' : t.link === 'connecting' ? 'Connecting…' : t.link === 'failed' ? 'Can’t connect' : t.videoPaused ? 'Video paused: slow connection' : t.speaking ? 'Speaking…' : roleOf(t)}</div>
+            <div className="role">{t.ringing ? 'Ringing…' : t.link === 'connecting' ? 'Connecting…' : t.link === 'failed' ? 'Can’t connect' : t.away ? 'Using another app: can’t hear you for now' : t.videoPaused ? 'Video paused: slow connection' : t.speaking ? 'Speaking…' : roleOf(t)}</div>
           </div>
         );
       })}

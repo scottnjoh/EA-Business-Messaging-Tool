@@ -178,7 +178,8 @@
      "points": [
       "When someone calls, press **Accept** or **Decline**.",
       "**Calls** shows the calls going on and the ones you missed. The phone icon calls back.",
-      "On a computer, a small window keeps the call visible when you use another program."
+      "On a computer, a small window keeps the call visible when you use another program.",
+      "On an Android phone, press the small-window button (the arrow leaving a square) before you switch to another app: the call stays in sight in a small picture. On an iPhone, open EA Meet in Safari for a call during which you need other apps: from the home screen, an iPhone turns your microphone off as soon as you leave EA Meet."
      ]
     }
    ],

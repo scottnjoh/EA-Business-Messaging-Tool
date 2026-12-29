@@ -1,3 +1,5 @@
+import { appNote } from './desktop';
+import { iphoneApp } from './phoneCall';
 import { canRecord, startRecorder, type CallRecorder } from './callRecorder';
 import type { ConnectionQuality, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { NO_SOUND_MESSAGE, PHONE_SHARE_MESSAGE, canShareSound, isPhoneBrowser, shareOptions, surfaceTitle } from './screenShare';
@@ -56,6 +58,8 @@ interface PeerInfo {
   hand?: number;
   /** Since when you record the call's sound, or 0. Everyone is told. */
   rec?: number;
+  /** Your phone has another app in front and has turned the microphone off (phoneCall.ts). */
+  away?: boolean;
   /** Who doesn't get your camera for now, because the line to them is too slow. */
   paused?: string[];
 }
@@ -214,7 +218,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     muted, speaking: speaking && !muted,
     cam: camTrack ? camStream.id : null,
     screen: screenTrack ? screenStream.id : null,
-    screenTitle, screenAt, hand, rec: recorder?.since ?? 0,
+    screenTitle, screenAt, hand, rec: recorder?.since ?? 0, away: iphoneApp() && document.hidden,
     paused: [...peers].filter(([, p]) => p.guard.paused).map(([id]) => id),
   });
 
@@ -276,7 +280,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       screen: mine ?? theirScreens[theirScreens.length - 1] ?? null,
       participants: [
         { userId, speaking: speaking && !muted, muted, video: camTrack ? new MediaStream([camTrack]) : null, hand: hand || null, reaction, recording: !!recorder },
-        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p), link: link(p), videoPaused: pausedByThem(p), hand: p.info.hand || null, reaction: p.reaction, recording: !!p.info.rec })),
+        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p), link: link(p), away: !!p.info.away, videoPaused: pausedByThem(p), hand: p.info.hand || null, reaction: p.reaction, recording: !!p.info.rec })),
       ],
     };
   };
@@ -535,6 +539,13 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
 
   // A phone call, or unplugged headphones, can end the microphone for good in the middle of a call.
   // It is opened again at once, or when you come back to EA Meet.
+  /** What the microphone really got: "echo all" means the computer's own sound is taken out too. */
+  const micNote = () => {
+    if (!micTrack) return 'none';
+    const t = micTrack as MediaStreamTrack & { getCapabilities?(): { echoCancellation?: unknown } };
+    const s = t.getSettings?.() ?? {};
+    return `echo ${String(s.echoCancellation)} (can ${JSON.stringify(t.getCapabilities?.().echoCancellation ?? '?')}), noise ${String(s.noiseSuppression)}, level ${String(s.autoGainControl)}, ${micTrack.readyState}, muted ${String(muted)}, computer sound ${String(!!sound)}`;
+  };
   let reopening = false;
   async function micAgain() {
     if (left || reopening || micTrack?.readyState !== 'ended') return;
@@ -568,6 +579,9 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     else wakeLevel();
   };
   document.addEventListener('visibilitychange', back);
+  // An iPhone stops an app on its home screen in the background: the others are told, if there is time.
+  const awayOrBack = () => { if (!left && iphoneApp()) sendState(); };
+  document.addEventListener('visibilitychange', awayOrBack);
   // The chosen speaker or headset was unplugged: carry on with the computer's own.
   const devices = navigator.mediaDevices as MediaDevices | undefined;
   const speakersChanged = async () => {
@@ -768,6 +782,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     details() {
       const lines = [
         `${new Date().toISOString().slice(0, 16)}Z · in the call ${Math.round((Date.now() - Number(sid.slice(0, 15))) / 60_000)} min · ${navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 90)}`,
+        `${appNote()} · small window setting ${String(getPrefs().miniCall)}`,
+        `microphone: ${micNote()}`,
         `me ${userId.slice(0, 8)} · relays ${relays.length} (${relays.flatMap((r) => [r.urls].flat()).filter((u) => /^turns?:/.test(u)).length} turn urls)`,
         `channel: ${log.presence || '?'}`,
         `sent ${JSON.stringify(log.sent)} failed ${JSON.stringify(log.sendFailed)}`,
@@ -792,6 +808,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       left = true;
       window.clearInterval(lineTimer);
       document.removeEventListener('visibilitychange', back);
+      document.removeEventListener('visibilitychange', awayOrBack);
       devices?.removeEventListener?.('devicechange', speakersChanged);
       void recorder?.stop(); // the last part is still handed over
       recorder = null;

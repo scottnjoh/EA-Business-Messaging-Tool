@@ -77,7 +77,18 @@ async function trackFocus() {
 
 /** Opens or closes the small call window that stays on top of other programs. */
 export function callWindow(open: boolean): void {
-  if (inDesktopApp()) quiet(shell(open ? 'show_call_window' : 'hide_call_window'));
+  if (!inDesktopApp()) return;
+  shell(open ? 'show_call_window' : 'hide_call_window').then(
+    () => { if (open) smallWindow = 'opened'; },
+    (e: unknown) => { if (open) smallWindow = `failed: ${String(e instanceof Error ? e.message : e).slice(0, 120)}`; },
+  );
+}
+
+let smallWindow = '-';
+/** For the call details: which EA Meet this is, and whether its small call window opened when asked. */
+export function appNote(): string {
+  if (!inDesktopApp()) return `browser, installed ${String(typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches === true)}`;
+  return `Windows app ${appVersion.value ?? '?'}, small window ${smallWindow}, in front ${String(windowFocused)}`;
 }
 
 /** Brings the EA Meet window to the front. */
@@ -267,6 +278,7 @@ export function startDesktop(): void {
   if (!inDesktopApp()) return;
   quiet(trackFocus());
   callWindow(false); // left over when the page was loaded again during a call
+  quiet(import('@tauri-apps/api/app').then(async (a) => appVersion.set(await a.getVersion())));
   quiet(watchLinks());
   quiet(watchTray());
   quiet(shell('set_language', { lang })); // the tray menu and the Save window

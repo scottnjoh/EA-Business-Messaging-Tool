@@ -17,6 +17,7 @@ const NOT_WORDS = [
   /^use\w+ must be used inside /, /^(Acme Advisory|EA-Meet-Windows-Setup\.exe|Micro|Starter|Team|Business Plus|Enterprise|Lagos|Paris|Accra)$/,
   /^(PDF|XLS|PPT|DOC|IMG|FILE|PNG|ZIP|USD|XAF|FCFA|NPS|GET|POST|PUT|HEAD|Authorization|Content-Type|Accept-Language|Bearer \{0\})$/, /^exe msi /,
   /^(BEGIN|END|VERSION|PRODID|CALSCALE|METHOD|UID|DTSTAMP|DTSTART|DTEND|RRULE|SUMMARY|LOCATION|DESCRIPTION|URL|ACTION|TRIGGER)[:;]/,
+  /^600 \{0\}px Archivo/, /^browser, installed \{0\}$/, /^Windows app \{0\}, small window/, /^echo \{0\} \(can/, /^\{0\} · small window setting/, /^(opened|failed: \{0\})$/, // the small picture's letters, and call details
   /^(me|sent|got|mine) \{0\}/, /^(paused|playing)$/, /^ {2}ice errors/, /^\{0\} here \(\{1\}\)$/, /^\[call details\]/, /^\{0\}Z · in the call/, /^ {2}line: \{0\}/, /^can send \{0\} kbps/, /^not known yet$/, /^(\(\{0\}\) EA Meet|\{0\} · EA Meet)$/,
   /^(repeat\(|center\/cover|noopener|<)/, /^NFD$/,
   // What "Report a problem" adds for the technical team (lib/problems.ts): read in English.

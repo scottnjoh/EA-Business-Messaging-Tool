@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom';
 import type { MediaControls } from '../../lib/calls';
 import { callWindow, inDesktopApp, onFrontChange, showEaMeet } from '../../lib/desktop';
 import { canFloat, miniChannel, miniPicture, openFloating, sendPictures, type MiniAction, type MiniMessage, type MiniView } from '../../lib/miniCall';
+import { canFloatVideo, keepScreenOn, videoFloat, type VideoFloat } from '../../lib/phoneCall';
 import { usePrefs } from '../../lib/prefs';
 import type { CallPerson } from '../../lib/types';
+import { said } from '../../lib/i18n';
 import { Icon } from '../../ui/Icon';
 import { CamVideo, QUALITY, type Tile } from './CallParts';
 import { MiniCall } from './MiniCall';
@@ -28,6 +30,7 @@ interface Props {
  */
 export function FloatingCall(p: Props) {
   const { miniCall } = usePrefs();
+  useEffect(() => keepScreenOn(), []); // a phone that locks by itself would cut the call
   const picture = miniPicture(p.on.media, p.meId);
   const quality = p.on.media?.quality ?? 'connecting';
   const view: MiniView = {
@@ -43,7 +46,8 @@ export function FloatingCall(p: Props) {
     picture: picture?.of ?? null,
   };
   if (inDesktopApp()) return miniCall ? <InOwnWindow {...p} view={view} stream={picture?.stream ?? null} /> : null;
-  return canFloat() ? <InBrowserWindow {...p} view={view} stream={picture?.stream ?? null} auto={miniCall} /> : null;
+  if (canFloat()) return <InBrowserWindow {...p} view={view} stream={picture?.stream ?? null} auto={miniCall} />;
+  return canFloatVideo() ? <InPicture {...p} view={view} stream={picture?.stream ?? null} /> : null;
 }
 
 type Inner = Props & { view: MiniView; stream: MediaStream | null };
@@ -135,11 +139,37 @@ function InBrowserWindow({ view, stream, on, onEnd, onOpen, auto }: Inner & { au
   return createPortal(<MiniCall view={view} picture={stream ? <div className="mini-pic"><CamVideo stream={stream} mirror={false} label={view.title} /></div> : null} act={act} />, win.document.body);
 }
 
+/** Phones (Chrome on Android, Safari): the phone's own small picture, which only shows a video. */
+function InPicture({ view, stream, on, onEnd }: Inner) {
+  const float = useRef<VideoFloat | null>(null);
+  const act = useRef({ mute: on.toggleMute, end: onEnd });
+  act.current = { mute: on.toggleMute, end: onEnd };
+  useEffect(() => {
+    const f = (float.current = videoFloat({ mute: () => act.current.mute(), end: () => act.current.end() }));
+    floatNow = () => f.open();
+    return () => { floatNow = null; float.current = null; f.close(); };
+  }, []);
+  const text = JSON.stringify(view);
+  useEffect(() => { float.current?.update(JSON.parse(text) as MiniView, stream); }, [text, stream]);
+  return null;
+}
+
 let floatNow: (() => Promise<void>) | null = null;
+const floatFails = new Set<(why: string) => void>();
+
+/** Says why the small window didn't open, where the call screen has room for it. */
+export function FloatNotice() {
+  const [why, setWhy] = useState('');
+  useEffect(() => { floatFails.add(setWhy); return () => { floatFails.delete(setWhy); }; }, []);
+  return why ? <p className="call-warn slow" role="alert"><span>{said(why)}</span><button type="button" className="link-btn" onClick={() => setWhy('')}>OK</button></p> : null;
+}
 
 /** On the call screen, in Chrome and Edge: put the call in a small window on top of everything else. */
-export function FloatButton() {
-  if (inDesktopApp() || !canFloat()) return null;
+export function FloatButton({ phone = false }: { phone?: boolean }) {
+  if (inDesktopApp() || !(canFloat() || canFloatVideo())) return null;
+  const open = () => void floatNow?.().catch((e: unknown) => floatFails.forEach((f) => f(e instanceof Error ? e.message : 'This browser can’t show the small window.')));
+  if (phone) return <button type="button" onClick={open} aria-label="Small window on top of your other apps"><span><Icon name="external" /></span></button>;
+  if (!canFloat()) return <button type="button" className="chip chip-btn" onClick={open} title="Keep the call on top of your other apps" aria-label="Small window on top of your other apps"><Icon name="external" size={13} /></button>;
   return (
     <button type="button" className="chip chip-btn" onClick={() => void floatNow?.()} title="Keep the call on top of your other programs" aria-label="Small window on top of your other programs">
       <Icon name="external" size={13} />

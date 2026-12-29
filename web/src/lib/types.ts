@@ -568,6 +568,8 @@ export interface LiveParticipant {
   reaction?: string | null;
   /** Direct calls: whether your connection to them is up yet. */
   link?: 'connecting' | 'connected' | 'failed';
+  /** Their phone has another app in front, and has turned EA Meet's microphone off (iPhones). */
+  away?: boolean;
   /** Their camera is on, but the line is too slow to show it for now. */
   videoPaused?: boolean;
   /** They are recording the call's sound. */

@@ -13,8 +13,8 @@ import { RichText } from '../../ui/RichText';
 import { Composer } from '../chat/Composer';
 import { reportProblem } from '../../lib/problems';
 import { Modal, PeoplePicker } from '../chat/Groups';
-import { BlurButton, CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, RecordButton, ReportButton, SharedScreen, Signs, Wave } from './CallParts';
-import { FloatButton, FloatingCall } from './FloatingCall';
+import { BlurButton, CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, RecordButton, ReportButton, SharedScreen, Signs, Wave, WasInBackground, type Tile } from './CallParts';
+import { FloatButton, FloatingCall, FloatNotice } from './FloatingCall';
 import { GuestLink, RemoveGuest, guestPerson } from './Guests';
 
 /** "#product-launch huddle", "Q1 Launch Squad huddle" or the other person's name. */
@@ -764,6 +764,8 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
       </div>
       {calls.media?.micError ? <p className="call-warn" role="alert">{calls.media.micError}</p> : null}
       <CallNotices on={calls} nameOf={(id) => person(id)?.fullName} />
+      <FloatNotice />
+      <WasInBackground />
       {calls.media?.screen ? (
         <>
           {/* The design's m-screen: the shared screen, then people as a row. */}
@@ -793,7 +795,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
               {t.muted ? <span className="muted"><Icon name="micoff" /></span> : null}
               {p && !t.video ? <Avatar person={p} size={72} /> : null}
               <b>{t.userId === meId ? 'You' : (p?.fullName.split(' ')[0] ?? '')}{t.speaking ? <Wave /> : null}</b>
-              {t.ringing ? <small>Ringing…</small> : t.link === 'connecting' ? <small>Connecting…</small> : t.link === 'failed' ? <small>Can’t connect</small> : t.videoPaused ? <small>Video paused: slow connection</small> : p?.guest ? <small>Guest<RemoveGuest guest={p} /></small> : null}
+              {t.ringing ? <small>Ringing…</small> : t.link === 'connecting' ? <small>Connecting…</small> : t.link === 'failed' ? <small>Can’t connect</small> : (t as Tile).away ? <small>Using another app</small> : t.videoPaused ? <small>Video paused: slow connection</small> : p?.guest ? <small>Guest<RemoveGuest guest={p} /></small> : null}
             </div>
           );
         })}
@@ -808,6 +810,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
         <button type="button" onClick={calls.toggleSpeaker} aria-pressed={calls.speaker} aria-label={calls.speaker ? 'Speaker on' : 'Speaker off'}><span className={calls.speaker ? 'act' : ''}><Icon name="vol" /></span></button>
         <button type="button" onClick={() => setAdding(true)} aria-label="Add people"><span><Icon name="userplus" /></span></button>
         <button type="button" onClick={() => setSheet('notes')} aria-label="Notes"><span><Icon name="edit" /></span></button>
+        <FloatButton phone />
         <button type="button" onClick={() => void calls.leave()} aria-label="End call"><span className="end"><Icon name="phoneoff" /></span></button>
       </div>
       {adding && conv && call ? <AddPeople c={conv} call={call} onClose={() => setAdding(false)} /> : null}

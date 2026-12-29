@@ -1,3 +1,4 @@
+import { Loading } from '../ui/Loading';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
@@ -120,7 +121,7 @@ export function AppShell() {
     setUnreadBadge(totalUnread);
   }, [totalUnread]);
 
-  if (!me) return <div className="boot" role="status">Loading your workspace…</div>;
+  if (!me) return <Loading>Loading your workspace…</Loading>;
 
   const openConversation = (id: string) => {
     setTab('chat');

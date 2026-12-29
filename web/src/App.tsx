@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from 'r
 import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { takePendingRoute } from './lib/authRedirect';
+import { Loading, Opening } from './ui/Loading';
 import { runningAsApp } from './lib/install';
 import { DesktopSiteNotice } from './screens/DesktopSiteNotice';
 import { Login } from './screens/Login';
@@ -57,6 +58,7 @@ export function App() {
     <AuthProvider>
       <HashRouter>
         <PendingRoute />
+        <Opening />
         <DesktopSiteNotice />
         {secondStep ? <SecondStep /> : <Suspense fallback={<Loading />}><Routes>
           <Route path="/login" element={<SignedOut><Login /></SignedOut>} />
@@ -94,9 +96,6 @@ function PendingRoute() {
   return null;
 }
 
-function Loading() {
-  return <div className="boot" role="status">Loading…</div>;
-}
 
 function Ready({ children }: { children: ReactNode }) {
   return useAuth().session === undefined ? <Loading /> : <>{children}</>;

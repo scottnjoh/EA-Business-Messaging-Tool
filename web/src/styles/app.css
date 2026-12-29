@@ -746,6 +746,22 @@ button.cat.on { border-color: var(--accent-2); background: var(--accent-tint); }
 .login { height: auto; min-height: 100vh; min-height: 100dvh; }
 .boot { height: 100vh; height: 100dvh; }
 .boot[role=alert] { flex-direction: column; gap: 18px; padding: 24px; text-align: center; color: var(--ink); }
+/* The logo while EA Meet opens or loads (ui/Loading.tsx): the E swings left, then right, and stands up as the M. */
+.boot[role=status] { flex-direction: column; gap: 14px; font-size: 14px; }
+.logo-load { width: 76px; height: 76px; flex: none; display: block; fill: var(--accent); overflow: visible; }
+.logo-load g { transform-box: fill-box; transform-origin: center; animation: logo-load 2.6s infinite; }
+.logo-load.once g { animation: logo-load 1.9s 1 both; }
+@keyframes logo-load {
+  0%, 9% { transform: rotate(-90deg); animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
+  23% { transform: rotate(-120deg); animation-timing-function: cubic-bezier(.65, 0, .35, 1); }
+  42% { transform: rotate(-60deg); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  60% { transform: rotate(5deg); animation-timing-function: ease-out; }
+  68%, 100% { transform: rotate(0deg); }
+}
+.opening { position: fixed; inset: 0; z-index: 5000; display: flex; align-items: center; justify-content: center; background: var(--cream); animation: opening-out 1.9s both; pointer-events: none; }
+.opening .logo-load { width: 112px; height: 112px; }
+@keyframes opening-out { 0%, 86% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .logo-load g, .logo-load.once g { animation: none; } }
 html, body { overflow-x: hidden; }
 .set-row > span.av:not(.role-tag) { flex: none; }
 @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {

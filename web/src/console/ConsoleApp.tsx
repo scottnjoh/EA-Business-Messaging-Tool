@@ -2,6 +2,7 @@ import { Logo } from '../screens/Logo';
 import { useEffect, useState, type FormEvent } from 'react';
 import { consoleApi, type ConsoleUser } from './api';
 import { ConsolePage } from './Console';
+import { Loading } from '../ui/Loading';
 
 /** The console website: its own sign-in page (administrators only), then the console. */
 export function ConsoleApp() {
@@ -9,7 +10,7 @@ export function ConsoleApp() {
   useEffect(() => {
     void consoleApi.current().then(setUser);
   }, []);
-  if (user === undefined) return <div className="boot" role="status">Loading…</div>;
+  if (user === undefined) return <Loading />;
   if (!user) return <ConsoleSignIn onIn={setUser} />;
   return <ConsolePage user={user} onSignOut={() => { void consoleApi.signOut().then(() => setUser(null)); }} />;
 }

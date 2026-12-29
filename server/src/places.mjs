@@ -3,6 +3,7 @@
 //   ea-meet-cm-acme-ltd-1f2e3d4c              the client's bucket
 //     00-CLIENT-PROFILE.txt                   who the client is, and what is stored
 //     PDF/2026-12/2026-12-26/14-05-33_3f2a9c1b7d04.pdf
+//     Call recordings/2026-12/2026-12-29/15-40-02_9b1c2d3e4f5a.webm
 //
 // Names of files and chats are left out on purpose: they are the client's private business.
 
@@ -23,7 +24,10 @@ const BY_END = new Map(Object.entries(KINDS).flatMap(([kind, ends]) => ends.spli
 const BY_TYPE = [[/^application\/pdf/, 'PDF'], [/^image\//, 'Images'], [/^audio\//, 'Audio'], [/^video\//, 'Video'], [/^text\//, 'Text']];
 
 const ending = (name) => /\.([a-z0-9]{1,8})$/.exec(String(name).toLowerCase())?.[1] ?? '';
-export const kindOf = ({ name, mime }) => BY_END.get(ending(name)) ?? BY_TYPE.find(([t]) => t.test(mime ?? ''))?.[1] ?? 'Other';
+/** What "Record" in a call saves (web/src/lib/callRecorder.ts), in English or French. They get a folder of their own. */
+const RECORDING = /^(Call recording|Enregistrement d[’']appel) \d{4}-\d\d-\d\d \d\d-\d\d( part \d+)?\.(webm|m4a)$/;
+export const kindOf = ({ name, mime }) => (RECORDING.test(String(name)) && /^audio\//.test(mime ?? '') ? 'Call recordings'
+  : BY_END.get(ending(name)) ?? BY_TYPE.find(([t]) => t.test(mime ?? ''))?.[1] ?? 'Other');
 
 const clock = new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 const parts = (at) => Object.fromEntries(clock.formatToParts(new Date(at)).map((p) => [p.type, p.value]));

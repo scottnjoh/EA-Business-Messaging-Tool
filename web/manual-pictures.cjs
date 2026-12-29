@@ -3,7 +3,7 @@
  * company, in English and French. How to run it: docs/MANUAL.md.
  *
  *   VITE_API_URL= npx vite --port 5199        (in one window)
- *   node manual-pictures.cjs [en|fr] [name]   (in another; needs Playwright and Pillow)
+ *   node manual-pictures.cjs [en|fr] [name,name]   (in another; needs Playwright and Pillow)
  */
 const { chromium } = require('playwright');
 const { execFileSync } = require('node:child_process');
@@ -157,6 +157,17 @@ async function computer(p, d, take, browser, lang) {
   });
   await take('controls', async () => { await mark(p, Array.from({ length: 10 }, (_, i) => ['.controls .cb', 't', i])); return box(p, '.stage .controls', 16); });
   await mark(p, []);
+  await take('record', async () => {
+    await p.locator('.stage .rec-btn').click();
+    await p.locator('.modal .btn-primary').click();
+    await p.clock.runFor(400);
+    await mark(p, [['.stage .rec-btn', 'tl'], ['.stage .call-warn.rec', 'l']], 30);
+    const b = await box(p, '.stage');
+    return { ...b, height: Math.min(b.height, 400) };
+  });
+  await p.locator('.stage .rec-btn').click(); // stop: the preview "saves" an empty recording
+  await p.clock.runFor(900);
+  await p.locator('.rec-saves .btn').last().click().catch(() => {});
   await take('guest', async () => {
     await p.locator('.controls .cb').nth(6).click();
     await p.locator('.glink .btn').first().click();
@@ -210,7 +221,7 @@ async function phone(p, d, take) {
         const file = path.join(TMP, `${lang}-${name}.png`);
         await p.screenshot({ path: file, ...(clip ? { clip } : {}) });
         await mark(p, []);
-        if (!onlyName || onlyName === name) execFileSync('python3', ['-c', 'import sys;from PIL import Image\nim=Image.open(sys.argv[1]).convert("RGB");w=int(sys.argv[3]);w=min(w,im.width)\nim.resize((w,round(im.height*w/im.width)),Image.LANCZOS).save(sys.argv[2],quality=80,method=6)', file, path.join(OUT, lang, `${name}.webp`), small ? '600' : '1400']);
+        if (!onlyName || onlyName.split(',').includes(name)) execFileSync('python3', ['-c', 'import sys;from PIL import Image\nim=Image.open(sys.argv[1]).convert("RGB");w=int(sys.argv[3]);w=min(w,im.width)\nim.resize((w,round(im.height*w/im.width)),Image.LANCZOS).save(sys.argv[2],quality=80,method=6)', file, path.join(OUT, lang, `${name}.webp`), small ? '600' : '1400']);
       } catch (e) {
         bad++;
         console.log(lang, name, 'FAILED:', e.message.split('\n')[0]);

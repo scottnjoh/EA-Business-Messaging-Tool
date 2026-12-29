@@ -156,6 +156,21 @@
      ]
     },
     {
+     "title": "Enregistrer un appel",
+     "pic": "record",
+     "alt": "Un appel en cours d’enregistrement",
+     "steps": [
+      "Appuyez sur **Enregistrer**, puis sur **Démarrer l’enregistrement**. Pour terminer, appuyez sur **Arrêter l’enregistrement**.",
+      "Tous les participants voient que l’appel est enregistré, et par qui."
+     ],
+     "points": [
+      "EA Meet enregistre le son, pas la vidéo ni un écran partagé.",
+      "Quand vous arrêtez, ou quand vous quittez l’appel, l’enregistrement est sauvegardé dans la discussion de l’appel. Ses membres peuvent l’écouter là, ou sur la page **Fichiers**.",
+      "Gardez EA Meet ouvert jusqu’à ce qu’il indique que l’enregistrement est sauvegardé.",
+      "Les personnes invitées par lien ne peuvent pas enregistrer. Avant d’enregistrer des personnes extérieures à votre entreprise, prévenez-les."
+     ]
+    },
+    {
      "title": "Répondre",
      "pic": "phone-calls",
      "phone": true,

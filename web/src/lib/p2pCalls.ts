@@ -1,3 +1,4 @@
+import { canRecord, startRecorder, type CallRecorder } from './callRecorder';
 import type { ConnectionQuality, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { NO_SOUND_MESSAGE, PHONE_SHARE_MESSAGE, canShareSound, isPhoneBrowser, shareOptions, surfaceTitle } from './screenShare';
 import { noteCall } from './problems';
@@ -53,6 +54,8 @@ interface PeerInfo {
   screenAt: number;
   /** When the hand went up, or 0. Missing from older apps. */
   hand?: number;
+  /** Since when you record the call's sound, or 0. Everyone is told. */
+  rec?: number;
   /** Who doesn't get your camera for now, because the line to them is too slow. */
   paused?: string[];
 }
@@ -200,6 +203,10 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
   const voiceStream = new MediaStream();
   let screenAt = 0;
   let hand = 0;
+  let recorder: CallRecorder | null = null;
+  /** What the others get from you: your voice, with the computer's sound while you share it. */
+  const heardTrack = () => sound?.out.stream.getAudioTracks()[0] ?? micTrack;
+  const recordMe = () => { const t = heardTrack(); recorder?.hear(userId, t ? new MediaStream([t]) : null); };
   let reaction: string | null = null;
   let reactionTimer = 0;
 
@@ -207,7 +214,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     muted, speaking: speaking && !muted,
     cam: camTrack ? camStream.id : null,
     screen: screenTrack ? screenStream.id : null,
-    screenTitle, screenAt, hand,
+    screenTitle, screenAt, hand, rec: recorder?.since ?? 0,
     paused: [...peers].filter(([, p]) => p.guard.paused).map(([id]) => id),
   });
 
@@ -263,11 +270,13 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
         : null,
       screenSound: canShareSound() ? !!sound : undefined,
       cameraOn: !!camTrack,
+      recording: recorder ? { since: recorder.since } : null,
+      canRecord: canRecord(),
       videoPaused: others.some(([, p]) => pausedByThem(p) || (camTrack && p.guard.paused)),
       screen: mine ?? theirScreens[theirScreens.length - 1] ?? null,
       participants: [
-        { userId, speaking: speaking && !muted, muted, video: camTrack ? new MediaStream([camTrack]) : null, hand: hand || null, reaction },
-        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p), link: link(p), videoPaused: pausedByThem(p), hand: p.info.hand || null, reaction: p.reaction })),
+        { userId, speaking: speaking && !muted, muted, video: camTrack ? new MediaStream([camTrack]) : null, hand: hand || null, reaction, recording: !!recorder },
+        ...others.map(([id, p]): LiveParticipant => ({ userId: id, speaking: p.info.speaking, muted: p.info.muted, video: video(p), link: link(p), videoPaused: pausedByThem(p), hand: p.info.hand || null, reaction: p.reaction, recording: !!p.info.rec })),
       ],
     };
   };
@@ -408,6 +417,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       p.streams.set(stream.id, stream);
       if (e.track.kind === 'audio') {
         audio.srcObject = stream;
+        recorder?.hear(id, stream);
         playAll();
       }
       publish();
@@ -432,6 +442,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     window.clearTimeout(p.reactionTimer);
     p.pc.close();
     p.audio.remove();
+    recorder?.hear(id, null);
     peers.delete(id);
   }
 
@@ -609,6 +620,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
 
   /** Changes what the others hear from you (null = nothing). */
   async function sendHeard(track: MediaStreamTrack | null) {
+    recorder?.hear(userId, track ? new MediaStream([track]) : null);
     for (const p of peers.values()) {
       if (p.senders.mic) await p.senders.mic.replaceTrack(track).catch(() => {}); // they may just have left
       else if (track) p.senders.mic = p.pc.addTrack(track, voiceStream);
@@ -696,6 +708,21 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       sendState();
       publish();
     },
+    startRecording(deliver) {
+      if (recorder || left) return;
+      recorder = startRecorder(deliver);
+      recordMe();
+      for (const [id, p] of peers) if (p.audio.srcObject) recorder.hear(id, p.audio.srcObject as MediaStream);
+      sendState();
+      publish();
+    },
+    async stopRecording() {
+      const r = recorder;
+      if (!r) return;
+      recorder = null;
+      if (!left) { sendState(); publish(); }
+      await r.stop();
+    },
     react(emoji) {
       if (!REACTIONS.includes(emoji)) return;
       window.clearTimeout(reactionTimer);
@@ -766,6 +793,8 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       window.clearInterval(lineTimer);
       document.removeEventListener('visibilitychange', back);
       devices?.removeEventListener?.('devicechange', speakersChanged);
+      void recorder?.stop(); // the last part is still handed over
+      recorder = null;
       send({ kind: 'bye' });
       sig.leave();
       for (const id of [...peers.keys()]) removePeer(id);

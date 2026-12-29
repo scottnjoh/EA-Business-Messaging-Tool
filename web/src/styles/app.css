@@ -1244,3 +1244,20 @@ button.saved-open { cursor: pointer; }
 .mob-settings .man-list button { min-height: 50px; font-size: 16px; }
 .mob-settings .man-page { padding: 4px 18px 36px; font-size: 16px; }
 .mob-settings .man-page footer .btn { flex: 1 1 100%; justify-content: center; min-height: 46px; }
+
+/* ---------- Recording a call ---------- */
+.call-warn.rec { background: rgba(217,89,76,.2); border-color: rgba(217,89,76,.55); color: #FCE9E6; }
+.rec-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #F0655A; box-shadow: 0 0 0 0 rgba(240,101,90,.7); animation: rec-pulse 1.6s ease-out infinite; }
+@keyframes rec-pulse { 70% { box-shadow: 0 0 0 7px rgba(240,101,90,0); } 100% { box-shadow: 0 0 0 0 rgba(240,101,90,0); } }
+@media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+.chip-btn.is-rec { background: #C2473B; border-color: #C2473B; color: #fff; }
+.mcall-chat.is-rec { background: #C2473B; color: #fff; }
+.rec-saves > div + div { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.rec-saves small { display: block; margin-top: 6px; color: #5D636D; font-size: 12px; overflow-wrap: anywhere; }
+/* The phone's call header has four buttons since recording: keep the name on one line. */
+.mcall-h { gap: 8px; }
+.mcall-h > div:not([class]) { min-width: 0; }
+.mcall-h b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mcall-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.mcall-h .mcall-chat { width: 38px; height: 38px; flex: none; }
+.mcall-h .chip.rec { flex: none; }

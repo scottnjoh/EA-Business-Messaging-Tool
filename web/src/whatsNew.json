@@ -1,5 +1,17 @@
 [
   {
+    "n": 2,
+    "date": "2026-12-29",
+    "en": [
+      "Record a call: press “Record” in the call. Everyone is told",
+      "The recording (sound only) is saved in the chat of the call"
+    ],
+    "fr": [
+      "Enregistrez un appel : appuyez sur « Enregistrer » dans l’appel. Tout le monde est prévenu",
+      "L’enregistrement (son uniquement) est sauvegardé dans la discussion de l’appel"
+    ]
+  },
+  {
     "n": 1,
     "date": "2026-12-29",
     "en": [

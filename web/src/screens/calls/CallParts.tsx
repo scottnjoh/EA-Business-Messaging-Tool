@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { MediaControls } from '../../lib/calls';
 import { REACTIONS } from '../../lib/p2pCalls';
 import { canBlur } from '../../lib/camera';
@@ -9,6 +10,7 @@ import { canShareScreen } from '../../lib/screenShare';
 import type { CallPerson, ConnectionQuality, LiveParticipant, ScreenShare } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
+import { Modal } from '../chat/Groups';
 
 /** The pieces of a call screen that members (Calls.tsx) and guests (GuestCall.tsx) share. */
 
@@ -79,10 +81,23 @@ export function HandAndReact({ on: calls, phone = false }: { on: MediaControls; 
 }
 
 /** Problems with the call's sound, said plainly. */
-export function CallNotices({ on }: { on: MediaControls }) {
+export function CallNotices({ on, nameOf }: { on: MediaControls; nameOf?(id: string): string | undefined }) {
   const m = on.media;
+  const others = (on.recordingBy ?? []).map((id) => nameOf?.(id) ?? 'Someone');
   return (
     <>
+      {on.recording ? (
+        <p className="call-warn rec" role="status">
+          <span className="rec-dot" aria-hidden="true" />
+          <span>You are recording this call (sound only). Everyone in the call is told.</span>
+          <button type="button" className="link-btn" onClick={on.toggleRecording}>Stop recording</button>
+        </p>
+      ) : others.length ? (
+        <p className="call-warn rec" role="status">
+          <span className="rec-dot" aria-hidden="true" />
+          <span><b>{others.join(', ')}</b> {others.length > 1 ? 'are recording this call (sound only).' : 'is recording this call (sound only).'}</span>
+        </p>
+      ) : null}
       {m?.soundBlocked ? <p className="call-warn" role="alert"><Icon name="vol" size={15} />Your browser paused the sound. Tap or click anywhere to hear the call.</p> : null}
       {m?.linkError ? (
         <p className="call-warn" role="alert">
@@ -111,6 +126,36 @@ export function LastCallDetails() {
 /** Always at hand in a call: EA Meet can't notice everything, such as a microphone nobody hears. */
 export function ReportButton({ on }: { on: MediaControls }) {
   return <button type="button" className="chip chip-btn" onClick={() => reportProblem({ topic: 'call', call: on.details() })} aria-label="Report a problem" title="Report a problem"><Icon name="alert" size={13} /></button>;
+}
+
+/** Record the call's sound, or stop. Asks first, because everyone in the call is recorded. */
+export function RecordButton({ on, phone = false }: { on: MediaControls; phone?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  if (!on.canRecord) return null;
+  const press = () => (on.recording ? on.toggleRecording() : setAsking(true));
+  const label = on.recording ? 'Stop recording' : 'Record this call';
+  return (
+    <>
+      {phone
+        ? <button type="button" className={`round mcall-chat ${on.recording ? 'is-rec' : ''}`} onClick={press} aria-label={label} aria-pressed={!!on.recording}><Icon name={on.recording ? 'stop' : 'rec'} /></button>
+        : <button type="button" className={`chip chip-btn rec-btn ${on.recording ? 'is-rec' : ''}`} onClick={press} aria-pressed={!!on.recording} aria-label={label} title={label}><Icon name={on.recording ? 'stop' : 'rec'} size={13} /> {on.recording ? 'Stop' : 'Record'}</button>}
+      {asking ? createPortal(
+        <Modal label="Record this call?" onClose={() => setAsking(false)} className="report">
+          <div className="mh"><h3>Record this call?</h3></div>
+          <div className="mb">
+            <p>EA Meet records the <b>sound</b> of the call from now on, not the video. Everyone in the call sees that it is being recorded.</p>
+            <p>When you stop, or when you leave, the recording is saved in the chat of this call. The members of that chat can listen to it.</p>
+            <p className="hint">Keep EA Meet open until it says the recording is saved.</p>
+          </div>
+          <div className="mf">
+            <button type="button" className="btn btn-ghost" onClick={() => setAsking(false)}>Cancel</button>
+            <button type="button" className="btn btn-primary" onClick={() => { setAsking(false); on.toggleRecording(); }}><Icon name="rec" size={16} />Start recording</button>
+          </div>
+        </Modal>,
+        document.body, // above the tiles of the call
+      ) : null}
+    </>
+  );
 }
 
 function ReportCall({ details }: { details(): string }) {

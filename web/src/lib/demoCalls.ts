@@ -1,3 +1,4 @@
+import type { RecordedPart } from './callRecorder';
 import type { Call, CallApi, CallNote, CallParticipant, ChatApi, Conversation, GuestApi, GuestStatus, GuestVisit, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { PHONE_SHARE_MESSAGE, canShareSound, isPhoneBrowser, surfaceTitle } from './screenShare';
 import { openCamera, type Camera } from './camera';
@@ -392,9 +393,19 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
   let myHand = 0;
   let myReaction: string | null = null;
   let reactionTimer = 0;
+  /** The preview records nothing: it hands over an empty file, to show what happens next. */
+  let myRec: { since: number; deliver: (p: RecordedPart) => void } | null = null;
+  const endRec = () => {
+    const r = myRec;
+    if (!r) return;
+    myRec = null;
+    r.deliver({ blob: new Blob(['EA Meet preview: no sound is recorded here.'], { type: 'audio/webm' }), since: r.since, seconds: Math.max(1, Math.round((Date.now() - r.since) / 1000)), part: 1, last: true });
+  };
 
   const state = (): MediaState => ({
     quality: 'excellent',
+    recording: myRec ? { since: myRec.since } : null,
+    canRecord: true,
     micError,
     screen: mine ?? theirs,
     screenSound: canShareSound() ? mySound : undefined,
@@ -404,7 +415,7 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       .map((p): LiveParticipant => {
         const isMe = p.userId === userId;
         const mutedNow = isMe ? myMuted : mutedOthers.has(p.userId);
-        return { userId: p.userId, muted: mutedNow, video: isMe ? myCam : null, hand: isMe ? myHand || null : null, reaction: isMe ? myReaction : null, speaking: isMe ? meSpeaking && !myMuted : speaker && speakingOther === p.userId && !mutedNow };
+        return { userId: p.userId, muted: mutedNow, video: isMe ? myCam : null, hand: isMe ? myHand || null : null, reaction: isMe ? myReaction : null, recording: isMe && !!myRec, speaking: isMe ? meSpeaking && !myMuted : speaker && speakingOther === p.userId && !mutedNow };
       })
       .concat((call.guests ?? []).filter((g) => g.state === 'in').map((g) => ({ userId: g.id, muted: false, speaking: false }))),
   });
@@ -479,6 +490,14 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       myHand = up ? myHand || Date.now() : 0;
       publish();
     },
+    startRecording(deliver) {
+      myRec ??= { since: Date.now(), deliver };
+      publish();
+    },
+    async stopRecording() {
+      endRec();
+      publish();
+    },
     react(emoji) {
       window.clearTimeout(reactionTimer);
       myReaction = emoji;
@@ -526,6 +545,7 @@ async function demoMedia(call: Call, userId: string, mutedOthers: Set<string>, c
       publish();
     },
     disconnect() {
+      endRec();
       camera?.stop();
       mine?.stream?.getTracks().forEach((t) => t.stop());
       window.clearTimeout(presentTimer);

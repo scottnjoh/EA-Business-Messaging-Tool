@@ -1,5 +1,7 @@
 /** Shared domain types for EA Meet. */
 
+import type { RecordedPart } from './callRecorder';
+
 export type PresenceStatus = 'online' | 'away' | 'offline';
 
 /** A workspace member's public profile (mirrors the `profiles` table). */
@@ -568,6 +570,8 @@ export interface LiveParticipant {
   link?: 'connecting' | 'connected' | 'failed';
   /** Their camera is on, but the line is too slow to show it for now. */
   videoPaused?: boolean;
+  /** They are recording the call's sound. */
+  recording?: boolean;
 }
 
 /** A shared screen (module 6). One person presents at a time. */
@@ -597,6 +601,10 @@ export interface MediaState {
   linkError?: string | null;
   /** The browser blocked the call's sound until you tap or click the page. */
   soundBlocked?: boolean;
+  /** You are recording this call's sound, since when (ms). */
+  recording?: { since: number } | null;
+  /** This device can record a call. */
+  canRecord?: boolean;
 }
 
 /** The live audio of one call (LiveKit for real, simulated in the demo). */
@@ -619,6 +627,9 @@ export interface MediaSession {
   setHand?(up: boolean): void;
   /** Shows an emoji on your tile for a few seconds. */
   react?(emoji: string): void;
+  /** Records the call's sound on this device and tells everyone. Each finished part is handed to `deliver`, also after you left. */
+  startRecording?(deliver: (p: RecordedPart) => void): void;
+  stopRecording?(): Promise<void>;
   disconnect(): void;
   /** Technical details for troubleshooting a call that won't connect (direct calls only). */
   details?(): string;

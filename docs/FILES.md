@@ -72,7 +72,8 @@ ea-meet-cm-douala-print-1f2e3d4c          one bucket for each client: its name a
 ea-meet-cm-backups                        the nightly backups, for 14 days
 ```
 
-- **Kinds:** PDF, Word, Spreadsheets, Presentations, Images, Audio, Video, Text, Archives, Other.
+- **Kinds:** PDF, Word, Spreadsheets, Presentations, Images, Audio, Video, Text, Archives, Other,
+  and **Call recordings** for what "Record" in a call saves ([CALLS.md](CALLS.md)).
 - **Times** are Cameroon's. Lists sort by month, day and time by themselves.
 - **The profile** gives the client's name, number, country, start date and status, and for each kind
   how many files, their size, and the first and last day. It follows changes within a few hours.

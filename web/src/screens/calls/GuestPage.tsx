@@ -206,7 +206,7 @@ function GuestCall({ visit, status, onLeave }: { visit: GuestVisit; status: Gues
               <FloatButton />
             </div>
             {media?.micError ? <p className="call-warn" role="alert"><Icon name="micoff" size={15} />{media.micError}</p> : null}
-            <CallNotices on={on} />
+            <CallNotices on={on} nameOf={(id) => person(id)?.fullName} />
             {err ? (
               <p className="call-warn" role="alert"><span>{err}</span>
                 {media ? <button type="button" className="link-btn" onClick={() => setErr(null)}>OK</button>

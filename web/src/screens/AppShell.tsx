@@ -20,6 +20,7 @@ import { GetAppCard } from './GetApp';
 import { WhatsNew } from './WhatsNew';
 import { BadCall, ReportProblem } from './ReportProblem';
 import { ManualPage } from './Manual';
+import { RecordingSaves } from './calls/RecordingSaves';
 import { reportProblem, useBadCall } from '../lib/problems';
 import { PlanNotice } from './Company';
 import { SavedRow } from './chat/Later';
@@ -162,7 +163,7 @@ export function AppShell() {
     <>
       {calls.incoming ? <IncomingCall call={calls.incoming} onOpenConversation={openConversation} /> : null}
       <CallSounds />
-      {calls.current || calls.incoming ? null : badCall ? <BadCall /> : <WhatsNew />}
+      {calls.recordings.length ? <RecordingSaves /> : calls.current || calls.incoming ? null : badCall ? <BadCall /> : <WhatsNew />}
       <ReportProblem send={(r) => backend.reportProblem(r, workspace?.id)} />
       <GuestRequests />
       <CallOnTop onOpen={() => { setProfileId(null); setTab('calls'); }} />

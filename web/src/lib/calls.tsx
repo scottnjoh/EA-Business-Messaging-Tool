@@ -7,6 +7,7 @@ import { shareCancelled } from './screenShare';
 import { getPrefs, setPrefs } from './prefs';
 import { steadyInterval } from './steadyTimer';
 import { tr } from './i18n';
+import { recordingLength, recordingName, type RecordedPart } from './callRecorder';
 
 /** How often we tell the server we're still in the call. */
 const HEARTBEAT_MS = 30_000;
@@ -43,6 +44,22 @@ export interface MediaControls {
   toggleHand(): void;
   /** Shows an emoji to everyone in the call for a few seconds. */
   react(emoji: string): void;
+  /** You are recording this call's sound, since when (ms). */
+  recording: number | null;
+  /** The others who are recording it. */
+  recordingBy: string[];
+  /** This device can record, and you may (guests can't). */
+  canRecord: boolean;
+  toggleRecording(): void;
+}
+
+/** A recording on its way to the chat of its call. The sound stays here until it is saved. */
+export interface RecordingSave {
+  id: string;
+  name: string;
+  state: 'saving' | 'saved' | 'failed';
+  /** Why it failed, in words. */
+  error?: string;
 }
 
 interface CallsState extends MediaControls {
@@ -62,6 +79,12 @@ interface CallsState extends MediaControls {
   showSeq: number;
   error: string | null;
   clearError(): void;
+  /** Recordings being saved, or that couldn't be. */
+  recordings: RecordingSave[];
+  retryRecording(id: string): void;
+  /** Saves it on this device instead (the browser's downloads). */
+  downloadRecording(id: string): void;
+  dismissRecording(id: string): void;
   /** The live call in a conversation, if there is one. */
   liveIn(conversationId: string): Call | null;
   start(conversationId: string): Promise<void>;
@@ -88,8 +111,10 @@ interface CallsState extends MediaControls {
 const Ctx = createContext<CallsState | null>(null);
 
 export function CallsProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, workspace } = useAuth();
   const me = session?.userId ?? '';
+  const wsRef = useRef('');
+  wsRef.current = workspace?.id ?? '';
   const api = useMemo<CallApi | null>(() => (session ? backend.calls(session.userId) : null), [session]);
   const [calls, setCalls] = useState<Call[]>([]);
   const [current, setCurrent] = useState<Current | null>(null);
@@ -105,6 +130,43 @@ export function CallsProvider({ children }: { children: ReactNode }) {
   currentRef.current = current;
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : 'Something went wrong with the call.');
+
+  // Recordings: each finished part goes into the chat of its call as a file, so it is kept with
+  // the company's other files and only the people of that chat can listen to it.
+  const [recordings, setRecordings] = useState<RecordingSave[]>([]);
+  const parts = useRef(new Map<string, { conversationId: string; part: RecordedPart; name: string }>());
+  const setSave = (id: string, to: Partial<RecordingSave>) => setRecordings((l) => l.map((r) => (r.id === id ? { ...r, ...to } : r)));
+  const saveRecording = useCallback(async (id: string) => {
+    const kept = parts.current.get(id);
+    if (!kept) return;
+    setSave(id, { state: 'saving', error: undefined });
+    try {
+      const { part, name, conversationId } = kept;
+      const chat = backend.chat(me, wsRef.current);
+      const file = await chat.uploadFile(conversationId, new File([part.blob], name, { type: part.blob.type || 'audio/webm' }));
+      const which = part.part > 1 || !part.last ? `${tr('Recording of the call')} (${part.part})` : tr('Recording of the call');
+      await chat.sendMessage(conversationId, `${which} · ${recordingLength(part.seconds)}`, null, [file.id]);
+      parts.current.delete(id);
+      setSave(id, { state: 'saved' });
+    } catch (e) {
+      setSave(id, { state: 'failed', error: e instanceof Error ? e.message : undefined });
+    }
+  }, [me]);
+  const keepRecording = useCallback((conversationId: string, part: RecordedPart) => {
+    const id = `${part.since}-${part.part}`;
+    const name = recordingName(part, part.blob.type, tr('Call recording'));
+    parts.current.set(id, { conversationId, part, name });
+    setRecordings((l) => [...l.filter((r) => r.id !== id), { id, name, state: 'saving' }]);
+    void saveRecording(id);
+  }, [saveRecording]);
+  // Closing the page would lose a recording that isn't saved yet: the browser asks first.
+  const unsaved = recordings.some((r) => r.state !== 'saved') || !!media?.recording;
+  useEffect(() => {
+    if (!unsaved) return;
+    const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [unsaved]);
 
   const reload = useCallback(() => {
     if (!api) return;
@@ -270,13 +332,32 @@ export function CallsProvider({ children }: { children: ReactNode }) {
     return () => setInCall(false);
   }, [busy]);
 
+  const recordingsApi = {
+    recordings,
+    retryRecording: (id: string) => void saveRecording(id),
+    downloadRecording(id: string) {
+      const kept = parts.current.get(id);
+      if (!kept) return;
+      const url = URL.createObjectURL(kept.part.blob);
+      const a = Object.assign(document.createElement('a'), { href: url, download: kept.name });
+      document.body.append(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    },
+    dismissRecording(id: string) {
+      parts.current.delete(id);
+      setRecordings((l) => l.filter((r) => r.id !== id));
+    },
+  };
   const value: CallsState = {
+    ...recordingsApi,
     calls,
     current,
     currentCall,
     ended: endedId && !current ? (calls.find((c) => c.id === endedId) ?? null) : null,
     clearEnded: () => setEndedId(null),
-    ...mediaControls({ session: session$, media, me, muted, setMuted, speaker, setSpeaker, fail }),
+    ...mediaControls({ session: session$, media, me, muted, setMuted, speaker, setSpeaker, fail, keep: current?.conversationId ? (p) => keepRecording(current.conversationId, p) : null }),
     connecting,
     incoming,
     showSeq,
@@ -354,9 +435,11 @@ export function CallsProvider({ children }: { children: ReactNode }) {
 }
 
 /** What the call buttons do, for whoever is connected (see MediaControls). */
-export function mediaControls({ session, media, me, muted, setMuted, speaker, setSpeaker, fail }: {
+export function mediaControls({ session, media, me, muted, setMuted, speaker, setSpeaker, fail, keep }: {
   session: { readonly current: MediaSession | null }; media: MediaState | null; me: string;
   muted: boolean; setMuted(on: boolean): void; speaker: boolean; setSpeaker(on: boolean): void; fail(e: unknown): void;
+  /** Where a finished recording goes. Without it (guests), there is no recording. */
+  keep?: ((p: RecordedPart) => void) | null;
 }): MediaControls {
   const hand = !!media?.participants.find((p) => p.userId === me)?.hand;
   return {
@@ -390,6 +473,19 @@ export function mediaControls({ session, media, me, muted, setMuted, speaker, se
       }
     },
     toggleHand: () => session.current?.setHand?.(!hand),
+    recording: media?.recording?.since ?? null,
+    recordingBy: (media?.participants ?? []).filter((p) => p.recording && p.userId !== me).map((p) => p.userId),
+    canRecord: !!keep && !!media?.canRecord && !!session.current?.startRecording,
+    toggleRecording() {
+      const s = session.current;
+      if (!s || !keep) return;
+      if (media?.recording) return void s.stopRecording?.();
+      try {
+        s.startRecording?.(keep);
+      } catch (e) {
+        fail(e);
+      }
+    },
     react: (emoji) => session.current?.react?.(emoji),
     cameraOn: !!media?.cameraOn,
     async toggleCamera() {

@@ -83,6 +83,10 @@ test('names at Wasabi say which client, what kind, and when', () => {
   assert.equal(keyFor({ id, name: 'Contrat final.PDF', mime: '', created_at: '2026-12-31T23:30:05Z' }), 'PDF/2027-01/2027-01-01/00-30-05_1f2e3d4c5b6a.pdf');
   assert.deepEqual([['a.docx'], ['b.xlsx'], ['c.pptx'], ['d.jpg'], ['e', 'image/png'], ['f.m4a'], ['g.mov'], ['h.zip'], ['i.txt'], ['../../j'], ['k.dwg']].map(([name, mime]) => kindOf({ name, mime })),
     ['Word', 'Spreadsheets', 'Presentations', 'Images', 'Images', 'Audio', 'Video', 'Archives', 'Text', 'Other', 'Other']);
+  // What "Record" in a call saves gets a folder of its own, in English and in French.
+  assert.equal(keyFor({ id, name: 'Call recording 2026-12-29 15-40.webm', mime: 'audio/webm', created_at: '2026-12-29T14:40:02Z' }), `Call recordings/2026-12/2026-12-29/15-40-02_${id.replaceAll('-', '').slice(0, 12)}.webm`);
+  assert.deepEqual([['Enregistrement d’appel 2026-12-29 15-40 part 2.m4a', 'audio/mp4'], ['Call recording 2026-12-29 15-40.webm', 'video/webm'], ['Call recording of the board.webm', 'audio/webm'], ['x.webm', 'audio/webm']]
+    .map(([name, mime]) => kindOf({ name, mime })), ['Call recordings', 'Video', 'Video', 'Video']);
   assert.match(keyFor({ id, name: '../../j', mime: '', created_at: '2026-12-26T13:05:33Z' }), /^Other\/2026-12\/2026-12-26\/14-05-33_1f2e3d4c5b6a$/);
   const text = profileText({ id, name: 'Acme', country: 'Cameroon', created_at: '2026-12-01T08:00:00Z', trial_ends_at: '2999-01-01T00:00:00Z' }, 'b', [{ kind: 'PDF', files: 3, bytes: 5e6, first: '2026-12-02T08:00:00Z', last: '2026-12-20T08:00:00Z' }]);
   assert.match(text, /Client: +Acme[\s\S]*Free trial until 2999-01-01[\s\S]*DOCUMENTS STORED: 3[\s\S]*PDF +3 +4\.8 MB +2026-12-02 +2026-12-20/);

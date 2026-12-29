@@ -38,6 +38,6 @@ In another (it needs Playwright and Python's Pillow, and takes about a minute):
 cd web && node manual-pictures.cjs
 ```
 
-`node manual-pictures.cjs fr call` retakes one picture in one language. Look at every picture
+`node manual-pictures.cjs fr call` retakes one picture in one language (several: `call,record`). Look at every picture
 before you commit: if a button moved, a number may point at the wrong place. The numbers are set in
 the `mark(...)` lines of the script.

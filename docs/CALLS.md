@@ -185,6 +185,32 @@ short-lived password.
 
 `cli.mjs check` says which relay is set, and tries your own one.
 
+## Recording a call
+
+A member presses **Record** in a call, then **Start recording**. Guests have no such button.
+
+- **What is recorded:** the sound of everyone in the call, mixed into one file. Not the cameras,
+  not a shared screen. Someone whose microphone is off isn't heard.
+- **Everyone is told:** a red line at the top of the call says who is recording, for as long as
+  it lasts, for guests and people who join later too. (Someone on a version of EA Meet from
+  before recording existed doesn't see the line until they reload.)
+- **Where it goes:** when the person stops, or leaves the call, the file is sent to the chat of
+  the call as a message, "Recording of the call · 32 min". The members of that chat can play
+  it there or on the Files page. On the server it is stored like any other file: in the
+  company's own bucket, under `Call recordings/2026-12/2026-12-29/15-40-02_<code>.webm`
+  ([FILES.md](FILES.md)).
+- **Size:** about 11 MB an hour (24 kbps, Opus; `.m4a` on browsers without WebM). A file can be
+  25 MB at most, so a call longer than about two hours is saved in parts, without a gap.
+- **It is made on the device of the person who records** (`web/src/lib/callRecorder.ts`), because
+  calls don't pass through the server. So that person has to keep EA Meet open until it says
+  "The recording is saved". If saving fails, the card offers **Try again** and **Save on this
+  device**; closing the page then asks first. If the browser crashes, or a phone puts EA Meet to
+  sleep in the background, the part being recorded is lost.
+- **Deleting:** like any message with a file, by its author or an admin.
+- **Not in LiveKit mode:** the Record button only exists for direct calls.
+- **The law:** tell people before you record them. The line on screen does that inside EA Meet;
+  a company that records clients should say so in its own terms too.
+
 ## Optional: LiveKit (bigger calls)
 
 For calls with many cameras, a media server (LiveKit) scales better. To switch: set

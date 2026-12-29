@@ -156,6 +156,21 @@
      ]
     },
     {
+     "title": "Record a call",
+     "pic": "record",
+     "alt": "A call that is being recorded",
+     "steps": [
+      "Press **Record**, then **Start recording**. To end it, press **Stop recording**.",
+      "Everyone in the call sees that it is being recorded, and by whom."
+     ],
+     "points": [
+      "EA Meet records the sound, not the video or a shared screen.",
+      "When you stop, or when you leave the call, the recording is saved in the chat of the call. Its members can listen to it there, or on the **Files** page.",
+      "Keep EA Meet open until it says that the recording is saved.",
+      "Guests can’t record. Before you record people from outside your company, tell them."
+     ]
+    },
+    {
      "title": "Answer",
      "pic": "phone-calls",
      "phone": true,

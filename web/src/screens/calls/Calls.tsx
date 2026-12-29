@@ -13,7 +13,7 @@ import { RichText } from '../../ui/RichText';
 import { Composer } from '../chat/Composer';
 import { reportProblem } from '../../lib/problems';
 import { Modal, PeoplePicker } from '../chat/Groups';
-import { BlurButton, CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, ReportButton, SharedScreen, Signs, Wave } from './CallParts';
+import { BlurButton, CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, RecordButton, ReportButton, SharedScreen, Signs, Wave } from './CallParts';
 import { FloatButton, FloatingCall } from './FloatingCall';
 import { GuestLink, RemoveGuest, guestPerson } from './Guests';
 
@@ -71,6 +71,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
           <>
             <PeopleRow tiles={tiles} meId={meId} person={person} hands={hands} presenter={screen.userId}>
               <span className="chip rec" role="timer" aria-label="Call length">{call ? callClock(call.startedAt, now) : '0:00'}</span>
+              <RecordButton on={calls} />
               <ReportButton on={calls} />
               <FloatButton />
               <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /></button>
@@ -88,12 +89,13 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
             <span className="chip" title="Audio, video and screens are encrypted between the browsers in the call"><Icon name="shield" size={13} /> Encrypted</span>
             <span className={`chip q-${quality}`} role="status">{QUALITY[quality]}</span>
             <div style={{ flex: 1 }} />
+            <RecordButton on={calls} />
             <ReportButton on={calls} />
             <FloatButton />
             <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /> Back to chat</button>
           </div>
           {calls.media?.micError ? <p className="call-warn" role="alert"><Icon name="micoff" size={15} />{calls.media.micError}</p> : null}
-          <CallNotices on={calls} />
+          <CallNotices on={calls} nameOf={(id) => person(id)?.fullName} />
           <CallTiles on={calls} tiles={tiles} meId={meId} person={person} hands={hands} roleOf={(t) => {
             const p = person(t.userId);
             return t.userId === meId ? 'You' : p?.guest ? <>Guest<RemoveGuest guest={p} /></> : (people.find((x) => x.id === t.userId)?.department ?? people.find((x) => x.id === t.userId)?.title ?? '');
@@ -755,12 +757,13 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
           <b>{placeOf(title)}</b>
           <div className="mcall-sub">{conv?.kind === 'dm' ? (tiles.some((t) => t.video) ? 'Video call' : 'Audio call') : tiles.some((t) => t.video) ? 'Video huddle' : 'Audio huddle'} · {plural(count, 'person')} · {QUALITY[calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting')]}</div>
         </div>
+        <RecordButton on={calls} phone />
         <button type="button" className="round mcall-chat" onClick={() => reportProblem({ topic: 'call', call: calls.details() })} aria-label="Report a problem"><Icon name="alert" /></button>
         <button type="button" className="round mcall-chat" onClick={() => setSheet('chat')} aria-label="Call chat"><Icon name="msg" /></button>
         <span className="chip rec">{call ? callClock(call.startedAt, now) : '0:00'}</span>
       </div>
       {calls.media?.micError ? <p className="call-warn" role="alert">{calls.media.micError}</p> : null}
-      <CallNotices on={calls} />
+      <CallNotices on={calls} nameOf={(id) => person(id)?.fullName} />
       {calls.media?.screen ? (
         <>
           {/* The design's m-screen: the shared screen, then people as a row. */}

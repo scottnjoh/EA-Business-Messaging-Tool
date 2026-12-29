@@ -1165,3 +1165,82 @@ button.saved-open { cursor: pointer; }
   .whats-new { right: 12px; left: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); width: auto; }
   .whats-new-a .btn { flex: 1; min-height: 44px; justify-content: center; }
 }
+
+/* Console: what people reported */
+.con-reports { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.con-reports li { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 6px 20px; align-items: start; padding: 14px 0; border-top: 1px solid var(--line); }
+.con-reports li:first-child { border-top: 0; padding-top: 0; }
+.con-reports small { color: var(--brown-3); font-size: 12.5px; }
+.con-reports b { font-size: 13.5px; }
+.con-reports p { margin: 4px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.con-reports .is-done > div { opacity: .62; }
+.con-reports details { margin-top: 8px; font-size: 13px; }
+.con-reports summary { cursor: pointer; font-weight: 600; }
+.con-reports pre { margin: 8px 0 0; padding: 12px; max-height: 220px; overflow: auto; background: var(--cream); border-radius: 10px; font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .con-reports li { grid-template-columns: minmax(0, 1fr) auto; } .con-reports li > div { grid-column: 1 / -1; grid-row: 2; } }
+
+/* ---------- "Report a problem" (screens/ReportProblem.tsx) ---------- */
+.report { width: min(560px, 94vw); }
+.report .mh .icon-btn { margin-left: auto; }
+.report .mb { gap: 16px; }
+.report-t { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.report-t legend { font-weight: 650; font-size: 14px; margin-bottom: 9px; padding: 0; }
+.report-t label { border: 1px solid var(--line); border-radius: 999px; padding: 9px 14px; font-size: 13.5px; font-weight: 550; cursor: pointer; background: var(--paper); }
+.report-t label.on { border-color: var(--accent); background: var(--accent-tint); font-weight: 650; }
+.report-t label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.report-w { display: grid; gap: 8px; font-weight: 650; font-size: 14px; }
+.report-w textarea { font: inherit; font-weight: 400; line-height: 1.5; border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; resize: vertical; min-height: 96px; color: var(--ink); background: var(--paper); }
+.report-w textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.report-d { display: flex; gap: 10px; font-size: 13.5px; line-height: 1.45; cursor: pointer; }
+.report-d input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: #C2473B; flex: none; }
+.report details { font-size: 13px; }
+.report summary { cursor: pointer; font-weight: 600; }
+.report pre { margin: 8px 0 0; padding: 12px; max-height: 180px; overflow: auto; background: var(--cream); border-radius: 10px; font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.report .form-err { margin: 0; }
+.call-warn .link-btn + .link-btn { margin-left: 0; }
+
+/* ---------- User manual (screens/Manual.tsx) ---------- */
+.man-wrap { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 0; flex: 1; }
+.man-scroll { overflow-y: auto; min-width: 0; }
+.man-list { overflow-y: auto; border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
+.man-find { display: flex; align-items: center; gap: 9px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; margin: 0 4px 12px; background: var(--paper); color: var(--muted); }
+.man-find input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; padding: 10px 0; color: var(--ink); }
+.man-find:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.man-list button { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; border: 0; border-radius: 10px; background: none; padding: 10px 12px; font: inherit; font-size: 14px; font-weight: 550; line-height: 1.3; color: var(--ink); cursor: pointer; }
+.man-list button svg { flex: none; color: var(--brown); }
+.man-list button span { flex: 1; }
+.man-list button:hover { background: var(--cream); }
+.man-list button.on { background: var(--accent-tint); font-weight: 650; }
+.man-list button.on svg { color: #C2473B; }
+.man-list .man-report { margin-top: 10px; border-top: 1px solid var(--line); border-radius: 0; padding-top: 16px; }
+.man-list .muted { padding: 6px 12px; font-size: 13.5px; }
+.man-page { max-width: 860px; padding: 26px 34px 44px; font-size: 15.5px; line-height: 1.6; }
+.man-page h3 { font-size: 27px; line-height: 1.2; letter-spacing: -.015em; }
+.man-intro { margin-top: 10px; max-width: 64ch; }
+.man-page section { margin-top: 28px; }
+.man-page h4 { font-size: 18px; margin-bottom: 12px; }
+.man-page img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 16px; }
+.man-page img.is-phone { width: 250px; border-radius: 20px; }
+.man-page section > div { max-width: 66ch; }
+.man-page ol, .man-page ul { padding-left: 26px; display: grid; gap: 8px; }
+.man-page ol { list-style: decimal; }
+.man-page ul { list-style: disc; }
+.man-page li { padding-left: 4px; }
+.man-page li::marker { font-weight: 700; color: #C2473B; }
+.man-page section > div > * + * { margin-top: 12px; }
+.man-tip { display: flex; gap: 11px; margin-top: 28px; padding: 14px 16px; border-radius: 12px; background: var(--accent-tint); max-width: 70ch; }
+.man-tip svg { flex: none; margin-top: 4px; color: #C2473B; }
+.man-page footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 34px; }
+@media (min-width: 1100px) {
+  .man-page .with-phone { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 0 30px; align-items: start; }
+  .man-page .with-phone h4 { grid-column: 1 / -1; }
+}
+@media (max-width: 1000px) { .man-wrap { grid-template-columns: 220px minmax(0, 1fr); } .man-page { padding: 22px 22px 40px; } }
+.manual .man-list { border-right: 0; }
+.main.manual .man-list { border-right: 1px solid var(--line); }
+.main.manual { display: flex; flex-direction: column; min-height: 0; }
+.mob-settings.manual { overflow-y: auto; }
+.mob-settings .man-list { padding: 4px 12px 24px; overflow: visible; }
+.mob-settings .man-list button { min-height: 50px; font-size: 16px; }
+.mob-settings .man-page { padding: 4px 18px 36px; font-size: 16px; }
+.mob-settings .man-page footer .btn { flex: 1 1 100%; justify-content: center; min-height: 46px; }

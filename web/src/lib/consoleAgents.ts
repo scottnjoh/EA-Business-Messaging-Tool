@@ -25,7 +25,16 @@ export interface AgentsReport {
   waiting: { companyId: string; files: number }[];
   /** What deploy/auto-update.sh wrote down last. */
   update: string | null;
+  /** What people sent with "Report a problem": the open ones first. */
+  reports: Reported[];
 }
+
+export interface Reported {
+  id: string; at: string; companyId: string | null; person: string; email: string | null; guest: boolean;
+  topic: string; words: string; device: string; details: string; doneAt: string | null;
+}
+/** What a report is about, as people chose it in the app (web/src/screens/ReportProblem.tsx). */
+export const TOPICS: Record<string, string> = { call: 'A call', sound: 'Sound', video: 'Camera or screen', messages: 'Messages', files: 'Files', alerts: 'Alerts', signin: 'Signing in', other: 'Something else' };
 
 export type HelperId = 'calls' | 'emails' | 'payments' | 'files' | 'health' | 'updates';
 /** ok: works. problem: something to look at. off: not set up. idle: nothing to tell yet. */
@@ -143,6 +152,11 @@ export function readAgents(r: AgentsReport, o: ConsoleOverview, instances: Insta
 
 // ---------- Demo mode ----------
 
+const demoReports: Reported[] = [
+  { id: 'r1', at: new Date(Date.now() - 2 * HOUR).toISOString(), companyId: 'mbalmayo', person: 'Nadège Mballa', email: 'nadege@mbalmayo.example', guest: false, topic: 'sound', words: 'Paul couldn’t hear me in this morning’s call. I could hear him.', device: 'Windows app', details: `${new Date(Date.now() - 2 * HOUR).toISOString().slice(0, 16)}Z · Windows app · en\nline: can send 48 kbps, lost 2% in 21% out, 310 ms`, doneAt: null },
+  { id: 'r2', at: new Date(Date.now() - 3 * DAY).toISOString(), companyId: 'kribi', person: 'Mr Etoa', email: null, guest: true, topic: 'call', words: 'I waited five minutes and nobody let me in.', device: 'Android', details: '', doneAt: new Date(Date.now() - 2 * DAY).toISOString() },
+];
+
 export function demoAgents(id?: string): AgentsReport {
   const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
   const mine = <T extends { companyId: string | null }>(list: T[]) => list.filter((x) => !id || x.companyId === id);
@@ -157,6 +171,7 @@ export function demoAgents(id?: string): AgentsReport {
     runs: [{ helper: 'payments', at: ago(24 * MINUTE), ok: true, note: '', okAt: ago(24 * MINUTE) }, { helper: 'letters', at: ago(3 * MINUTE), ok: true, note: '', okAt: ago(3 * MINUTE) }, { helper: 'files', at: ago(MINUTE / 2), ok: true, note: '', okAt: ago(MINUTE / 2) }],
     events, emails: { sent: id ? 9 : 148, failed: events.length, lastAt: ago(41 * MINUTE) },
     calls: { calls: id ? 12 : 119, lastAt: ago(52 * MINUTE), bad, unanswered: mine([{ id: '1', at: ago(4 * DAY), companyId: 'kribi' }]) },
+    reports: mine(demoReports),
     waiting: [], update: `${ago(9 * HOUR).slice(0, 16).replace('T', ' ')} UTC: Updated to ${'b'.repeat(40)}.`,
   };
 }

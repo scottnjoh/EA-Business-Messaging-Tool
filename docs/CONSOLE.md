@@ -55,6 +55,12 @@ deleted after 90 days.
 - **Calls:** when a call ends, each person's app reports how it went: how long it lasted, whether
   it connected, was cut off or had slow internet, and the kind of device. Not who, and nothing
   that was said. Older apps don't report yet, and neither does a phone that loses its internet for good.
+- **Reported by people:** what someone sent with **Report a problem** in EA Meet (a member, or a
+  guest in a call): what it is about, their own words, their kind of device and, if they left the
+  box ticked, technical details of their device and last call. It is also emailed to the contact
+  address, and a reply to that email goes to the person. Press **Dealt with** once it is handled; the
+  Overview reminds you while one is open. At most 6 reports an hour from one person.
+  (`server/src/problems.mjs`)
 - **Emails:** which email went out, or why not. The address is kept only when it failed.
 - **The timed helpers:** when each last ran. A helper that hasn't run when it should have shows as
   *Look at this*.

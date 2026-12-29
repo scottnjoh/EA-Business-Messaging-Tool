@@ -18,6 +18,9 @@ import type { IconName } from '../ui/iconPaths';
 import { ProfilePanel } from './ProfilePanel';
 import { GetAppCard } from './GetApp';
 import { WhatsNew } from './WhatsNew';
+import { BadCall, ReportProblem } from './ReportProblem';
+import { ManualPage } from './Manual';
+import { reportProblem, useBadCall } from '../lib/problems';
 import { PlanNotice } from './Company';
 import { SavedRow } from './chat/Later';
 import { HomePage, NotificationsPopover } from './Home';
@@ -31,7 +34,7 @@ import { AlertsWatcher, useNotificationFeed } from '../lib/notify';
 import { setUnreadBadge } from '../lib/desktop';
 import { usePhoneAlerts } from '../lib/phoneAlerts';
 
-type Tab = 'home' | 'chat' | 'calls' | 'files' | 'meet' | 'settings' | 'me';
+type Tab = 'home' | 'chat' | 'calls' | 'files' | 'meet' | 'settings' | 'me' | 'help';
 
 
 /** Signed-in app: the design's desktop layout (rail + brown sidebar + main), and its mobile layout under 760px. */
@@ -51,6 +54,7 @@ export function AppShell() {
   const calls = useCalls();
   const [callPanel, setCallPanel] = useState<'chat' | 'notes' | null>(null);
   const [mobileNewGroup, setMobileNewGroup] = useState(false);
+  const badCall = useBadCall();
   const meId = me?.id ?? '';
 
   const statusOf = (p: Profile): PresenceStatus => (p.id === meId ? myStatus : (presence[p.id] ?? 'offline'));
@@ -158,7 +162,8 @@ export function AppShell() {
     <>
       {calls.incoming ? <IncomingCall call={calls.incoming} onOpenConversation={openConversation} /> : null}
       <CallSounds />
-      {calls.current || calls.incoming ? null : <WhatsNew />}
+      {calls.current || calls.incoming ? null : badCall ? <BadCall /> : <WhatsNew />}
+      <ReportProblem send={(r) => backend.reportProblem(r, workspace?.id)} />
       <GuestRequests />
       <CallOnTop onOpen={() => { setProfileId(null); setTab('calls'); }} />
       <CallEndedNotes onSeeCalls={() => setTab('calls')} />
@@ -259,7 +264,9 @@ export function AppShell() {
         ) : tab === 'meet' ? (
           <MeetingsPage onStartInstant={() => setModal('call')} onOpenConversation={openConversation} />
         ) : tab === 'settings' ? (
-          <SettingsPage key={settingsAt.n} initial={settingsAt.section} />
+          <SettingsPage key={settingsAt.n} initial={settingsAt.section} onManual={() => setTab('help')} />
+        ) : tab === 'help' ? (
+          <ManualPage />
         ) : tab === 'home' ? (
           <HomePage onOpenConversation={openConversation} onTab={setTab} onNewGroup={() => setModal('group')} onStartCall={() => setModal('call')} onSchedule={() => setModal('schedule')} />
         ) : tab === 'chat' && active ? (
@@ -282,16 +289,18 @@ export function AppShell() {
       <div className="m mob-only">
         {tab === 'calls' && calls.current && !profile ? (
           <MobileCall onMinimise={() => { setTab('chat'); chat.open(calls.current!.conversationId); }} />
+        ) : tab === 'help' && !profile ? (
+          <ManualPage mobile onBack={() => setTab('me')} />
         ) : mobileNewGroup ? (
           <MobileNewGroup onCancel={() => setMobileNewGroup(false)} />
         ) : tab === 'me' && mobileSettings && !profile ? (
-          <SettingsPage key={settingsAt.n} mobile initial={settingsAt.n ? settingsAt.section : undefined} onBack={() => setMobileSettings(false)} />
+          <SettingsPage key={settingsAt.n} mobile initial={settingsAt.n ? settingsAt.section : undefined} onBack={() => setMobileSettings(false)} onManual={() => setTab('help')} />
         ) : profile || tab === 'me' ? (
           <div className="mob-profile">
             <ProfilePanel key={(profile ?? me).id} person={profile ?? me} onClose={() => { setProfileId(null); if (tab === 'me') setTab('chat'); }}
               onMessage={profile && profile.id !== meId ? () => openPerson(profile.id) : undefined}
               onCall={profile && profile.id !== meId ? () => void callPerson(profile.id) : undefined} />
-            {!profile ? <MobileStatus status={myStatus} onSettings={() => setMobileSettings(true)} /> : null}
+            {!profile ? <MobileStatus status={myStatus} onSettings={() => setMobileSettings(true)} onManual={() => setTab('help')} /> : null}
           </div>
         ) : tab === 'chat' && active ? (
           <MobileChat c={active} onBack={() => chat.open(null)} onProfile={(uid) => setProfileId(uid)} />
@@ -337,6 +346,9 @@ function Rail({ tab, setTab, unread, bellOpen, setBellOpen, onWorkspaceSettings 
       <div className="sp" />
       <button type="button" className={`bell-btn ${bellOpen ? 'on' : ''}`} onClick={() => setBellOpen(!bellOpen)} aria-expanded={bellOpen} aria-label={`Notifications${feed.unseen ? `, ${feed.unseen} new` : ''}`}>
         <Icon name="bell" />{feed.unseen ? <span className="badge">{feed.unseen}</span> : null}
+      </button>
+      <button type="button" className={tab === 'help' ? 'on' : ''} onClick={() => setTab('help')} aria-current={tab === 'help' ? 'page' : undefined} aria-label="User manual and help" title="User manual and help">
+        <Icon name="help" />
       </button>
       <button type="button" className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')} aria-current={tab === 'settings' ? 'page' : undefined} aria-label="Settings" title="Settings">
         <Icon name="settings" />
@@ -390,7 +402,7 @@ function MeCard({ me, status, onProfile, onSettings }: { me: Profile; status: Pr
   );
 }
 
-function MobileStatus({ status, onSettings }: { status: PresenceStatus; onSettings(): void }) {
+function MobileStatus({ status, onSettings, onManual }: { status: PresenceStatus; onSettings(): void; onManual(): void }) {
   const { statusChoice, setStatusChoice } = useAuth();
   return (
     <div className="rsec mob-status">
@@ -400,6 +412,8 @@ function MobileStatus({ status, onSettings }: { status: PresenceStatus; onSettin
         <button type="button" className={statusChoice === 'away' ? 'on' : ''} onClick={() => setStatusChoice('away')}><i className="mdot away" />Away</button>
       </div>
       <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={onSettings}><Icon name="settings" size={16} />Settings</button>
+      <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={onManual}><Icon name="help" size={16} />User manual</button>
+      <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => reportProblem()}><Icon name="alert" size={16} />Report a problem</button>
       <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => void backend.signOut()}>Sign out</button>
     </div>
   );

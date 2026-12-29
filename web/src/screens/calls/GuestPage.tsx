@@ -7,13 +7,15 @@ import { plural } from '../../lib/chatRules';
 import { errText } from '../../lib/format';
 import { meetingWhen } from '../../lib/meetings';
 import { getPrefs } from '../../lib/prefs';
+import { reportProblem } from '../../lib/problems';
 import { linkIsDead } from '../../lib/serverGuests';
 import { allowSounds, play } from '../../lib/sounds';
 import type { CallPerson, GuestLook, GuestStatus, GuestVisit, MediaSession, MediaState } from '../../lib/types';
 import { Icon } from '../../ui/Icon';
 import { AuthLayout, Field } from '../AuthLayout';
+import { ReportProblem } from '../ReportProblem';
 import { LegalLine } from '../site/Legal';
-import { CallNotices, CallTiles, HandsUp, MediaButtons, PeopleRow, QUALITY, SharedScreen } from './CallParts';
+import { CallNotices, CallTiles, HandsUp, MediaButtons, PeopleRow, QUALITY, ReportButton, SharedScreen } from './CallParts';
 import { FloatButton, FloatingCall } from './FloatingCall';
 
 /** Joining a call by link, without an account: type a name, wait to be let in, and talk. */
@@ -64,7 +66,8 @@ function Visit({ token }: { token: string }) {
   const again = () => { void visit?.leave(); setVisit(null); setStatus(null); };
 
   if (!visit) return <AskToJoin token={token} onAsked={setVisit} />;
-  if (state === 'in') return <GuestCall visit={visit} status={status!} onLeave={() => void leave()} />;
+  const report = <ReportProblem send={(r) => visit.reportProblem(r)} />;
+  if (state === 'in') return <><GuestCall visit={visit} status={status!} onLeave={() => void leave()} />{report}</>;
   if (state === 'waiting') {
     return (
       <AuthLayout>
@@ -81,7 +84,9 @@ function Visit({ token }: { token: string }) {
       <h2>{title}</h2>
       <p role="status">{text}</p>
       {state === 'left' ? <button type="button" className="btn btn-primary btn-block" onClick={again}>Join again</button> : null}
+      <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 10 }} onClick={() => reportProblem({ topic: 'call' })}>Report a problem</button>
       <Link to="/home" className="btn btn-ghost btn-block" style={{ marginTop: 10 }}>What is EA Meet?</Link>
+      {report}
     </AuthLayout>
   );
 }
@@ -184,7 +189,7 @@ function GuestCall({ visit, status, onLeave }: { visit: GuestVisit; status: Gues
       <main className="stage" aria-label="Call">
         {media?.screen ? (
           <>
-            <PeopleRow tiles={tiles} meId={visit.id} person={person} hands={hands} presenter={media.screen.userId}>{clock}<FloatButton /></PeopleRow>
+            <PeopleRow tiles={tiles} meId={visit.id} person={person} hands={hands} presenter={media.screen.userId}>{clock}<ReportButton on={on} /><FloatButton /></PeopleRow>
             <SharedScreen on={on} meId={visit.id} people={[...known.current.values()]} />
           </>
         ) : (
@@ -197,6 +202,7 @@ function GuestCall({ visit, status, onLeave }: { visit: GuestVisit; status: Gues
               {clock}
               <span className={`chip q-${quality}`} role="status">{QUALITY[quality]}</span>
               <div style={{ flex: 1 }} />
+              <ReportButton on={on} />
               <FloatButton />
             </div>
             {media?.micError ? <p className="call-warn" role="alert"><Icon name="micoff" size={15} />{media.micError}</p> : null}

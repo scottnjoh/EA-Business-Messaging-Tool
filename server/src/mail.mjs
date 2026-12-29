@@ -52,6 +52,9 @@ const date = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', mo
 const waysToPay = (s, words) => [['MTN Mobile Money', s.mtn, s.mtn_name], ['Orange Money', s.orange, s.orange_name]].filter(([, n]) => n)
   .map(([kind, n, name]) => `${kind}: ${n}${name ? `, ${words.name} ${name}` : ''}`).concat(s.bank ? [`${words.bank}: ${String(s.bank).replace(/\s*\n\s*/g, ', ')}`] : []);
 
+/** What a problem is about, as in web/src/screens/ReportProblem.tsx. */
+const PROBLEMS = { call: 'a call', sound: 'the sound', video: 'the camera or the screen', messages: 'messages', files: 'files', alerts: 'alerts', signin: 'signing in', other: 'something else' };
+
 const english = {
   /** Confirms an address before an account exists. */
   signup: ({ code }) => ({
@@ -152,6 +155,20 @@ const english = {
       lines: [`${plain(person) || 'Someone'} registered it, with the address ${email}.`, [country && `Country: ${plain(country)}.`, size && `People: ${plain(size)}.`, endsAt && `The trial ends on ${date(endsAt)}.`].filter(Boolean).join(' '),
         'Reply to this email to welcome them and offer your help. A call in the first days makes the difference.'].filter(Boolean),
       button: 'Open the console',
+      link,
+      footer: 'You got this email because your address is the contact address of EA Meet.',
+    }),
+  }),
+  /** To the platform owner: someone pressed "Report a problem". Reply goes to them, unless they are a guest. */
+  problem: ({ person, guest, email, company, topic, words, device, details, link, console: toConsole }) => ({
+    subject: `Problem reported: ${plain(PROBLEMS[topic])}${company ? ` (${plain(company)})` : ''}`,
+    ...layout({
+      heading: `${plain(person) || 'Someone'} has a problem: ${PROBLEMS[topic]}`,
+      lines: [[guest ? 'A guest in a call' : email, company && `at ${plain(company)}`, `on: ${device}`].filter(Boolean).join(', ') + '.',
+        ...String(words).split('\n').filter(Boolean).map((l) => `> ${l}`),
+        guest ? 'A guest has no address here: ask the person who invited them.' : 'Reply to this email to answer them.',
+        details && `Technical details: ${details.slice(0, 1500).replace(/\s*\n\s*/g, ' / ')}`].filter(Boolean),
+      button: toConsole ? 'Open it in the console' : 'Open EA Meet',
       link,
       footer: 'You got this email because your address is the contact address of EA Meet.',
     }),

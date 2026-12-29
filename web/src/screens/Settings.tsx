@@ -12,6 +12,7 @@ import { conversationTitle } from '../lib/chatRules';
 import { formatBytes, noLimit, STORAGE_QUOTA_BYTES } from '../lib/files';
 import { useInstallOffer } from '../lib/install';
 import { checkForUpdate, inDesktopApp, installUpdate, useAutostart, useDesktopUpdate, useDesktopVersion } from '../lib/desktop';
+import { reportProblem } from '../lib/problems';
 import { setPrefs, usePrefs, type NotifyLevel, type TextSize } from '../lib/prefs';
 import type { Profile } from '../lib/types';
 import { validateAvatar, validateEmail, validateNewPassword } from '../lib/validation';
@@ -26,7 +27,7 @@ import { PhoneSteps } from './PhoneSteps';
 import { alertsOn, alertSupport, turnAlertsOff, turnAlertsOn } from '../lib/phoneAlerts';
 import { TwoStepSettings } from './TwoStep';
 
-export type SettingsSection = 'profile' | 'notifications' | 'audio' | 'appearance' | 'privacy' | 'workspace' | 'app';
+export type SettingsSection = 'profile' | 'notifications' | 'audio' | 'appearance' | 'privacy' | 'workspace' | 'app' | 'help';
 
 const SECTIONS: [SettingsSection, IconName, string, string][] = [
   ['profile', 'user', 'Profile', 'Name, photo and status'],
@@ -36,10 +37,11 @@ const SECTIONS: [SettingsSection, IconName, string, string][] = [
   ['privacy', 'shield', 'Privacy and security', 'Password and signed-in devices'],
   ['workspace', 'users', 'Workspace', 'Name, picture, people and admins'],
   ['app', 'download', 'Get the app', 'Desktop app and phone install'],
+  ['help', 'help', 'Help', 'User manual and reporting a problem'],
 ];
 
 /** NEW SCREEN (not in the design): Settings, in the design's main area style with a section list. */
-export function SettingsPage({ mobile = false, onBack, initial }: { mobile?: boolean; onBack?(): void; initial?: SettingsSection }) {
+export function SettingsPage({ mobile = false, onBack, initial, onManual }: { mobile?: boolean; onBack?(): void; initial?: SettingsSection; onManual(): void }) {
   const [section, setSection] = useState<SettingsSection | null>(initial ?? (mobile ? null : 'profile'));
   const current = SECTIONS.find((s) => s[0] === section);
   const { workspace } = useAuth();
@@ -64,7 +66,7 @@ export function SettingsPage({ mobile = false, onBack, initial }: { mobile?: boo
     );
   }
 
-  const body = current ? <Section id={current[0]} /> : null;
+  const body = current ? <Section id={current[0]} onManual={onManual} /> : null;
   if (mobile) {
     return (
       <div className="mob-settings">
@@ -102,7 +104,7 @@ export function SettingsPage({ mobile = false, onBack, initial }: { mobile?: boo
   );
 }
 
-function Section({ id }: { id: SettingsSection }) {
+function Section({ id, onManual }: { id: SettingsSection; onManual(): void }) {
   switch (id) {
     case 'profile': return <ProfileSettings />;
     case 'notifications': return <NotificationSettings />;
@@ -111,7 +113,23 @@ function Section({ id }: { id: SettingsSection }) {
     case 'privacy': return <PrivacySettings />;
     case 'workspace': return <WorkspaceSettings />;
     case 'app': return <AppSettings />;
+    case 'help': return <HelpSettings onManual={onManual} />;
   }
+}
+
+function HelpSettings({ onManual }: { onManual(): void }) {
+  return (
+    <>
+      <Card title="User manual">
+        <p className="set-p">How EA Meet works, step by step, with pictures.</p>
+        <div className="set-btns"><button type="button" className="btn btn-primary" onClick={onManual}><Icon name="help" size={16} />Open the user manual</button></div>
+      </Card>
+      <Card title="Something doesn’t work?">
+        <p className="set-p">Tell the technical team what happened. They answer by email.</p>
+        <div className="set-btns"><button type="button" className="btn btn-ghost" onClick={() => reportProblem()}><Icon name="alert" size={16} />Report a problem</button></div>
+      </Card>
+    </>
+  );
 }
 
 function Card({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {

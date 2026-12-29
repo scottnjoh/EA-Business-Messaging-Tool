@@ -58,10 +58,10 @@ describe('a slow line', () => {
 describe('on the screen', () => {
   const on = { media: { participants: [], quality: 'poor', screen: null, micError: null, videoPaused: true }, details: () => 'x' } as unknown as MediaControls;
 
-  it('says why the picture stopped, with details to copy', () => {
+  it('says why the picture stopped, with a way to report it', () => {
     render(<CallNotices on={on} />);
     expect(screen.getByRole('status').textContent).toMatch(/Video is paused to keep the sound clear/);
-    expect(screen.getByRole('button', { name: 'Copy call details' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Report a problem' })).toBeInTheDocument();
     render(<CallTiles on={on} tiles={[{ userId: 'b', speaking: false, muted: false, videoPaused: true }]} meId="a" person={() => undefined} hands={[]} roleOf={() => 'Guest'} />);
     expect(screen.getByText('Video paused: slow connection')).toBeInTheDocument();
   });

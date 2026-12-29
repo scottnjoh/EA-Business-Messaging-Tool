@@ -5,6 +5,7 @@
 //   With the pass:
 //   GET  /api/guest/status, /api/guest/events, /api/guest/ice, POST /api/guest/leave
 //   POST /api/guest/realtime/call-join, call-leave, call-signal, call-report
+//   POST /api/guest/problem                  "Report a problem"
 //
 // The pass opens nothing else on the server, and the call itself only after someone in it
 // has let the guest in.
@@ -22,7 +23,7 @@ export function guestName(v) {
   return name;
 }
 
-export function createGuests({ db, hub, calls, ipOf, agents }) {
+export function createGuests({ db, hub, calls, ipOf, agents, problems }) {
   const looks = limiter(240, 60_000);
   const asks = limiter(30, 10 * 60_000);
 
@@ -73,6 +74,11 @@ export function createGuests({ db, hub, calls, ipOf, agents }) {
       'POST /api/guest/realtime/call-join': inRoom((g, b) => hub.enterCall(g, b.cid, g.call)),
       'POST /api/guest/realtime/call-leave': inRoom((g, b) => hub.leaveCall(g, b.cid, g.call)),
       'POST /api/guest/realtime/call-signal': inRoom((g, b) => hub.signal(g, b.cid, g.call, b.m)),
+      // Also for someone nobody let in, or after the call: that may be the problem.
+      'POST /api/guest/problem': async (req) => {
+        const g = await needGuest(req);
+        return problems.report(req, { id: g.id, guest: true, name: (await db.one('select name from app.call_guests where id = $1', [g.id])).name, call: g.call }, await readJson(req));
+      },
       // Sent on the way out, so the guest may just have left. Only someone who was let in has a call to tell about.
       'POST /api/guest/realtime/call-report': async (req) => {
         const g = await needGuest(req);

@@ -365,6 +365,8 @@ export function createDemoBackend(): Backend {
       // Daniel rings you 40 seconds after sign-in in the preview (not in tests).
       return createDemoCalls(userId, chatFor(userId), { incomingAfterMs: import.meta.env.MODE === 'test' ? 0 : 40_000 });
     },
+    /** The preview has nobody to send it to. */
+    async reportProblem() { await wait(); },
     guests: createDemoGuests(),
     meetings(userId) {
       return createDemoMeetings(userId, chatFor(userId));

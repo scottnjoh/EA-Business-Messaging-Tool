@@ -4,6 +4,7 @@ import { REACTIONS } from '../../lib/p2pCalls';
 import { canBlur } from '../../lib/camera';
 import { usePrefs } from '../../lib/prefs';
 import { lastCall } from '../../lib/callLine';
+import { reportProblem } from '../../lib/problems';
 import { canShareScreen } from '../../lib/screenShare';
 import type { CallPerson, ConnectionQuality, LiveParticipant, ScreenShare } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
@@ -87,24 +88,33 @@ export function CallNotices({ on }: { on: MediaControls }) {
         <p className="call-warn" role="alert">
           <Icon name="phoneoff" size={15} />
           <span>{m.linkError}</span>
-          <CopyDetails details={on.details} />
+          <ReportCall details={on.details} />
         </p>
       ) : m?.quality === 'poor' || m?.videoPaused ? (
         <p className="call-warn slow" role="status">
           <Icon name="vol" size={15} />
           <span>{m.videoPaused ? 'The connection is slow. Video is paused to keep the sound clear, and comes back by itself.' : 'The connection is slow. If the sound breaks up, turn off the cameras or move closer to the Wi-Fi.'}</span>
-          <CopyDetails details={on.details} />
+          <ReportCall details={on.details} />
         </p>
       ) : null}
     </>
   );
 }
 
-/** In Settings: the details of the last call on this device, to find out afterwards why it was bad. */
+/** In Settings: the last call on this device, to find out afterwards why it was bad. */
 export function LastCallDetails() {
   const text = lastCall();
   if (!text) return null;
-  return <p className="hint"><span>Was your last call bad? Send its technical details to your admin. They contain no messages or names.</span> <CopyDetails details={() => text} /></p>;
+  return <p className="hint"><span>Was your last call bad?</span> <button type="button" className="link-btn" onClick={() => reportProblem({ topic: 'call' })}>Report a problem</button> <CopyDetails details={() => text} /></p>;
+}
+
+/** Always at hand in a call: EA Meet can't notice everything, such as a microphone nobody hears. */
+export function ReportButton({ on }: { on: MediaControls }) {
+  return <button type="button" className="chip chip-btn" onClick={() => reportProblem({ topic: 'call', call: on.details() })} aria-label="Report a problem" title="Report a problem"><Icon name="alert" size={13} /></button>;
+}
+
+function ReportCall({ details }: { details(): string }) {
+  return <button type="button" className="link-btn" onClick={() => reportProblem({ topic: 'call', call: details() })}>Report a problem</button>;
 }
 
 /** Copies the call's connection details, for troubleshooting. */

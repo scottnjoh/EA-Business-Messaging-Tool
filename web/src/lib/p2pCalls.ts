@@ -1,5 +1,6 @@
 import type { ConnectionQuality, LiveParticipant, MediaSession, MediaState, ScreenShare } from './types';
 import { NO_SOUND_MESSAGE, PHONE_SHARE_MESSAGE, canShareSound, isPhoneBrowser, shareOptions, surfaceTitle } from './screenShare';
+import { noteCall } from './problems';
 import { openCamera, type Camera } from './camera';
 import { getPrefs } from './prefs';
 import { preferVp8, sending } from './codecs';
@@ -153,10 +154,12 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
     if (!met.size) return; // nobody else came
     went.told = true;
     const s = (ms: number) => Math.round(ms / 1000);
-    sig.report?.({
+    const r = {
       seconds: s(Date.now() - Number(sid.slice(0, 15))), people: met.size, failed: [...met.values()].filter((ok) => !ok).length,
       cut: s(went.cut), rough: s(went.rough), noMic: !!micError,
-    });
+    };
+    sig.report?.(r);
+    noteCall(r);
   };
   const box = document.createElement('div');
   box.hidden = true;
@@ -256,7 +259,7 @@ export async function p2pMedia(sig: Signaling, userId: string, relays: RTCIceSer
       micError,
       soundBlocked,
       linkError: failed.length
-        ? 'The call can’t connect, so you won’t hear each other yet. Try another network (for example mobile data). If it keeps happening, press “Copy call details” and send them to your admin.'
+        ? 'The call can’t connect, so you won’t hear each other yet. Try another network (for example mobile data). If it keeps happening, press “Report a problem”.'
         : null,
       screenSound: canShareSound() ? !!sound : undefined,
       cameraOn: !!camTrack,

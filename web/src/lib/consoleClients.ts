@@ -80,6 +80,8 @@ export interface ConsoleOverview {
   room: { people: number; gb: number; peopleGiven: number; peopleUsed: number; gbGiven: number };
   /** Whether the owner looking at this uses two-step sign-in. */
   myTwoStep?: boolean;
+  /** Problems people reported that nobody has dealt with yet. */
+  reports?: number;
 }
 
 /** An online version of EA Meet, as it answered just now. up = null: it has no address yet. */
@@ -134,7 +136,7 @@ const DAY = 864e5;
 const daysTo = (iso: string, now: number) => Math.ceil((new Date(iso).getTime() - now) / DAY);
 const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`);
 
-export interface Attention { id: string; text: string; level: 'high' | 'normal'; clientId?: string; page?: 'environments' | 'plans' }
+export interface Attention { id: string; text: string; level: 'high' | 'normal'; clientId?: string; page?: 'environments' | 'plans' | 'agents' }
 
 /** What the owner should look at, most urgent first. */
 export function attention(o: ConsoleOverview, instances: Instance[] | null, now = Date.now()): Attention[] {
@@ -152,6 +154,7 @@ export function attention(o: ConsoleOverview, instances: Instance[] | null, now 
   if (full >= 0.8) add(full >= 1 ? 'high' : 'normal', 'room', full >= 1 ? 'The shared server is full. Make it bigger before you add clients.' : `The shared server is ${Math.round(full * 100)}% full. Plan a bigger one.`, { page: 'plans' });
   else if (peopleGiven > people) add('normal', 'room', `The server is not full: ${peopleUsed} of ${people} places are used. But clients were promised ${peopleGiven}. Give free trials fewer places, or raise the room for people.`, { page: 'plans' });
   if (o.myTwoStep === false) add('high', 'two-step', 'Turn on two-step sign-in for your own account: in EA Meet, open Settings, then Privacy and security. This console opens every client.');
+  if (o.reports) add('high', 'reports', `${o.reports === 1 ? 'Someone reported a problem' : `${o.reports} people reported a problem`}. Read ${o.reports === 1 ? 'it' : 'them'} under Agents.`, { page: 'agents' });
   if (mail === 'none') add('high', 'mail', 'Email is not set up, so nobody can be invited.');
   for (const c of o.clients) {
     if (c.house) continue;
@@ -243,7 +246,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
   switch (action) {
     case 'overview':
       return structuredClone({
-        clients: store.clients, settings: store.settings, plans: store.plans, days: demoDays(70), myTwoStep: true,
+        clients: store.clients, settings: store.settings, plans: store.plans, days: demoDays(70), myTwoStep: true, reports: 1,
         room: store.clients.filter((x) => x.state === 'active' || x.state === 'trial').reduce(
           (r, x) => ({ ...r, peopleGiven: r.peopleGiven + (x.peopleLimit ?? x.people), peopleUsed: r.peopleUsed + x.people, gbGiven: r.gbGiven + (x.storageGb ?? 0) }),
           { people: store.settings.serverPeople ?? 50, gb: store.settings.serverGb ?? 30, peopleGiven: 0, peopleUsed: 0, gbGiven: 0 }),
@@ -260,6 +263,7 @@ export async function demoClientAction(action: string, b: Record<string, unknown
       return { ok: true };
     }
     case 'agents': return demoAgents(b.id as string | undefined);
+    case 'reportDone': return { ok: true };
     case 'instances':
       return { instances: [
         { lane: 'dev', name: 'Development', url: null, up: null },

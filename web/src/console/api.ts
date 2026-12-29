@@ -130,6 +130,7 @@ export const clientsApi = {
   instances: async () => (await ask<{ instances: Instance[] }>('instances')).instances,
   /** What the automatic helpers did: one client, or everyone. */
   agents: (id?: string) => ask<AgentsReport>('agents', id ? { id } : {}),
+  reportDone: (id: string, done: boolean) => ask('reportDone', { id, done }),
   client: (id: string) => ask<ClientDetail>('client', { id }),
   onboard: (c: NewClient) => ask<Onboarded>('onboard', { ...c }),
   resend: (id: string, userId: string) => ask('resend', { id, userId }),

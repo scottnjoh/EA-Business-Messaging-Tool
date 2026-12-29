@@ -23,8 +23,9 @@ import { createFiles } from './files.mjs';
 import { createCalls } from './calls.mjs';
 import { createConsole } from './console.mjs';
 import { createCompanies } from './companies.mjs';
-import { createClients, readVersion } from './clients.mjs';
+import { contactAddress, createClients, readVersion } from './clients.mjs';
 import { createAgents } from './agents.mjs';
+import { createProblems } from './problems.mjs';
 import { createAlerts } from './alerts.mjs';
 import { createGuests } from './guests.mjs';
 import { sendDue } from './later.mjs';
@@ -56,6 +57,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   const tidyUp = async () => {
     await auth.cleanUp().catch(() => {});
     await agents.tidy().catch((e) => void log('tidy: could not clear old notes:', e.message));
+    await problems.tidy().catch((e) => void log('tidy: could not clear old reports:', e.message));
     const done = await files.tidy().catch((e) => void log('tidy: could not clear old files:', e.message));
     if (done && done.files + done.pictures + done.leftovers) log(`tidy: cleared ${done.files} deleted file(s), ${done.pictures} old picture(s), ${done.leftovers} unfinished upload(s)`);
   };
@@ -90,7 +92,8 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   /** The language to write someone in: the one they use, else the one given (such as their inviter's). */
   const writeIn = async (email, otherwise) =>
     templates((await db.one('select lang from app.users where email = $1', [email]))?.lang ?? otherwise ?? 'en');
-  const guests = createGuests({ db, hub, calls, ipOf, agents });
+  const problems = createProblems({ db, cfg, mail, writeIn, contactEmail: contactAddress(db), log });
+  const guests = createGuests({ db, hub, calls, ipOf, agents, problems });
   const link = (route, token) => `${cfg.appUrl}/#${route}?token_hash=${encodeURIComponent(token)}`;
 
   /** Emails an invite link to an account that has not chosen a password yet. */
@@ -103,7 +106,7 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
   }
 
   const companies = createCompanies({ db, cfg, auth, mail, writeIn, needUser, ipOf, log });
-  const clients = createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin: companies.askToJoin, stats: () => hub.stats(), log, fetchImpl, agents });
+  const clients = createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin: companies.askToJoin, stats: () => hub.stats(), log, fetchImpl, agents, problems });
   const consoleApi = createConsole(db, cfg, fetchImpl, clients);
   const checkPayments = agents.watch('payments', () => clients.checkPayments());
   const hourly = setInterval(() => void checkPayments(), 3_600_000);
@@ -244,6 +247,9 @@ export async function createApp(cfg, { log = console.log, fetchImpl = fetch, mai
       const b = await readJson(req);
       return agents.callReport(req, { id: u.id }, b.callId, b.r);
     },
+
+    // "Report a problem", to the people who run EA Meet (problems.mjs).
+    'POST /api/problem': async (req) => problems.report(req, await needUser(req), await readJson(req)),
 
     // ---------------------------------------------------------------- People
     'POST /api/avatars': async (req) => ({ url: await files.avatar(req, await needUser(req)) }),

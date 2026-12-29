@@ -358,6 +358,7 @@ export function createDemoGuests(letInMs = 2500): GuestApi {
           state, startedAt: call.startedAt, allowScreenShare: true,
           people: state === 'in' ? [{ id: 'u-ao', fullName: 'Amara Okafor', color: 1, avatarUrl: null }, { id: 'u-ka', fullName: 'Kofi Asante', color: 2, avatarUrl: null }, { id, fullName: name, color: 5, avatarUrl: null, guest: true }] : [],
         }),
+        async reportProblem() {},
         onChange(cb) {
           listeners.add(cb);
           return () => void listeners.delete(cb);

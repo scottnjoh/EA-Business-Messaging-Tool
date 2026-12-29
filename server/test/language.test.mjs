@@ -44,6 +44,7 @@ const values = {
   changed: { link: 'https://x/l' },
   recovery: { link: 'https://x/l' },
   signin: { link: 'https://x/l', code: '123456' },
+  problem: { person: 'Ben', email: 'ben@acme.com', company: 'Acme', topic: 'sound', words: 'Paul ne m’entend pas.', device: 'Android', details: 'line: 48 kbps', link: 'https://x/l' },
 };
 
 test('every email exists in both languages, with the same link, code and names', () => {

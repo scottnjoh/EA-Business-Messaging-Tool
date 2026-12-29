@@ -89,9 +89,12 @@ The two people need not have the same line: only the pictures that pass the slow
 **Joining:** one side always makes the first offer. Before 26 December 2026 both could do so in the
 same instant, and Chrome then sometimes never connected them (about one join in five in our tests).
 
-**Was a call bad?** The person presses **Copy call details** in the call, or afterwards in
-**Settings → Calls and audio** on the same device. The "line" part tells the reason: sound
-lost above 5%, more than 500 ms, or less than 100 kbps to send is a poor connection.
+**Was a call bad?** The person presses **Report a problem**: the small triangle in the call, the
+button on the Calls page, or in **Settings → Help**. After a call that went badly, EA Meet offers
+it by itself. The report goes to the contact email and to the console's **Agents** page, with the
+call's details (no names, no messages). The "line" part tells the reason: sound lost above 5%,
+more than 500 ms, or less than 100 kbps to send is a poor connection. **Settings → Calls and
+audio** can still copy the details of the last call on that device.
 
 For developers: `web/src/lib/callLine.ts`.
 
@@ -107,7 +110,7 @@ For developers: `web/src/lib/callLine.ts`.
 - **Shared files:** an iPhone's HEIC photos are sent as JPEG from the iPhone. An iPhone's HEVC videos
   don't play in every Windows or Android browser: EA Meet says so, and the file can be downloaded.
 
-**Copy call details** shows the formats in use (for example "sending opus, VP8").
+The call's details show the formats in use (for example "sending opus, VP8").
 For developers: `web/src/lib/codecs.ts` and `web/src/lib/photos.ts`.
 
 ## Background blur

@@ -230,6 +230,9 @@ export function createServerBackend(apiUrl: string): Backend {
     calls(userId) {
       return createServerCalls(api, userId);
     },
+    async reportProblem(r, workspaceId) {
+      await api.post('/problem', { ...r, workspaceId });
+    },
     guests: createServerGuests(apiUrl || window.location.origin),
     meetings() {
       return createServerMeetings(api);

@@ -36,10 +36,11 @@ export function readVersion(root) {
   }
 }
 
-// Where clients' answers go until the owner sets a contact email; the website shows the same (web/src/lib/config.ts).
+// Where clients' answers and problem reports go until the owner sets a contact email; the website shows the same (web/src/lib/config.ts).
 const CONTACT_EMAIL = 'contact@cm-ea.com';
+export const contactAddress = (db) => async () => (await db.one('select contact_email as e from app.platform_settings'))?.e || CONTACT_EMAIL;
 
-export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin, stats, log, agents, fetchImpl = fetch }) {
+export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJoin, stats, log, agents, problems, fetchImpl = fetch }) {
   const one = async (sql, params) => (await db.one(sql, params))?.r;
   /** As the owner: the database functions check once more that it is the owner. */
   const asOwner = async (user, sql, params) => (await db.asUser(user.id, (c) => c.query(sql, params))).rows[0]?.r;
@@ -169,11 +170,11 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
   const actions = {
     ...administratorActions({ db, cfg, auth, mailTo }),
     async overview(user) {
-      const [clients, days, s, plans, sys, room, two] = await Promise.all([
+      const [clients, days, s, plans, sys, room, two, reports] = await Promise.all([
         one('select app.console_clients() as r'), one('select app.console_days() as r'),
         one('select to_jsonb(s) - $1::text as r from app.platform_settings s', ['only_one']),
-        one('select jsonb_agg(to_jsonb(p) order by p.sort) as r from public.plans p'), system(), one('select app.server_room() as r'), auth.twoStepStatus(user.id)]);
-      return { clients, days, settings: s, plans, system: sys, room, my_two_step: two.on };
+        one('select jsonb_agg(to_jsonb(p) order by p.sort) as r from public.plans p'), system(), one('select app.server_room() as r'), auth.twoStepStatus(user.id), problems.open()]);
+      return { clients, days, settings: s, plans, system: sys, room, my_two_step: two.on, reports };
     },
     async instances() {
       return { instances: await instances() };
@@ -187,8 +188,12 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
     },
     /** What the automatic helpers did, for everyone or for one client (agents.mjs). */
     async agents(_user, b) {
-      return agents.page(b.id ? (await needClient(b.id)).id : null);
+      const id = b.id ? (await needClient(b.id)).id : null;
+      const [page, reports] = await Promise.all([agents.page(id), problems.list(id, `now() - interval '30 days'`)]);
+      return { ...page, reports };
     },
+    /** A problem someone reported is dealt with, or not after all. */
+    reportDone: (_user, b) => problems.settle(b.id, b.done),
     onboard,
     /** Sends the invitation again to someone who hasn't signed in yet. */
     async resend(user, b) {
@@ -290,7 +295,7 @@ export function createClients({ db, cfg, auth, mail, writeIn, sendInvite, askToJ
       if (!mail.ready) return 0; // nothing is marked as sent
       const due = (await db.q('select * from app.letters_due()')).rows;
       if (!due.length) return 0;
-      const contactEmail = (await db.one('select contact_email as e from app.platform_settings'))?.e || CONTACT_EMAIL;
+      const contactEmail = await contactAddress(db)();
       for (const l of due) {
         if (l.letter === 'arrived') {
           await mailTo(l.company_id, contactEmail, 'arrived', { company: l.name, person: l.person, email: l.email, country: l.country, size: l.size, endsAt: l.ends_at, link: cfg.consoleUrl || `${cfg.appUrl}/#/platform` }, l.email);

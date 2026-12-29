@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { readAgents, type AgentsReport, type HelperState } from '../lib/consoleAgents';
+import { readAgents, TOPICS, type AgentsReport, type HelperState, type Reported } from '../lib/consoleAgents';
 import type { ConsoleOverview, Instance } from '../lib/consoleClients';
 import { errText } from '../lib/format';
 import { clientsApi } from './api';
@@ -67,8 +67,20 @@ export function AgentsPage({ o, instances, id, go, onRefresh }: { o: ConsoleOver
             </ul>
           </section>
 
+          <section className="panel" aria-label="Reported by people">
+            <h2>Reported by people</h2>
+            {r!.reports.length ? (
+              <ul className="con-reports">
+                {r!.reports.map((x) => <Report key={x.id} x={x} client={client ? undefined : o.clients.find((c) => c.id === x.companyId)?.name} onChange={(done) => {
+                  setGot((g) => (g ? { ...g, r: { ...g.r, reports: g.r.reports.map((y) => (y.id === x.id ? { ...y, doneAt: done ? new Date().toISOString() : null } : y)) } } : g));
+                  void clientsApi.reportDone(x.id, done).catch((e) => setErr(errText(e)));
+                }} />)}
+              </ul>
+            ) : <p className="set-p">Nobody has pressed “Report a problem” in the last {r!.days} days.</p>}
+          </section>
+
           <section className="panel" aria-label="Problems">
-            <h2>{client ? `Problems at ${client.name}` : 'Problems'}</h2>
+            <h2>{client ? `Noticed by EA Meet at ${client.name}` : 'Noticed by EA Meet'}</h2>
             {shown.length ? (
               <ul className="con-probs">
                 {shown.map((p) => {
@@ -88,5 +100,21 @@ export function AgentsPage({ o, instances, id, go, onRefresh }: { o: ConsoleOver
         </>
       ) : null}
     </>
+  );
+}
+
+/** What someone wrote with "Report a problem". Their words are shown as text, never as a page. */
+function Report({ x, client, onChange }: { x: Reported; client?: string; onChange(done: boolean): void }) {
+  return (
+    <li className={x.doneAt ? 'is-done' : ''}>
+      <small>{when(x.at)}</small>
+      <div>
+        <b>{TOPICS[x.topic] ?? x.topic} · {x.person || 'Someone'}{x.guest ? ' (guest)' : ''}{client ? `, ${client}` : ''}</b>
+        <p>{x.words}</p>
+        <small>{x.device}{x.email ? <> · <a href={`mailto:${x.email}?subject=${encodeURIComponent('Your problem with EA Meet')}`}>{x.email}</a></> : ' · no address: ask the person who invited them'}</small>
+        {x.details ? <details><summary>Technical details</summary><pre>{x.details}</pre></details> : null}
+      </div>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange(!x.doneAt)}>{x.doneAt ? 'Open again' : 'Dealt with'}</button>
+    </li>
   );
 }

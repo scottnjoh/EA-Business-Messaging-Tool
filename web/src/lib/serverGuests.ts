@@ -40,6 +40,9 @@ export function createServerGuests(apiUrl: string): GuestApi {
       },
       onChange: (cb) => api.live((e) => { if (e.k === 'db' || e.k === 'resync' || e.k === 'hello') cb(); }),
       connect: async () => connectDirect(api, (await status()).call, p.id),
+      async reportProblem(r) {
+        await api.post('/problem', r);
+      },
       async leave() {
         sessionStorage.removeItem(KEY);
         await api.post('/leave').catch(() => {});

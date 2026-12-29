@@ -1,0 +1,411 @@
+{
+ "chapters": [
+  {
+   "id": "around",
+   "icon": "home",
+   "title": "Se repérer",
+   "intro": "EA Meet réunit vos messages, vos appels, vos fichiers et vos réunions. Tout part du menu de gauche, ou du bas de l’écran sur un téléphone.",
+   "parts": [
+    {
+     "title": "Sur un ordinateur",
+     "pic": "around",
+     "alt": "L’écran principal d’EA Meet avec huit numéros",
+     "steps": [
+      "**La recherche** trouve les messages, les personnes et les fichiers. Vous pouvez aussi appuyer sur Ctrl+K.",
+      "**Le menu** : accueil, discussions, appels, fichiers et réunions.",
+      "**Vos discussions** : canaux, groupes et messages directs. Un chiffre rouge indique le nombre de messages non lus.",
+      "**La conversation** ouverte.",
+      "**L’endroit où vous écrivez.**",
+      "**La cloche** montre ce qui s’est passé en votre absence.",
+      "**Ce manuel**, avec le bouton **Signaler un problème**.",
+      "**Les paramètres** : profil, alertes, micro, langue et plus encore."
+     ]
+    },
+    {
+     "title": "Sur un téléphone",
+     "pic": "phone-chats",
+     "phone": true,
+     "alt": "La liste des discussions sur un téléphone",
+     "points": [
+      "**Chats** affiche toutes vos conversations, les plus récentes en premier.",
+      "La loupe, en haut, cherche partout.",
+      "Le crayon rouge crée un groupe ou ouvre un canal.",
+      "**Profil**, en bas à droite, ouvre votre statut, les paramètres et ce manuel."
+     ]
+    }
+   ],
+   "tip": "Pour changer la langue d’EA Meet, ouvrez **Paramètres → Apparence → Langue**."
+  },
+  {
+   "id": "messages",
+   "icon": "msg",
+   "title": "Envoyer des messages",
+   "intro": "Cliquez sur une personne, un groupe ou un canal, écrivez en bas et appuyez sur **Entrée**.",
+   "parts": [
+    {
+     "title": "L’endroit où vous écrivez",
+     "pic": "write",
+     "alt": "La zone d’écriture avec cinq numéros",
+     "steps": [
+      "Joindre un fichier.",
+      "Mentionner quelqu’un avec **@**. La personne reçoit une alerte.",
+      "Ajouter un émoji.",
+      "Choisir quand le message part, par exemple demain matin.",
+      "Envoyer."
+     ]
+    },
+    {
+     "title": "Agir sur un message",
+     "pic": "message",
+     "alt": "Le menu d’un message",
+     "steps": [
+      "Réagir avec un émoji.",
+      "Répondre dans un fil, pour garder les réponses ensemble.",
+      "Ouvrir le menu : copier, transférer, garder pour plus tard, programmer un rappel, modifier ou supprimer."
+     ]
+    },
+    {
+     "title": "Sur un téléphone",
+     "pic": "phone-chat",
+     "phone": true,
+     "alt": "Une conversation sur un téléphone",
+     "points": [
+      "Appuyez longuement sur un message pour ouvrir le même menu.",
+      "La flèche en haut à gauche revient à vos discussions."
+     ]
+    }
+   ],
+   "tip": "Vous pouvez modifier et supprimer vos propres messages. Les admins de l’espace de travail peuvent supprimer n’importe quel message."
+  },
+  {
+   "id": "groups",
+   "icon": "users",
+   "title": "Groupes et canaux",
+   "intro": "Un **groupe** sert à quelques personnes qui travaillent ensemble. Un **canal** est consacré à un sujet, comme les factures, et tout l’espace de travail peut le trouver, sauf s’il est privé.",
+   "parts": [
+    {
+     "title": "Créer un groupe",
+     "pic": "group",
+     "alt": "La fenêtre de création d’un groupe",
+     "steps": [
+      "Appuyez sur **Nouveau groupe**.",
+      "Donnez-lui un nom.",
+      "Choisissez **Privé** ou **Public**.",
+      "Cochez les personnes à ajouter.",
+      "Appuyez sur **Créer le groupe**."
+     ]
+    },
+    {
+     "title": "Les canaux",
+     "points": [
+      "Appuyez sur **+** à côté de **Canaux** pour voir tous les canaux, en rejoindre un ou en créer un.",
+      "Les trois points en haut d’une conversation ouvrent ses détails : les membres, les fichiers et le bouton pour la mettre en sourdine."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "files",
+   "icon": "folder",
+   "title": "Partager et retrouver des fichiers",
+   "intro": "Chaque fichier partagé reste dans sa conversation et apparaît aussi dans **Fichiers**. Vous ne voyez que les fichiers des conversations dont vous faites partie.",
+   "parts": [
+    {
+     "title": "Les fichiers",
+     "pic": "files",
+     "alt": "La page des fichiers",
+     "points": [
+      "**Pour partager**, glissez un fichier dans une conversation, ou appuyez sur le trombone. Un fichier peut faire jusqu’à 25 Mo.",
+      "**Pour le regarder**, cliquez dessus. Les images et les fichiers PDF, Word et Excel s’ouvrent dans EA Meet.",
+      "**Pour en retrouver un**, ouvrez **Fichiers** et cherchez son nom, ou choisissez un type, comme les documents ou les images."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "calls",
+   "icon": "phone",
+   "title": "Appeler et répondre",
+   "intro": "Vous pouvez appeler une personne, un groupe ou un canal, avec le son seul ou avec la vidéo.",
+   "parts": [
+    {
+     "title": "Lancer un appel",
+     "pic": "start",
+     "alt": "La fenêtre qui lance un appel",
+     "steps": [
+      "Appuyez sur **Appeler**.",
+      "Choisissez une personne, un groupe ou un canal. L’appel commence aussitôt.",
+      "La première fois, votre navigateur demande à utiliser votre micro. Appuyez sur **Autoriser**."
+     ]
+    },
+    {
+     "title": "Pendant l’appel",
+     "pic": "call",
+     "alt": "Un appel avec ses dix boutons numérotés",
+     "steps": [
+      "Couper ou rallumer votre micro.",
+      "Allumer votre caméra. Les appels commencent sans vidéo.",
+      "Couper ou remettre le son de l’appel.",
+      "Montrer votre écran.",
+      "Lever la main pour demander la parole.",
+      "Envoyer une réaction.",
+      "Ajouter quelqu’un, ou inviter une personne extérieure avec un lien.",
+      "Prendre des notes que vous seul voyez.",
+      "Ouvrir la discussion de l’appel.",
+      "Quitter l’appel."
+     ]
+    },
+    {
+     "title": "Répondre",
+     "pic": "phone-calls",
+     "phone": true,
+     "alt": "La page des appels sur un téléphone",
+     "points": [
+      "Quand quelqu’un appelle, appuyez sur **Accepter** ou **Refuser**.",
+      "**Appels** montre les appels en cours et ceux que vous avez manqués. Le téléphone à droite rappelle la personne.",
+      "Sur un ordinateur, une petite fenêtre garde l’appel visible quand vous utilisez un autre programme."
+     ]
+    }
+   ],
+   "tip": "Si le son se coupe, éteignez les caméras. Le son demande très peu d’internet, la vidéo beaucoup plus."
+  },
+  {
+   "id": "guests",
+   "icon": "link",
+   "title": "Inviter un client à un appel",
+   "intro": "Une personne sans compte EA Meet peut rejoindre un appel depuis un lien, sur un téléphone ou un ordinateur. Elle n’a rien à installer et ne voit ni vos discussions ni vos fichiers.",
+   "parts": [
+    {
+     "title": "Envoyer le lien",
+     "pic": "guest",
+     "alt": "La fenêtre avec le lien d’invité",
+     "steps": [
+      "Lancez l’appel.",
+      "Appuyez sur **Ajouter des personnes**, puis sur **Copier le lien d’invité**.",
+      "Collez le lien dans WhatsApp ou dans un e-mail."
+     ]
+    },
+    {
+     "title": "Faire entrer la personne",
+     "pic": "letin",
+     "alt": "Un invité demande à rejoindre l’appel",
+     "steps": [
+      "Votre invité ouvre le lien, écrit son nom et appuie sur **Demander à rejoindre**.",
+      "Son nom s’affiche en haut à droite. Appuyez sur **Laisser entrer**.",
+      "Ne faites entrer que les personnes que vous attendez."
+     ]
+    }
+   ],
+   "tip": "Le lien ne marche plus quand l’appel est terminé. Pour une réunion prévue, copiez plutôt le lien dans les détails de la réunion."
+  },
+  {
+   "id": "share",
+   "icon": "share",
+   "title": "Montrer votre écran",
+   "intro": "Toutes les personnes de l’appel voient ce que vous montrez : un document, un tableau ou tout votre écran.",
+   "parts": [
+    {
+     "pic": "share",
+     "alt": "Un écran partagé pendant un appel",
+     "steps": [
+      "Pendant un appel, appuyez sur **Partager l’écran**.",
+      "Choisissez une fenêtre ou tout l’écran.",
+      "Appuyez sur **Arrêter le partage** quand vous avez fini."
+     ],
+     "points": [
+      "**Inclure le son** permet aux autres d’entendre une vidéo que vous lancez. C’est désactivé au départ.",
+      "Un téléphone peut regarder un écran partagé, mais ne peut pas partager le sien."
+     ]
+    }
+   ],
+   "tip": "Partagez une fenêtre plutôt que tout l’écran. Les autres ne verront ainsi ni vos messages ni vos autres documents."
+  },
+  {
+   "id": "meetings",
+   "icon": "cal",
+   "title": "Prévoir des réunions",
+   "intro": "Une réunion invite tous les membres d’une conversation, et EA Meet les prévient avant le début.",
+   "parts": [
+    {
+     "title": "Programmer une réunion",
+     "pic": "schedule",
+     "alt": "La fenêtre qui programme une réunion",
+     "steps": [
+      "Ouvrez **Réunions** et appuyez sur **Planifier**.",
+      "Écrivez un titre et choisissez la conversation dont vous invitez les membres.",
+      "Choisissez la date, l’heure et la durée. Une réunion peut se répéter.",
+      "Appuyez sur **Planifier**."
+     ]
+    },
+    {
+     "title": "Rejoindre",
+     "pic": "meetings",
+     "alt": "La page des réunions",
+     "points": [
+      "**Rejoindre** apparaît quand la réunion commence.",
+      "**Détails** montre les invités, le lien d’invité et le bouton pour modifier ou annuler la réunion."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alerts",
+   "icon": "bell",
+   "title": "Alertes et sons",
+   "intro": "EA Meet peut vous prévenir des messages et des appels pendant que vous faites autre chose.",
+   "parts": [
+    {
+     "title": "Choisir ce qui vous alerte",
+     "pic": "alerts",
+     "alt": "Les réglages des notifications",
+     "steps": [
+      "Ouvrez **Paramètres → Notifications**.",
+      "Choisissez tous les messages, seulement les messages directs et les mentions, ou rien.",
+      "Activez ou coupez les sons."
+     ]
+    },
+    {
+     "title": "Sur un téléphone",
+     "points": [
+      "Mettez d’abord EA Meet sur votre écran d’accueil (chapitre suivant).",
+      "Ouvrez-le depuis là, puis **Paramètres → Notifications**, et activez les alertes du téléphone. Les messages et les appels s’affichent alors sur l’écran verrouillé."
+     ]
+    }
+   ],
+   "tip": "Rien n’arrive ? Vérifiez que votre navigateur ou votre téléphone autorise les notifications d’EA Meet, et que la discussion n’est pas en sourdine."
+  },
+  {
+   "id": "install",
+   "icon": "download",
+   "title": "Installer et mettre à jour EA Meet",
+   "intro": "EA Meet marche dans tous les navigateurs. Une fois installé, il s’ouvre d’un seul geste et sonne de façon plus fiable.",
+   "parts": [
+    {
+     "title": "iPhone",
+     "steps": [
+      "Ouvrez EA Meet dans **Safari**.",
+      "Touchez le bouton **Partager**, un carré avec une flèche.",
+      "Choisissez **Sur l’écran d’accueil**, puis **Ajouter**."
+     ]
+    },
+    {
+     "title": "Android",
+     "steps": [
+      "Ouvrez EA Meet dans **Chrome**.",
+      "Touchez le menu **⋮**.",
+      "Choisissez **Installer l’application** ou **Ajouter à l’écran d’accueil**."
+     ]
+    },
+    {
+     "title": "Windows",
+     "steps": [
+      "Ouvrez **Paramètres → Obtenir l’application** et téléchargez EA Meet.",
+      "Ouvrez le fichier. Si Windows affiche un avertissement bleu, cliquez sur **Informations complémentaires**, puis sur **Exécuter quand même**.",
+      "EA Meet reste à côté de l’horloge : les appels sonnent même quand sa fenêtre est fermée."
+     ]
+    },
+    {
+     "title": "Les mises à jour",
+     "points": [
+      "Quand une nouvelle version est prête, une petite carte dit ce qui a changé. Appuyez sur **Mettre à jour** : cela prend quelques secondes et vous restez connecté.",
+      "Pour recharger EA Meet vous-même : appuyez sur **F5** dans un navigateur. Sur un téléphone, fermez l’application et rouvrez-la. Dans l’application Windows, ouvrez **Paramètres → Obtenir l’application**."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "account",
+   "icon": "shield",
+   "title": "Votre compte et votre mot de passe",
+   "intro": "Votre profil aide vos collègues à vous reconnaître. Un bon mot de passe et la connexion en deux étapes protègent votre compte.",
+   "parts": [
+    {
+     "title": "Votre profil",
+     "pic": "phone-profile",
+     "phone": true,
+     "alt": "La page du profil sur un téléphone",
+     "points": [
+      "Sur un ordinateur, cliquez sur votre nom en bas à gauche. Sur un téléphone, touchez **Profil**.",
+      "Appuyez sur **Modifier le profil** pour changer votre nom, votre photo ou votre fonction.",
+      "Votre statut peut être **Disponible** ou **Absent**."
+     ]
+    },
+    {
+     "title": "Mot de passe et connexion en deux étapes",
+     "pic": "security",
+     "alt": "Les réglages de confidentialité et de sécurité",
+     "steps": [
+      "Ouvrez **Paramètres → Confidentialité et sécurité**.",
+      "Changez-y votre mot de passe.",
+      "Sous **Connexion en deux étapes**, appuyez sur **Activer** et suivez les étapes avec votre téléphone. Gardez les codes de secours en lieu sûr.",
+      "Téléphone ou ordinateur perdu ? Appuyez sur **Se déconnecter partout**."
+     ]
+    }
+   ],
+   "tip": "Mot de passe oublié ? Sur la page de connexion, appuyez sur **Mot de passe oublié ?** et EA Meet vous envoie un lien par e-mail."
+  },
+  {
+   "id": "admins",
+   "icon": "userplus",
+   "title": "Pour les admins : ajouter des personnes",
+   "intro": "Les admins de l’espace de travail invitent les collègues, choisissent les autres admins et retirent les personnes qui partent.",
+   "parts": [
+    {
+     "pic": "people",
+     "alt": "Les réglages de l’espace de travail avec ses membres",
+     "steps": [
+      "Ouvrez **Paramètres → Espace de travail**.",
+      "Sous **Ajouter des personnes**, écrivez l’adresse e-mail d’un collègue et appuyez sur **Ajouter**. Il reçoit un e-mail pour choisir son mot de passe.",
+      "Dans la liste des membres, choisissez **Membre** ou **Admin** pour chaque personne.",
+      "Appuyez sur la croix à côté d’une personne pour la retirer de l’espace de travail."
+     ]
+    }
+   ],
+   "tip": "Les formules, les paiements et les factures sont dans **Paramètres → Espace de travail → Entreprise et facturation**."
+  },
+  {
+   "id": "help",
+   "icon": "help",
+   "title": "Quand quelque chose ne marche pas",
+   "intro": "Essayez d’abord ceci. Si le problème continue, prévenez l’équipe technique avec **Signaler un problème**.",
+   "parts": [
+    {
+     "title": "Personne ne vous entend",
+     "points": [
+      "Vérifiez que votre micro n’est pas coupé dans l’appel.",
+      "Ouvrez **Paramètres → Appels et audio** et appuyez sur **Tester le micro**. La barre doit bouger quand vous parlez.",
+      "Autorisez EA Meet à utiliser le micro : dans un navigateur, cliquez sur l’icône à gauche de l’adresse."
+     ]
+    },
+    {
+     "title": "Vous n’entendez rien",
+     "points": [
+      "Cliquez ou touchez une fois la page. Les navigateurs attendent parfois cela avant de jouer un son.",
+      "Montez le volume et vérifiez que **Haut-parleur** est allumé dans l’appel.",
+      "Si vous utilisez des écouteurs, débranchez-les et réessayez."
+     ]
+    },
+    {
+     "title": "L’appel ne se connecte pas ou se coupe",
+     "points": [
+      "Éteignez les caméras.",
+      "Passez du Wi-Fi aux données mobiles, ou l’inverse.",
+      "Quittez l’appel et rejoignez-le à nouveau.",
+      "Rechargez EA Meet : appuyez sur **F5**, ou fermez l’application et rouvrez-la."
+     ]
+    },
+    {
+     "title": "Signaler un problème",
+     "pic": "report",
+     "alt": "La fenêtre pour signaler un problème",
+     "steps": [
+      "Appuyez sur **Signaler un problème**. Le bouton se trouve ici, sur la page des appels, et dans un appel sous la forme d’un petit triangle.",
+      "Choisissez le sujet et écrivez ce qui s’est passé.",
+      "Appuyez sur **Envoyer**. L’équipe technique répond par e-mail."
+     ]
+    }
+   ],
+   "tip": "Signalez un mauvais appel peu après sa fin. EA Meet ajoute alors les détails de connexion de cet appel, qui aident à trouver la cause. Ils ne contiennent ni messages ni noms."
+  }
+ ]
+}

@@ -250,7 +250,7 @@ describe('console numbers', () => {
     expect(list[0].text).toBe('Production does not answer.');
     expect(list.map((a) => a.level).lastIndexOf('high')).toBeLessThan(list.findIndex((a) => a.level === 'normal'));
     expect(list.some((a) => a.text.includes('Mbalmayo Clinic’s plan ends in 5 days'))).toBe(true);
-    const calm = { ...o, clients: o.clients.filter((c) => c.id === 'house' || c.id === 'kribi') };
+    const calm = { ...o, reports: 0, clients: o.clients.filter((c) => c.id === 'house' || c.id === 'kribi') };
     expect(attention(calm, [{ ...down, up: true }, { ...down, up: null }])).toEqual([]);
     const full = { ...calm, system: { ...calm.system, disk: { total: 100, free: 10 }, lastBackup: '2020-01-01T00:00:00Z', mail: 'none' } };
     expect(attention(full, null).map((a) => a.id)).toEqual(['disk', 'backup', 'mail']);

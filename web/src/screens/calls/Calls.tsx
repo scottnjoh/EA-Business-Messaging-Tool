@@ -11,8 +11,9 @@ import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import { RichText } from '../../ui/RichText';
 import { Composer } from '../chat/Composer';
+import { reportProblem } from '../../lib/problems';
 import { Modal, PeoplePicker } from '../chat/Groups';
-import { BlurButton, CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, SharedScreen, Signs, Wave } from './CallParts';
+import { BlurButton, CallNotices, CallTiles, CamVideo, HandAndReact, HandsUp, MediaButtons, PeopleRow, QUALITY, ReportButton, SharedScreen, Signs, Wave } from './CallParts';
 import { FloatButton, FloatingCall } from './FloatingCall';
 import { GuestLink, RemoveGuest, guestPerson } from './Guests';
 
@@ -70,6 +71,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
           <>
             <PeopleRow tiles={tiles} meId={meId} person={person} hands={hands} presenter={screen.userId}>
               <span className="chip rec" role="timer" aria-label="Call length">{call ? callClock(call.startedAt, now) : '0:00'}</span>
+              <ReportButton on={calls} />
               <FloatButton />
               <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /></button>
             </PeopleRow>
@@ -86,6 +88,7 @@ export function CallStage({ panel, setPanel, onMinimise }: { panel: Panel; setPa
             <span className="chip" title="Audio, video and screens are encrypted between the browsers in the call"><Icon name="shield" size={13} /> Encrypted</span>
             <span className={`chip q-${quality}`} role="status">{QUALITY[quality]}</span>
             <div style={{ flex: 1 }} />
+            <ReportButton on={calls} />
             <FloatButton />
             <button type="button" className="chip chip-btn" onClick={onMinimise} aria-label="Back to chat (stay in the call)"><Icon name="msg" size={13} /> Back to chat</button>
           </div>
@@ -538,6 +541,7 @@ export function CallsPage({ onStart }: { onStart(): void }) {
             <div className="sub">Audio and video calls in your channels, groups and direct messages</div>
           </div>
           <div className="sp" />
+          <button type="button" className="btn btn-ghost" onClick={() => reportProblem({ topic: 'call' })}><Icon name="alert" size={16} />Report a problem</button>
           <button type="button" className="btn btn-primary" onClick={onStart}><Icon name="phone" size={16} />Start call</button>
         </div>
         <div className="calls-scroll">
@@ -689,7 +693,7 @@ export function MobileCalls({ onStart }: { onStart(): void }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="mob-calls">
-      <div className="mh2"><h1>Calls</h1><button type="button" className="round acc" onClick={onStart} aria-label="Start call"><Icon name="phone" /></button></div>
+      <div className="mh2"><h1>Calls</h1><button type="button" className="round" onClick={() => reportProblem({ topic: 'call' })} aria-label="Report a problem"><Icon name="alert" /></button><button type="button" className="round acc" onClick={onStart} aria-label="Start call"><Icon name="phone" /></button></div>
       {live.map((c) => (
         <button type="button" key={c.id} className="mup live-row" onClick={() => void calls.join(c.id)}>
           <Wave /><b>{title(c)}</b><span className="chip rec">{callClock(c.startedAt, now)}</span>
@@ -751,6 +755,7 @@ export function MobileCall({ onMinimise }: { onMinimise(): void }) {
           <b>{placeOf(title)}</b>
           <div className="mcall-sub">{conv?.kind === 'dm' ? (tiles.some((t) => t.video) ? 'Video call' : 'Audio call') : tiles.some((t) => t.video) ? 'Video huddle' : 'Audio huddle'} · {plural(count, 'person')} · {QUALITY[calls.connecting ? 'connecting' : (calls.media?.quality ?? 'connecting')]}</div>
         </div>
+        <button type="button" className="round mcall-chat" onClick={() => reportProblem({ topic: 'call', call: calls.details() })} aria-label="Report a problem"><Icon name="alert" /></button>
         <button type="button" className="round mcall-chat" onClick={() => setSheet('chat')} aria-label="Call chat"><Icon name="msg" /></button>
         <span className="chip rec">{call ? callClock(call.startedAt, now) : '0:00'}</span>
       </div>

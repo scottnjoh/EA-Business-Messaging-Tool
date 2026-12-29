@@ -1,4 +1,6 @@
 // The emails of mail.mjs in French. Same names and same values; keep the two in step (a test checks it).
+const PROBLEMS = { call: 'un appel', sound: 'le son', video: 'la caméra ou l’écran', messages: 'les messages', files: 'les fichiers', alerts: 'les alertes', signin: 'la connexion', other: 'autre chose' };
+
 export const frenchTemplates = ({ layout: base, plain, money: amount, waysToPay }) => {
   const layout = (o) => base({ ...o, lang: 'fr' });
   const money = (o) => amount(o, 'fr-FR');
@@ -91,6 +93,19 @@ export const frenchTemplates = ({ layout: base, plain, money: amount, waysToPay 
         button: billing,
         link,
         footer: 'Si vous avez déjà payé, vous pouvez ignorer cet e-mail.',
+      }),
+    }),
+    problem: ({ person, guest, email, company, topic, words, device, details, link, console: toConsole }) => ({
+      subject: `Problème signalé : ${PROBLEMS[topic]}${company ? ` (${plain(company)})` : ''}`,
+      ...layout({
+        heading: `${plain(person) || 'Quelqu’un'} a un problème : ${PROBLEMS[topic]}`,
+        lines: [[guest ? 'Un invité dans un appel' : email, company && `chez ${plain(company)}`, `sur : ${device}`].filter(Boolean).join(', ') + '.',
+          ...String(words).split('\n').filter(Boolean).map((l) => `> ${l}`),
+          guest ? 'Un invité n’a pas d’adresse ici : demandez à la personne qui l’a invité.' : 'Répondez à cet e-mail pour lui répondre.',
+          details && `Détails techniques : ${details.slice(0, 1500).replace(/\s*\n\s*/g, ' / ')}`].filter(Boolean),
+        button: toConsole ? 'L’ouvrir dans la console' : 'Ouvrir EA Meet',
+        link,
+        footer: 'Vous recevez cet e-mail parce que votre adresse est l’adresse de contact d’EA Meet.',
       }),
     }),
     arrived: ({ company, person, email, country, size, endsAt, link }) => ({

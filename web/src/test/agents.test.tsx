@@ -26,7 +26,7 @@ describe('Agents page', () => {
 
     await user.selectOptions(screen.getByLabelText('Client'), 'Kribi Logistics');
     expect(window.location.hash).toBe('#/agents/kribi');
-    expect(await screen.findByRole('heading', { name: 'Problems at Kribi Logistics' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Noticed by EA Meet at Kribi Logistics' })).toBeInTheDocument();
     expect(within(problems()).getByText(/did not connect with 1 person/)).toBeInTheDocument();
     expect(within(problems()).queryByText(/jean@atlas/)).toBeNull();
     expect(screen.queryByText('Updates')).toBeNull();

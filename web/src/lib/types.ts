@@ -250,6 +250,15 @@ export interface AlertsApi {
   off(): Promise<void>;
 }
 
+export type ProblemTopic = 'call' | 'sound' | 'video' | 'messages' | 'files' | 'alerts' | 'signin' | 'other';
+/** "Report a problem": what someone tells the people who run EA Meet. */
+export interface ProblemReport {
+  topic: ProblemTopic;
+  words: string;
+  /** Technical details, only if the person left them in. */
+  details: string;
+}
+
 export interface Backend {
   readonly mode: 'server' | 'demo';
   readonly twoStep: TwoStepApi;
@@ -282,6 +291,8 @@ export interface Backend {
   listProfiles(workspaceId: string): Promise<Profile[]>;
   /** Your own profile, whatever workspace you're in (or none). */
   myProfile(userId: string): Promise<Profile | null>;
+  /** Sends a problem to the people who run EA Meet. */
+  reportProblem(r: ProblemReport, workspaceId?: string): Promise<void>;
   // ---- Workspaces (module 8) ----
   listWorkspaces(): Promise<Workspace[]>;
   /** Owner only. Returns the new workspace (you are its admin; it starts with #general). */
@@ -518,6 +529,7 @@ export interface GuestVisit {
   /** Connects to the call, once let in. */
   connect(): Promise<MediaSession>;
   leave(): Promise<void>;
+  reportProblem(r: ProblemReport): Promise<void>;
 }
 
 /** Joining a call by link, without an account. */

@@ -18,7 +18,9 @@ const NOT_WORDS = [
   /^(PDF|XLS|PPT|DOC|IMG|FILE|PNG|ZIP|USD|XAF|FCFA|NPS|GET|POST|PUT|HEAD|Authorization|Content-Type|Accept-Language|Bearer \{0\})$/, /^exe msi /,
   /^(BEGIN|END|VERSION|PRODID|CALSCALE|METHOD|UID|DTSTAMP|DTSTART|DTEND|RRULE|SUMMARY|LOCATION|DESCRIPTION|URL|ACTION|TRIGGER)[:;]/,
   /^(me|sent|got|mine) \{0\}/, /^(paused|playing)$/, /^ {2}ice errors/, /^\{0\} here \(\{1\}\)$/, /^\[call details\]/, /^\{0\}Z · in the call/, /^ {2}line: \{0\}/, /^can send \{0\} kbps/, /^not known yet$/, /^(\(\{0\}\) EA Meet|\{0\} · EA Meet)$/,
-  /^(repeat\(|center\/cover|noopener|<)/,
+  /^(repeat\(|center\/cover|noopener|<)/, /^NFD$/,
+  // What "Report a problem" adds for the technical team (lib/problems.ts): read in English.
+  /^(Windows app|online|offline|not available)$/, /^screen \{0\}x\{1\}/, /^\n(This call|Last call on this device):/,
 ];
 
 const code = textFiles().map((file) => ({ file, texts: findTexts(fs.readFileSync(file, 'utf8'), file) }));

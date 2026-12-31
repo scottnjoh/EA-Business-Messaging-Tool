@@ -18,7 +18,7 @@ async function signIn(email = 'scotty@acme.com', password = DEMO_PASSWORD) {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  window.location.hash = '';
+  window.location.hash = '#/login';
 });
 afterEach(cleanup);
 
@@ -46,7 +46,7 @@ describe('sign in', () => {
 
     await user.click(screen.getByRole('button', { name: 'Status and account menu' }));
     await user.click(screen.getByRole('menuitem', { name: /Sign out/ }));
-    expect(await screen.findByText('Welcome back 👋')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Sign in' })).toBeInTheDocument();
   });
 });
 

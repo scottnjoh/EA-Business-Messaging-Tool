@@ -1,35 +1,48 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
+import { useCalls } from '../lib/calls';
+import { LastCallDetails } from './calls/CallParts';
+import { canBlur } from '../lib/camera';
+import { canFloat } from '../lib/miniCall';
 import { useChat } from '../lib/chat';
+import { lang, LANGUAGES, setLanguage, type Lang } from '../lib/i18n';
 import { conversationTitle } from '../lib/chatRules';
-import { formatBytes, STORAGE_QUOTA_BYTES } from '../lib/files';
+import { formatBytes, noLimit, STORAGE_QUOTA_BYTES } from '../lib/files';
 import { useInstallOffer } from '../lib/install';
+import { checkForUpdate, inDesktopApp, installUpdate, useAutostart, useDesktopUpdate, useDesktopVersion } from '../lib/desktop';
+import { reportProblem } from '../lib/problems';
 import { setPrefs, usePrefs, type NotifyLevel, type TextSize } from '../lib/prefs';
 import type { Profile } from '../lib/types';
 import { validateAvatar, validateEmail, validateNewPassword } from '../lib/validation';
-import { CreateWorkspaceModal, WorkspaceLogo } from './Workspaces';
+import { PasswordHelp, ShowHide } from '../ui/PasswordHelp';
+import { canCreateWorkspace, CreateWorkspaceModal, WorkspaceLogo } from './Workspaces';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
 import { Toggle } from './chat/Groups';
 import { EditProfile } from './ProfilePanel';
 import { useAvailable } from './GetApp';
+import { PhoneSteps } from './PhoneSteps';
+import { alertsOn, alertSupport, turnAlertsOff, turnAlertsOn } from '../lib/phoneAlerts';
+import { TwoStepSettings } from './TwoStep';
 
-export type SettingsSection = 'profile' | 'notifications' | 'audio' | 'appearance' | 'privacy' | 'workspace' | 'app';
+export type SettingsSection = 'profile' | 'notifications' | 'audio' | 'appearance' | 'privacy' | 'workspace' | 'app' | 'help';
 
 const SECTIONS: [SettingsSection, IconName, string, string][] = [
   ['profile', 'user', 'Profile', 'Name, photo and status'],
   ['notifications', 'bell', 'Notifications', 'Alerts, sounds and muted chats'],
   ['audio', 'mic', 'Calls and audio', 'Microphone, camera, speaker and joining calls'],
-  ['appearance', 'type', 'Appearance', 'Text size, motion and sending'],
+  ['appearance', 'type', 'Appearance', 'Language, text size, motion and sending'],
   ['privacy', 'shield', 'Privacy and security', 'Password and signed-in devices'],
   ['workspace', 'users', 'Workspace', 'Name, picture, people and admins'],
   ['app', 'download', 'Get the app', 'Desktop app and phone install'],
+  ['help', 'help', 'Help', 'User manual and reporting a problem'],
 ];
 
 /** NEW SCREEN (not in the design): Settings, in the design's main area style with a section list. */
-export function SettingsPage({ mobile = false, onBack, initial }: { mobile?: boolean; onBack?(): void; initial?: SettingsSection }) {
+export function SettingsPage({ mobile = false, onBack, initial, onManual }: { mobile?: boolean; onBack?(): void; initial?: SettingsSection; onManual(): void }) {
   const [section, setSection] = useState<SettingsSection | null>(initial ?? (mobile ? null : 'profile'));
   const current = SECTIONS.find((s) => s[0] === section);
   const { workspace } = useAuth();
@@ -54,7 +67,7 @@ export function SettingsPage({ mobile = false, onBack, initial }: { mobile?: boo
     );
   }
 
-  const body = current ? <Section id={current[0]} /> : null;
+  const body = current ? <Section id={current[0]} onManual={onManual} /> : null;
   if (mobile) {
     return (
       <div className="mob-settings">
@@ -92,7 +105,7 @@ export function SettingsPage({ mobile = false, onBack, initial }: { mobile?: boo
   );
 }
 
-function Section({ id }: { id: SettingsSection }) {
+function Section({ id, onManual }: { id: SettingsSection; onManual(): void }) {
   switch (id) {
     case 'profile': return <ProfileSettings />;
     case 'notifications': return <NotificationSettings />;
@@ -101,7 +114,23 @@ function Section({ id }: { id: SettingsSection }) {
     case 'privacy': return <PrivacySettings />;
     case 'workspace': return <WorkspaceSettings />;
     case 'app': return <AppSettings />;
+    case 'help': return <HelpSettings onManual={onManual} />;
   }
+}
+
+function HelpSettings({ onManual }: { onManual(): void }) {
+  return (
+    <>
+      <Card title="User manual">
+        <p className="set-p">How EA Meet works, step by step, with pictures.</p>
+        <div className="set-btns"><button type="button" className="btn btn-primary" onClick={onManual}><Icon name="help" size={16} />Open the user manual</button></div>
+      </Card>
+      <Card title="Something doesn’t work?">
+        <p className="set-p">Tell the technical team what happened. They answer by email.</p>
+        <div className="set-btns"><button type="button" className="btn btn-ghost" onClick={() => reportProblem()}><Icon name="alert" size={16} />Report a problem</button></div>
+      </Card>
+    </>
+  );
 }
 
 function Card({ title, children, note }: { title: string; children: ReactNode; note?: ReactNode }) {
@@ -151,10 +180,46 @@ function ProfileSettings() {
 // ---------------------------------------------------------------- Notifications
 
 function permission(): NotificationPermission | 'unsupported' {
+  if (inDesktopApp()) return 'granted'; // the desktop app shows Windows alerts; there's nothing to allow
   return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
 }
 
+/** On a phone: turn alerts on for this phone. On a computer: where to do that. */
+function PhoneAlerts() {
+  const support = alertSupport();
+  const [on, setOn] = useState(alertsOn);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const flip = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await (on ? turnAlertsOff() : turnAlertsOn());
+      setOn(alertsOn());
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not change phone alerts. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title="Phone alerts" note="Messages and calls show on your phone’s lock screen, even when EA Meet is closed. While you’re using EA Meet on a computer, your phone stays quiet.">
+      {support === 'not-a-phone' ? <p className="set-p">Open EA Meet on your phone, then turn this on here in its Settings.</p>
+        : support === 'unsupported' ? <p className="set-p">This phone’s browser can’t receive alerts. Update your phone, or try Chrome on Android or Safari on iPhone.</p>
+          : support === 'add-to-home-first' ? <p className="set-p"><b>First put EA Meet on your home screen:</b> open it in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Open EA Meet from there and come back to this page.</p>
+            : (
+              <div className="set-acts">
+                <span className="set-p"><b>{on ? 'On for this phone.' : 'Off.'}</b></span>
+                <button type="button" className={`btn btn-sm ${on ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={() => void flip()}>{busy ? 'One moment…' : on ? 'Turn off' : 'Turn on phone alerts'}</button>
+              </div>
+            )}
+      {err ? <p className="form-err" role="alert">{err}</p> : null}
+    </Card>
+  );
+}
+
 function NotificationSettings() {
+  const phoneHere = alertSupport() !== 'not-a-phone';
   const prefs = usePrefs();
   const chat = useChat();
   const { me, people } = useAuth();
@@ -170,13 +235,14 @@ function NotificationSettings() {
   };
   return (
     <>
-      <Card title="Desktop alerts" note="Alerts show when EA Meet is in the background. Muted chats never alert.">
-        <Choice name="Desktop alerts" value={prefs.notify} onChange={pick} options={[
+      <PhoneAlerts />
+      <Card title={phoneHere ? 'What to alert me about' : 'Desktop alerts'} note="Alerts show when EA Meet is in the background. Muted chats never alert.">
+        <Choice name="Alerts" value={prefs.notify} onChange={pick} options={[
           ['all', 'Every new message'],
           ['mentions', 'Direct messages and @mentions', 'Recommended'],
           ['none', 'Nothing'],
         ]} />
-        {prefs.notify !== 'none' && perm !== 'granted' ? (
+        {prefs.notify !== 'none' && perm !== 'granted' && !phoneHere ? (
           <div className="set-warn">
             {perm === 'denied' ? 'Your browser is blocking alerts from EA Meet. Allow them in the browser’s site settings (the lock icon by the address).'
               : perm === 'unsupported' ? 'This browser can’t show alerts. EA Meet still shows a badge and plays sounds.'
@@ -187,6 +253,7 @@ function NotificationSettings() {
       <Card title="Sounds">
         <div className="toggles one">
           <Toggle icon="music" label="Play sounds for new messages and incoming calls" on={prefs.sounds} onChange={(v) => setPrefs({ sounds: v })} />
+          <Toggle icon="phone" label="Play sounds during calls, such as when someone joins or leaves" on={prefs.callSounds} onChange={(v) => setPrefs({ callSounds: v })} />
         </div>
       </Card>
       <Card title={`Muted chats · ${muted.length}`} note="Mute a chat from its details panel.">
@@ -216,6 +283,7 @@ function useDevices() {
 }
 
 function AudioSettings() {
+  const calls = useCalls();
   const prefs = usePrefs();
   const { devices, refresh } = useDevices();
   const [level, setLevel] = useState<number | null>(null);
@@ -293,8 +361,8 @@ function AudioSettings() {
           </select>
         </div>
         <div className="set-test">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void testMic()}>{level === null ? 'Test microphone' : 'Stop test'}</button>
-          {level !== null ? <span className="meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${Math.round(level * 100)}%` }} /></span> : <span className="muted">Speak and watch the bar move.</span>}
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!!calls.media} onClick={() => void testMic()}>{level === null ? 'Test microphone' : 'Stop test'}</button>
+          {level !== null ? <span className="meter" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}><i style={{ width: `${Math.round(level * 100)}%` }} /></span> : <span className="muted">{calls.media ? 'Not during a call.' : 'Speak and watch the bar move.'}</span>}
         </div>
         {err ? <p className="form-err" role="alert">{err}</p> : null}
       </Card>
@@ -321,10 +389,19 @@ function AudioSettings() {
         ) : null}
         <div className="set-test"><button type="button" className="btn btn-ghost btn-sm" onClick={() => void testSpeaker()}>Play a test sound</button></div>
       </Card>
+      {canBlur() ? (
+        <Card title="Video" note="The blur is made on this device, which works a little harder. If your calls get slow, turn it off.">
+          <div className="toggles one">
+            <Toggle icon="user" label="Blur my background in video calls" on={prefs.blur} onChange={(v) => { setPrefs({ blur: v }); if (calls.cameraOn) void calls.setBlur(v); }} />
+          </div>
+        </Card>
+      ) : null}
       <Card title="Joining calls">
         <div className="toggles one">
           <Toggle icon="micoff" label="Join calls with my microphone off" on={prefs.joinMuted} onChange={(v) => setPrefs({ joinMuted: v })} />
+          {inDesktopApp() || canFloat() ? <Toggle icon="external" label="Show a small call window when I leave EA Meet during a call" on={prefs.miniCall} onChange={(v) => setPrefs({ miniCall: v })} /> : null}
         </div>
+        <LastCallDetails />
       </Card>
     </>
   );
@@ -334,8 +411,14 @@ function AudioSettings() {
 
 function AppearanceSettings() {
   const prefs = usePrefs();
+  const calls = useCalls();
   return (
     <>
+      <Card title="Language" note="Changes EA Meet on this device. Messages stay in the language they were written in.">
+        {calls.current ? <p className="set-p">You can change the language after your call.</p> : (
+          <Choice<Lang> name="Language" value={lang} onChange={setLanguage} options={LANGUAGES.map((l) => [l.id, l.name])} />
+        )}
+      </Card>
       <Card title="Text size" note="Makes everything in EA Meet bigger on this device.">
         <Choice<TextSize> name="Text size" value={prefs.textSize} onChange={(v) => setPrefs({ textSize: v })}
           options={[['normal', 'Normal'], ['large', 'Large'], ['larger', 'Larger']]} />
@@ -356,22 +439,27 @@ function AppearanceSettings() {
 // ---------------------------------------------------------------- Privacy and security
 
 function PrivacySettings() {
+  const [old, setOld] = useState('');
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [show, setShow] = useState(false);
+  const { me } = useAuth();
+  const about = { email: me?.email, name: me?.fullName };
   const change = async (e: FormEvent) => {
     e.preventDefault();
-    const v = validateNewPassword(pw);
+    const v = validateNewPassword(pw, about);
     if (v) return setMsg({ ok: false, text: v });
     if (pw !== pw2) return setMsg({ ok: false, text: 'The two passwords don’t match.' });
     setBusy(true);
     try {
-      await backend.setPassword(pw);
+      await backend.setPassword(pw, old);
+      setOld('');
       setPw('');
       setPw2('');
-      setMsg({ ok: true, text: 'Password changed.' });
+      setMsg({ ok: true, text: 'Password changed. Your other devices were signed out.' });
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not change the password.' });
     } finally {
@@ -380,13 +468,18 @@ function PrivacySettings() {
   };
   return (
     <>
-      <Card title="Change password" note="At least 6 characters, with a capital letter, a small letter and a number. You can also sign in with an emailed link.">
+      <Card title="Change password" note="Your other devices are signed out when you change it. Never had a password? Leave the first box empty.">
         <form onSubmit={change} noValidate className="set-form">
-          <div className="field"><label htmlFor="pw-new">New password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-new" type="password" autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); setMsg(null); }} /></div></div>
+          <div className="field"><label htmlFor="pw-old">Current password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-old" type="password" autoComplete="current-password" value={old} onChange={(e) => { setOld(e.target.value); setMsg(null); }} /></div></div>
+          <div className="field"><label htmlFor="pw-new">New password</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-new" type={show ? 'text' : 'password'} autoComplete="new-password" value={pw} onChange={(e) => { setPw(e.target.value); setMsg(null); }} /><ShowHide shown={show} onToggle={() => setShow((x) => !x)} /></div></div>
+          <PasswordHelp pw={pw} about={about} />
           <div className="field"><label htmlFor="pw-again">Type it again</label><div className="inp"><Icon name="lock" size={16} /><input id="pw-again" type="password" autoComplete="new-password" value={pw2} onChange={(e) => { setPw2(e.target.value); setMsg(null); }} /></div></div>
           {msg ? <p className={msg.ok ? 'set-ok' : 'form-err'} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p> : null}
           <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
         </form>
+      </Card>
+      <Card title="Two-step sign-in" note="After your password, EA Meet also asks for a code from your phone. Someone who learns your password still can’t get in.">
+        <TwoStepSettings />
       </Card>
       <Card title="Signed-in devices" note="Lost a laptop or phone? Sign out everywhere, then sign in again here.">
         <div className="set-acts">
@@ -472,8 +565,8 @@ function WorkspaceSettings() {
     try {
       const how = await backend.invite(ws.id, email);
       say(true, how === 'added'
-        ? `${email.trim()} already had an account and is now in ${ws.name}.`
-        : `Invite sent to ${email.trim()}. They choose their own password from the email.`);
+        ? `${email.trim()} is now in ${ws.name}.`
+        : `Invite sent to ${email.trim()}. They join from the email.`);
       setEmail('');
       await refreshPeople();
     } catch (err) {
@@ -512,7 +605,7 @@ function WorkspaceSettings() {
           <div className="wstats">
             <div><b>{people.length}</b><span>Members</span></div>
             <div><b>{people.filter((p) => p.role === 'admin').length}</b><span>Admins</span></div>
-            <div><b>{used === null ? '—' : formatBytes(used)}</b><span>of {formatBytes(STORAGE_QUOTA_BYTES)} files</span></div>
+            <div><b>{used === null ? '—' : formatBytes(used)}</b><span>{noLimit(ws.company) ? 'Files, no limit' : <>of {formatBytes(ws.company?.storageGb ? ws.company.storageGb * 1024 ** 3 : STORAGE_QUOTA_BYTES)} files</>}</span></div>
           </div>
         </div>
         {isAdmin ? (
@@ -536,11 +629,15 @@ function WorkspaceSettings() {
             <span><b>{w.name}{w.id === ws.id ? ' (open)' : ''}</b><small>{w.myRole === 'admin' ? 'Admin' : 'Member'}</small></span>
           </div>
         ))}
-        {me?.owner ? <button type="button" className="btn btn-primary btn-sm" style={{ marginTop: 10 }} onClick={() => setCreating(true)}><Icon name="plus" size={15} />New workspace</button> : null}
+        <div className="set-btns">
+          {canCreateWorkspace(me, ws) ? <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating(true)}><Icon name="plus" size={15} />New workspace</button> : null}
+          {isAdmin ? <Link to="/company" className="btn btn-ghost btn-sm"><Icon name="grid" size={15} />Company and billing</Link> : null}
+          {me?.owner ? <Link to="/platform" className="btn btn-ghost btn-sm"><Icon name="globe" size={15} />Platform</Link> : null}
+        </div>
         {creating ? <CreateWorkspaceModal onClose={() => setCreating(false)} /> : null}
       </Card>
       {isAdmin ? (
-        <Card title="Add people" note="Only people you add can sign in. New people get an email to set their own password; people with an account are added straight away.">
+        <Card title="Add people" note="New people get an email to set their own password. Someone who uses EA Meet with another company is asked first.">
           <form className="set-inline" onSubmit={invite} noValidate>
             <div className="inp"><Icon name="mail" size={16} /><input type="email" aria-label="Email to invite" placeholder="name@company.com" value={email} onChange={(e) => { setEmail(e.target.value); setMsg(null); }} /></div>
             <button type="submit" className="btn btn-primary btn-sm" disabled={busy}><Icon name="userplus" size={15} />{busy ? 'Adding…' : 'Add'}</button>
@@ -575,20 +672,67 @@ function WorkspaceSettings() {
 // ---------------------------------------------------------------- Get the app
 
 function AppSettings() {
+  return (
+    <>
+      {inDesktopApp() ? <ThisDesktopApp /> : <DesktopDownload />}
+      <PhoneInstall />
+    </>
+  );
+}
+
+/** Inside the desktop app: its version, updates, and starting with Windows. */
+function ThisDesktopApp() {
+  const version = useDesktopVersion();
+  const update = useDesktopUpdate();
+  const autostart = useAutostart();
+  const busy = update.status === 'checking' || update.status === 'installing';
+  return (
+    <>
+      <Card title="EA Meet for Windows" note="EA Meet updates itself while you’re not using it. You can also update straight away here.">
+        <p className="set-p">
+          {version ? `Version ${version}. ` : null}
+          {update.status === 'ready' ? `Version ${update.version} is ready to install.`
+            : update.status === 'installing' ? `Updating…${update.percent ? ` ${update.percent}%` : ''}`
+              : update.status === 'current' ? 'You have the latest version.'
+                : update.status === 'error' ? update.message
+                  : update.status === 'checking' ? 'Checking…' : null}
+        </p>
+        {update.status === 'ready' || (update.status === 'error' && update.version) ? (
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void installUpdate()}><Icon name="download" size={15} />Update and restart</button>
+        ) : (
+          <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void checkForUpdate(true)}>Check for updates</button>
+        )}
+      </Card>
+      <Card title="Start-up" note="Closing the window keeps EA Meet running next to the clock, so calls and alerts still arrive. To close it completely, right-click its icon there and choose Quit EA Meet.">
+        <div className="toggles one">
+          <Toggle icon="monitor" label="Start EA Meet when I sign in to Windows" on={autostart.on === true} disabled={autostart.on === null} onChange={(v) => void autostart.set(v).catch(() => {})} />
+        </div>
+      </Card>
+    </>
+  );
+}
+
+/** In a browser: the download for this computer. */
+function DesktopDownload() {
   const offer = useInstallOffer();
   const available = useAvailable(offer.desktopUrl);
   return (
-    <>
-      <Card title="Desktop app" note="Calls and alerts keep working when your browser is closed. Sign in with an emailed code.">
-        {offer.desktopUrl && available ? (
-          <a className="btn btn-primary btn-sm" href={offer.desktopUrl} download><Icon name="download" size={15} />Download for {offer.platform === 'mac' ? 'Mac' : 'Windows'}</a>
-        ) : offer.desktopUrl ? <p className="set-p">The desktop app isn’t ready to download yet. Your admin will share it soon.</p>
-          : <p className="set-p">The desktop app is for Windows. Open EA Meet on a Windows computer to download it.</p>}
-      </Card>
-      <Card title="Phone" note="On iPhone: Safari → Share → Add to Home Screen. On Android: browser menu → Install app.">
-        {offer.canPrompt ? <button type="button" className="btn btn-primary btn-sm" onClick={() => void offer.prompt()}><Icon name="download" size={15} />Install EA Meet</button>
-          : <p className="set-p">Open EA Meet in your phone’s browser and add it to your home screen. It opens full screen, like an app.</p>}
-      </Card>
-    </>
+    <Card title="Desktop app" note="Calls and alerts keep working when your browser is closed. Sign in with your password or an emailed link.">
+      {offer.desktopUrl && available !== false ? (
+        <a className="btn btn-primary btn-sm" href={offer.desktopUrl} download><Icon name="download" size={15} />Download for {offer.platform === 'mac' ? 'Mac' : 'Windows'}</a>
+      ) : offer.desktopUrl ? <p className="set-p">The desktop app isn’t ready to download yet. Your admin will share it soon.</p>
+        : <Link className="btn btn-ghost btn-sm" to="/download"><Icon name="download" size={15} />See every download</Link>}
+    </Card>
+  );
+}
+
+function PhoneInstall() {
+  const offer = useInstallOffer();
+  return (
+    <Card title="Phone" note="It opens full screen, like any other app.">
+      {offer.canPrompt ? <button type="button" className="btn btn-primary btn-sm" onClick={() => void offer.prompt()}><Icon name="download" size={15} />Install EA Meet</button>
+        : offer.platform === 'ios' || offer.platform === 'android' ? <PhoneSteps platform={offer.platform} />
+          : <Link className="btn btn-ghost btn-sm" to="/download"><Icon name="download" size={15} />Get it on your phone</Link>}
+    </Card>
   );
 }

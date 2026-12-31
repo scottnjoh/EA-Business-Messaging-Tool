@@ -4,7 +4,7 @@ import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 
 // The platform console: its own website, separate from the EA Meet app (see docs/CONSOLE.md).
-// Builds web/console/index.html into web/dist-console, which wrangler.console.jsonc serves.
+// Builds web/console/index.html into web/dist-console, which the server hands out at its own address.
 const here = fileURLToPath(new URL('.', import.meta.url));
 
 export default defineConfig({

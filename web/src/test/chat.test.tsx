@@ -11,7 +11,7 @@ import type { Conversation, Message } from '../lib/types';
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  window.location.hash = '';
+  window.location.hash = '#/login';
 });
 afterEach(cleanup);
 

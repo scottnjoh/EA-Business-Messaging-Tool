@@ -1,7 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The EA Meet window may open links in the person's browser, nothing else.",
+  "description": "What the EA Meet window may ask the desktop shell to do: open links in the browser, show Windows alerts, read eameet:// links, start with Windows, and update itself. Only the app's own bundled pages get this.",
   "windows": ["main"],
-  "permissions": ["core:default", "opener:default"]
+  "permissions": [
+    "core:default",
+    "opener:default",
+    "notification:default",
+    "deep-link:default",
+    "autostart:default",
+    "updater:default"
+  ]
 }

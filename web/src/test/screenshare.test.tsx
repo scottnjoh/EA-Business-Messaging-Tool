@@ -5,12 +5,12 @@ import { App } from '../App';
 import { DEMO_PASSWORD } from '../lib/demoBackend';
 import { DEMO_WORKSPACE_ID, createDemoChat, seedAccess } from '../lib/demoChat';
 import { createDemoCalls } from '../lib/demoCalls';
-import { shareCancelled, surfaceTitle } from '../lib/screenShare';
+import { canShareSound, shareCancelled, shareOptions, surfaceTitle } from '../lib/screenShare';
 
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
-  window.location.hash = '';
+  window.location.hash = '#/login';
 });
 afterEach(() => {
   cleanup();
@@ -38,6 +38,40 @@ describe('screen share helpers', () => {
   it('treats closing the picker as a cancel, not an error', () => {
     expect(shareCancelled(Object.assign(new Error('x'), { name: 'NotAllowedError' }))).toBe(true);
     expect(shareCancelled(new Error('boom'))).toBe(false);
+  });
+});
+
+describe('the computer’s sound', () => {
+  const browser = (...known: string[]) => vi.stubGlobal('navigator', { ...navigator, userAgent: 'Chrome', maxTouchPoints: 0, mediaDevices: { getDisplayMedia: vi.fn(), getSupportedConstraints: () => Object.fromEntries(known.map((k) => [k, true])) } });
+
+  it('is never asked for unless you choose it, and never holds the call’s own voices', () => {
+    browser('suppressLocalAudioPlayback', 'restrictOwnAudio');
+    expect(shareOptions(false).audio).toBe(false);
+    expect(shareOptions(true)).toMatchObject({ audio: { restrictOwnAudio: true, echoCancellation: false }, systemAudio: 'include' });
+    browser('suppressLocalAudioPlayback'); // can't leave the call out: only a tab's sound
+    expect(shareOptions(true)).toMatchObject({ systemAudio: 'exclude' });
+  });
+
+  it('is offered only where the browser can share it', () => {
+    browser('suppressLocalAudioPlayback');
+    expect(canShareSound()).toBe(true);
+    browser();
+    expect(canShareSound()).toBe(false);
+  });
+
+  it('is off when you start sharing, also the next time', async () => {
+    fakeDisplayMedia('monitor');
+    Object.assign(navigator.mediaDevices, { getSupportedConstraints: () => ({ suppressLocalAudioPlayback: true }) });
+    const calls = createDemoCalls('u-sn', createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(() => false)));
+    const media = await calls.connect(await calls.startCall('d-ao'));
+    await media.startScreenShare();
+    expect(media.state().screenSound).toBe(false);
+    await media.setShareSound!(true);
+    expect(media.state().screenSound).toBe(true);
+    await media.stopScreenShare();
+    await media.startScreenShare();
+    expect(media.state().screenSound).toBe(false);
+    media.disconnect();
   });
 });
 
@@ -83,12 +117,13 @@ describe('demo video', () => {
     const stream = { getTracks: () => [track], getVideoTracks: () => [track] };
     const getUserMedia = vi.fn(async () => stream);
     vi.stubGlobal('navigator', { ...navigator, mediaDevices: { getUserMedia } });
+    vi.stubGlobal('MediaStream', class { list: unknown[]; constructor(list: unknown[]) { this.list = list; } getTracks() { return this.list; } });
     const calls = createDemoCalls('u-sn', createDemoChat('u-sn', DEMO_WORKSPACE_ID, seedAccess(() => false)));
     const media = await calls.connect(await calls.startCall('d-ao'));
     await media.setCamera(true);
     expect(getUserMedia).toHaveBeenLastCalledWith(expect.objectContaining({ video: expect.anything() }));
     expect(media.state().cameraOn).toBe(true);
-    expect(media.state().participants.find((p) => p.userId === 'u-sn')?.video).toBe(stream);
+    expect(media.state().participants.find((p) => p.userId === 'u-sn')?.video?.getTracks()).toEqual([track]);
     await media.setCamera(false);
     expect(media.state().cameraOn).toBe(false);
     expect(track.stop).toHaveBeenCalledTimes(1);

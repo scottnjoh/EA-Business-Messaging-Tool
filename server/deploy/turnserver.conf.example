@@ -1,0 +1,33 @@
+# /etc/turnserver.conf: your own call relay (coturn). setup-relay.sh fills in the words in
+# capitals and puts this file in place. Used only when two people's networks can't reach
+# each other directly. docs/CALLS.md
+listening-port=3478
+listening-ip=SERVER-IP
+relay-ip=SERVER-IP
+fingerprint
+no-tls
+no-dtls
+# People get a password that works for 12 hours, made by the EA Meet server from this secret
+# (TURN_SECRET in /etc/ea-meet/env).
+use-auth-secret
+static-auth-secret=RELAY-SECRET
+realm=SERVER-ADDRESS
+# Relayed calls use these ports (UDP). Each person uses about two for everyone they talk to.
+min-port=49160
+max-port=49999
+user-quota=80
+total-quota=800
+# Only calls: no TCP connections to elsewhere, never into private networks or this machine.
+no-tcp-relay
+no-multicast-peers
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+no-cli
+syslog
+# At most 4 Mbit/s for each relayed connection.
+max-bps=500000

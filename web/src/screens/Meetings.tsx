@@ -3,11 +3,16 @@ import { useAuth } from '../lib/auth';
 import { useCalls, useNow } from '../lib/calls';
 import { useChat } from '../lib/chat';
 import { conversationTitle } from '../lib/chatRules';
-import { durationLabel, meetingEnd, meetingIsOn, meetingWhen, useMeetings } from '../lib/meetings';
+import { durationLabel, meetingDay, meetingEnd, meetingIsOn, meetingWhen, useMeetings } from '../lib/meetings';
 import type { Conversation, Meeting, Profile } from '../lib/types';
+import { calendarFile, dateInput, MAX_REPEATS, repeatDates, REPEATS, timeInput, type Repeat } from '../lib/when';
+import { appUrl } from '../lib/appUrl';
+import { GuestLink } from './calls/Guests';
+import { saveText } from '../lib/desktop';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { Modal } from './chat/Groups';
+import { locale } from '../lib/i18n';
 
 const DAY_MS = 864e5;
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -18,12 +23,9 @@ const weekStart = (d: Date) => {
   return new Date(s.getTime() - ((s.getDay() + 6) % 7) * DAY_MS);
 };
 const clock = (iso: string) => {
-  const parts = new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }).split(' ');
+  const parts = new Date(iso).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }).split(' ');
   return { t: parts[0], ap: parts[1] ?? '' };
 };
-const pad = (n: number) => String(n).padStart(2, '0');
-const dateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const timeInput = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 /** Shared bits for the desktop and phone meeting screens. */
 function useMeetingView() {
@@ -65,7 +67,7 @@ export function MeetingsPage({ onStartInstant, onOpenConversation }: { onStartIn
   const upcoming = active.filter((m) => new Date(m.startsAt).getTime() >= day.getTime() + DAY_MS && new Date(m.startsAt).getTime() < day.getTime() + 8 * DAY_MS);
   const selected = v.meetings.meetings.find((m) => m.id === sel) ?? null;
   const isToday = sameDay(day, today);
-  const dayName = day.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const dayName = day.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
     <>
@@ -118,11 +120,11 @@ function MeetingCard({ m, now, onDetails, showDay = false }: { m: Meeting; now: 
   return (
     <div className={`meet ${live ? 'live' : ''}`}>
       <div className="tm">
-        {showDay ? <small>{new Date(m.startsAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric' })}</small> : null}
+        {showDay ? <small>{new Date(m.startsAt).toLocaleDateString(locale, { weekday: 'short', day: 'numeric' })}</small> : null}
         <b>{t}</b><small>{ap}</small>
       </div>
       <div style={{ minWidth: 0 }}>
-        <h5>{m.title}</h5>
+        <h5>{m.title}{m.seriesId ? <> <Icon name="repeat" size={13} /></> : null}</h5>
         <p><Icon name="clock" />{whoLine(m, c, v.meId, v.people)}</p>
         <div className="tags">
           <span><Icon name="phone" />Audio</span>
@@ -153,8 +155,8 @@ function MonthCalendar({ month, setMonth, day, today, meetings, onPick }: {
   // Drop a last row that is entirely next month.
   const shown = cells[35].getMonth() !== month.getMonth() ? cells.slice(0, 35) : cells;
   const busy = new Set(meetings.map((m) => startOfDay(new Date(m.startsAt)).getTime()));
-  const title = month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-  const heads = Array.from({ length: 7 }, (_, i) => new Date(first.getTime() + i * DAY_MS).toLocaleDateString(undefined, { weekday: 'narrow' }));
+  const title = month.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+  const heads = Array.from({ length: 7 }, (_, i) => new Date(first.getTime() + i * DAY_MS).toLocaleDateString(locale, { weekday: 'narrow' }));
   return (
     <>
       <h4>{title}</h4>
@@ -170,7 +172,7 @@ function MonthCalendar({ month, setMonth, day, today, meetings, onPick }: {
             const cls = [d.getMonth() !== month.getMonth() ? 'o' : '', sameDay(d, day) ? 't' : '', busy.has(d.getTime()) ? 'e' : '', sameDay(d, today) ? 'now' : ''].join(' ');
             return (
               <button type="button" key={d.getTime()} className={cls} onClick={() => onPick(d)} aria-pressed={sameDay(d, day)}
-                aria-label={`${d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}${busy.has(d.getTime()) ? ', has meetings' : ''}`}>
+                aria-label={`${d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}${busy.has(d.getTime()) ? ', has meetings' : ''}`}>
                 {d.getDate()}
               </button>
             );
@@ -220,6 +222,9 @@ function MeetingDetails({ m, onClose, onEdit, onOpenChat }: { m: Meeting; onClos
   const organiser = v.people.find((p) => p.id === m.createdBy);
   const past = meetingEnd(m) < now;
   const [confirm, setConfirm] = useState(false);
+  const later = m.seriesId ? v.meetings.meetings.filter((x) => x.seriesId === m.seriesId && !x.cancelledAt && x.startsAt > m.startsAt) : [];
+  /** This meeting, and the later ones of its series, as a file any calendar opens. */
+  const toCalendar = () => void saveText(calendarFile([m, ...later], v.where(m), appUrl()), `${m.title.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'Meeting'}.ics`, 'text/calendar');
   return (
     <aside className="right" aria-label="Meeting details">
       <div className="rh">Meeting details <button type="button" className="icon-btn" onClick={onClose} aria-label="Close details"><Icon name="x" /></button></div>
@@ -227,14 +232,17 @@ function MeetingDetails({ m, onClose, onEdit, onOpenChat }: { m: Meeting; onClos
         <h5 style={{ fontSize: 16, textTransform: 'none', letterSpacing: 0, color: 'var(--ink)' }}>{m.title}</h5>
         <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>{meetingWhen(m.startsAt)} · {durationLabel(m.durationMin)}</p>
         <p className="muted" style={{ fontSize: 13 }}>In {v.where(m)}{organiser ? ` · organised by ${organiser.id === v.meId ? 'you' : organiser.fullName}` : ''}</p>
+        {m.seriesId ? <p className="muted md-series"><Icon name="repeat" size={13} />Repeats · {later.length ? `${later.length} more after this, until ${meetingDay(later[later.length - 1].startsAt)}` : 'this is the last one'}</p> : null}
         {m.cancelledAt ? <p className="form-err" style={{ marginTop: 8 }}>Cancelled</p> : null}
         <div className="md-acts">
           {!m.cancelledAt && !past && c?.allowCalls ? (
             <button type="button" className="btn btn-primary btn-sm" onClick={() => v.join(m)}><Icon name="phone" size={15} />{meetingIsOn(m, now) ? 'Join now' : 'Start early'}</button>
           ) : null}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenChat(m.conversationId)}><Icon name="msg" size={15} />Open chat</button>
+          {!m.cancelledAt && !past ? <button type="button" className="btn btn-ghost btn-sm" onClick={toCalendar}><Icon name="cal" size={15} />Add to calendar</button> : null}
         </div>
       </div>
+      {!m.cancelledAt && !past && c?.allowCalls ? <div className="rsec"><GuestLink key={m.id} target={{ meetingId: m.id }} /></div> : null}
       {m.agenda ? (
         <div className="rsec">
           <h5>Agenda</h5>
@@ -257,9 +265,10 @@ function MeetingDetails({ m, onClose, onEdit, onOpenChat }: { m: Meeting; onClos
         <div className="rsec md-foot">
           {confirm ? (
             <>
-              <span>Cancel this meeting for everyone?</span>
+              <span>{later.length ? 'Cancel for everyone: only this one, or the later ones too?' : 'Cancel this meeting for everyone?'}</span>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirm(false)}>Keep it</button>
-              <button type="button" className="btn btn-danger btn-sm" onClick={() => void v.meetings.cancel(m.id).then((ok) => ok && setConfirm(false))}>Cancel meeting</button>
+              <button type="button" className="btn btn-danger btn-sm" onClick={() => void v.meetings.cancel(m.id).then((ok) => ok && setConfirm(false))}>{later.length ? 'Only this one' : 'Cancel meeting'}</button>
+              {later.length ? <button type="button" className="btn btn-danger btn-sm" onClick={() => void v.meetings.cancelSeries(m.id).then((ok) => ok && setConfirm(false))}>This and {later.length} later</button> : null}
             </>
           ) : (
             <>
@@ -298,8 +307,15 @@ export function ScheduleModal({ meeting, defaultDay, defaultConversation, onClos
   const [time, setTime] = useState(timeInput(start));
   const [duration, setDuration] = useState(meeting?.durationMin ?? 30);
   const [agenda, setAgenda] = useState(meeting?.agenda ?? '');
+  const [how, setHow] = useState<Repeat>('none');
+  const [until, setUntil] = useState(() => dateInput(new Date(start.getFullYear(), start.getMonth() + 3, start.getDate())));
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const dates = useMemo(() => {
+    const first = new Date(`${date}T${time}`);
+    const last = new Date(`${until}T00:00`);
+    return how === 'none' || Number.isNaN(first.getTime()) || Number.isNaN(last.getTime()) ? [] : repeatDates(first, how, last);
+  }, [date, time, until, how]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -308,10 +324,12 @@ export function ScheduleModal({ meeting, defaultDay, defaultConversation, onClos
     if (!rooms.some((r) => r.id === conv)) return setErr('Pick where the meeting happens.');
     if (Number.isNaN(when.getTime())) return setErr('Pick a date and time.');
     if (when.getTime() < Date.now() - 5 * 6e4 && (!meeting || when.toISOString() !== meeting.startsAt)) return setErr('Pick a time in the future.');
+    if (how !== 'none' && dates.length < 2) return setErr('Pick an end date after the second meeting.');
+    if (dates.length > MAX_REPEATS) return setErr(`That is more than ${MAX_REPEATS} meetings. Pick an earlier end date.`);
     setBusy(true);
     v.meetings.clearError();
     const body = { title: title.trim(), agenda: agenda.trim(), startsAt: when.toISOString(), durationMin: duration };
-    const ok = meeting ? await v.meetings.update(meeting.id, body) : !!(await v.meetings.schedule({ ...body, conversationId: conv }));
+    const ok = meeting ? await v.meetings.update(meeting.id, body) : !!(await v.meetings.schedule({ ...body, conversationId: conv, repeat: how === 'none' ? undefined : { starts: dates.map((d) => d.toISOString()), label: REPEATS.find(([k]) => k === how)![1] } }));
     setBusy(false);
     if (ok) onClose();
   };
@@ -355,6 +373,25 @@ export function ScheduleModal({ meeting, defaultDay, defaultConversation, onClos
               </div>
             </div>
           </div>
+          {!meeting ? (
+            <div className="field-row">
+              <div className="field">
+                <label className="flabel" htmlFor="mt-repeat">Repeat</label>
+                <div className="inp">
+                  <select id="mt-repeat" value={how} onChange={(e) => { setHow(e.target.value as Repeat); setErr(''); }}>
+                    {REPEATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                </div>
+              </div>
+              {how !== 'none' ? (
+                <div className="field">
+                  <label className="flabel" htmlFor="mt-until">Until</label>
+                  <div className="inp"><input id="mt-until" type="date" value={until} min={date} onChange={(e) => { setUntil(e.target.value); setErr(''); }} /></div>
+                  <p className="hint">{dates.length > MAX_REPEATS ? `More than ${MAX_REPEATS} meetings` : `${dates.length} meetings`}</p>
+                </div>
+              ) : null}
+            </div>
+          ) : meeting.seriesId ? <p className="hint">This changes only this date, not the others of the series.</p> : null}
           <div className="field">
             <label className="flabel" htmlFor="mt-agenda">Agenda (optional)</label>
             <div className="inp ta"><textarea id="mt-agenda" rows={3} maxLength={2000} value={agenda} onChange={(e) => setAgenda(e.target.value)} placeholder="What should people prepare?" /></div>
@@ -381,7 +418,7 @@ export function MobileMeetings({ onStartInstant, onOpenConversation }: { onStart
   const groups = new Map<string, Meeting[]>();
   for (const m of upcoming) {
     const d = startOfDay(new Date(m.startsAt));
-    const key = sameDay(d, today) ? 'Today' : sameDay(d, new Date(today.getTime() + DAY_MS)) ? 'Tomorrow' : d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+    const key = sameDay(d, today) ? 'Today' : sameDay(d, new Date(today.getTime() + DAY_MS)) ? 'Tomorrow' : d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'short' });
     groups.set(key, [...(groups.get(key) ?? []), m]);
   }
   const selected = v.meetings.meetings.find((m) => m.id === sel) ?? null;

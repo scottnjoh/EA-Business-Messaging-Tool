@@ -1,42 +1,24 @@
-// Database rule tests: runs the migrations in an in-memory Postgres (PGlite) with small
-// stand-ins for Supabase's auth/storage schemas, then checks the security rules.
+// Database rule tests: runs the server's database files (server/db/migrations) in an
+// in-memory Postgres (PGlite), then checks the security rules as different people would
+// meet them. The server runs every request the same way: as the role "ea_user", with the
+// signed-in person's id in app.user_id.
 // Run: npm run test:db
 import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFileSync, readdirSync } from 'node:fs';
-const dir = process.argv[2] ?? new URL('../../supabase/migrations', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
-const db = new PGlite();
+const dir = process.argv[2] ?? new URL('../../server/db/migrations', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+const db = new PGlite({ extensions: { pgcrypto } });
 const q = (s) => db.exec(s);
-// Minimal stand-ins for what Supabase provides.
-await q(`
-create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
-create schema auth; create schema storage; create schema extensions;
-create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
-create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-grant usage on schema auth, public, storage to anon, authenticated, service_role;
-grant execute on function auth.uid() to public;
-create table storage.buckets (id text primary key, name text, public bool, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, metadata jsonb);
-grant select, insert on storage.objects to authenticated;
-alter table storage.objects enable row level security;
-create function storage.foldername(name text) returns text[] language sql as $$ select string_to_array(name, '/') $$;
-create publication supabase_realtime;
-create schema realtime;
-create table realtime.messages (id bigserial primary key, topic text, extension text, payload jsonb);
-create function realtime.topic() returns text language sql stable as $$ select nullif(current_setting('realtime.topic', true), '') $$;
-grant usage on schema realtime to authenticated; grant select, insert on realtime.messages to authenticated; grant usage on sequence realtime.messages_id_seq to authenticated;
-grant execute on function realtime.topic() to public;
-alter table realtime.messages enable row level security;
-`);
 // Modules 1-7 first, tested as they were; module 8 (workspaces) is applied on top of that
 // data further down, the same way it is applied to the live database.
 const files = readdirSync(dir).sort();
-const LATER = (f) => f >= '20261216000008';
+const LATER = (f) => f >= '0008';
 for (const f of files.filter((f) => !LATER(f))) { await q(readFileSync(`${dir}/${f}`, 'utf8')); console.log('applied', f); }
 
 const A = '11111111-1111-1111-1111-111111111111', B = '22222222-2222-2222-2222-222222222222', C = '33333333-3333-3333-3333-333333333333';
-await q(`insert into auth.users (id,email,raw_user_meta_data) values ('${A}','a@x.com','{"full_name":"Ann A"}'),('${B}','b@x.com','{}'),('${C}','c@x.com','{}')`);
+await q(`insert into app.users (id,email,full_name) values ('${A}','a@x.com','Ann A'),('${B}','b@x.com',null),('${C}','c@x.com',null)`);
 const as = async (uid, sql) => {
-  await q(`set role authenticated; select set_config('request.jwt.claim.sub','${uid}',false);`);
+  await q(`set role ea_user; select set_config('app.user_id','${uid}',false);`);
   try { return await db.query(sql); } finally { await q('reset role'); }
 };
 const expectFail = async (label, uid, sql) => { try { await as(uid, sql); console.log('FAIL (allowed):', label); process.exitCode = 1; } catch (e) { console.log('ok blocked:', label, '-', e.message.split('\n')[0]); } };
@@ -70,7 +52,7 @@ await expectFail('create channel directly', A, `insert into public.conversations
 
 // ---------- Module 3: groups ----------
 const D = '44444444-4444-4444-4444-444444444444';
-await q(`insert into auth.users (id,email) values ('${D}','d@x.com')`);
+await q(`insert into app.users (id,email) values ('${D}','d@x.com')`);
 await q(`update public.profiles set role='admin' where id='${D}'`); // D is a workspace admin
 const g = (await as(A, `select public.create_group('Launch Squad', true, array['${B}']::uuid[]) as id`)).rows[0].id;
 await ok('A is group admin, B member', A, `select user_id, role from public.conversation_members where conversation_id='${g}' order by role`);
@@ -112,12 +94,18 @@ await expectFail('blocked type .html', A, `select public.begin_upload('${dm}', '
 await expectFail('over 25 MB', A, `select public.begin_upload('${dm}', 'big.zip', 'application/zip', 26214401)`);
 await expectFail('people cannot mark files ready', A, `update public.files set status='ready' where id='${f1}'`);
 await expectFail('send with pending file', A, `select public.send_message('${dm}', '', null, array['${f1}']::uuid[])`);
-// Storage: only the uploader may put bytes at this file's key, and only while it's pending.
-await expectFail('B uploads to A’s key', B, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${dm}/${f1}', '{"size":1000}')`);
-await expectFail('A uploads to a made-up key', A, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${dm}/other', '{"size":1000}')`);
+// The bytes: the server asks these two functions, as the person, before it takes or serves
+// a file, and records how many bytes it stored (people can't set that themselves).
+const may = async (who, fn, key) => (await as(who, `select public.${fn}('${key}') as ok`)).rows[0].ok;
+const flag = (name, got, want) => { if (got !== want) { console.log(`FAIL  ${name}: got ${got}`); process.exitCode = 1; } else console.log(`ok    ${name}`); };
+const stored = (id, bytes) => q(`update public.files set stored_size = ${bytes} where id = '${id}'`); // what the server does after an upload
+flag('B may not upload to A’s key', await may(B, 'can_upload_file', `${dm}/${f1}`), false);
+flag('A may not upload to a made-up key', await may(A, 'can_upload_file', `${dm}/other`), false);
+flag('A may upload own pending file', await may(A, 'can_upload_file', `${dm}/${f1}`), true);
 await expectFail('finish before upload', A, `select public.finish_upload('${f1}')`);
-await ok('A uploads the bytes', A, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${dm}/${f1}', '{"size":1000}') returning name`);
-await ok('B cannot read pending bytes (0)', B, `select count(*) from storage.objects where name='${dm}/${f1}'`);
+await expectFail('people cannot say how much was stored', A, `update public.files set stored_size = 1000 where id='${f1}'`);
+await stored(f1, 1000);
+flag('B may not read pending bytes', await may(B, 'can_read_file', `${dm}/${f1}`), false);
 await expectFail('B finishes A’s upload', B, `select public.finish_upload('${f1}')`);
 await ok('A finishes: size matches', A, `select public.finish_upload('${f1}')`);
 await expectFail('B sends A’s file', B, `select public.send_message('${dm}', 'mine now', null, array['${f1}']::uuid[])`);
@@ -125,10 +113,11 @@ const fm = (await as(A, `select public.send_message('${dm}', '', null, array['${
 await ok('files-only message', B, `select file_count, body from public.messages where id='${fm}'`);
 await ok('B sees the shared file', B, `select name from public.files where message_id='${fm}'`);
 await ok('C cannot see it (0)', C, `select count(*) from public.files where id='${f1}'`);
-await ok('B can read the bytes (1)', B, `select count(*) from storage.objects where name='${dm}/${f1}'`);
-await ok('C cannot read the bytes (0)', C, `select count(*) from storage.objects where name='${dm}/${f1}'`);
+flag('B may read the bytes', await may(B, 'can_read_file', `${dm}/${f1}`), true);
+flag('C may not read the bytes', await may(C, 'can_read_file', `${dm}/${f1}`), false);
+flag('a finished file can’t be uploaded again', await may(A, 'can_upload_file', `${dm}/${f1}`), false);
 const f2 = (await as(A, `select public.begin_upload('${dm}', 'short.pdf', 'application/pdf', 500) as id`)).rows[0].id;
-await ok('A uploads fewer bytes than declared', A, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${dm}/${f2}', '{"size":12}') returning name`);
+await stored(f2, 12); // fewer bytes arrived than declared
 await expectFail('size mismatch is refused', A, `select public.finish_upload('${f2}')`);
 await expectFail('empty message without files', A, `select public.send_message('${dm}', '  ')`);
 await expectFail('set file_count directly', A, `insert into public.messages (conversation_id, body, file_count) values ('${dm}', '', 1)`);
@@ -215,7 +204,7 @@ await ok('C (not in W2) is not added to its group', B, `select user_id from publ
 await expectFail('C joins a W2 public group', C, `select public.join_conversation('${gW2}')`);
 await ok('B does not see C’s profile through W2 only... but shares W1 (1)', B, `select count(*) from public.profiles where id='${C}'`);
 const E = '55555555-5555-5555-5555-555555555555';
-await q(`insert into auth.users (id,email) values ('${E}','e@x.com')`);
+await q(`insert into app.users (id,email) values ('${E}','e@x.com')`);
 await ok('new account E is in no workspace and sees only itself', E, `select count(*) from public.profiles`);
 await ok('E sees no conversations (0)', E, `select count(*) from public.conversations`);
 await ok('D adds E to W2', D, `select public.add_workspace_member('${W2}', 'e@x.com')`);
@@ -223,12 +212,14 @@ await ok('E now sees W2 people only (B, D, E)', E, `select email from public.pro
 await expectFail('B (member) makes self admin', B, `select public.set_workspace_role('${W2}', '${B}', 'admin')`);
 await ok('D makes B a W2 admin', D, `select public.set_workspace_role('${W2}', '${B}', 'admin')`);
 await ok('B renames W2', B, `select public.update_workspace('${W2}', 'EA Ghana')`);
-await ok('B sets a logo', B, `select public.update_workspace('${W2}', null, 'https://x.supabase.co/storage/v1/object/public/avatars/workspaces/${W2}/logo.png')`);
+await ok('B sets a logo', B, `select public.update_workspace('${W2}', null, 'https://meet.example.com/api/media/avatars/workspaces/${W2}/logo.png')`);
 await expectFail('logo must be https', B, `select public.update_workspace('${W2}', null, 'javascript:alert(1)')`);
 await expectFail('E (member) renames W2', E, `select public.update_workspace('${W2}', 'Mine')`);
-await ok('B uploads a W2 logo file', B, `insert into storage.objects (bucket_id, name) values ('avatars', 'workspaces/${W2}/logo-1.png')`);
-await expectFail('E uploads a W2 logo file', E, `insert into storage.objects (bucket_id, name) values ('avatars', 'workspaces/${W2}/logo-2.png')`);
-await expectFail('A uploads a W2 logo file', A, `insert into storage.objects (bucket_id, name) values ('avatars', 'workspaces/${W2}/logo-3.png')`);
+// The server takes a logo picture only from people this function says yes to.
+const wsAdmin = async (who) => (await as(who, `select public.is_ws_admin('${W2}') as ok`)).rows[0].ok;
+flag('B (W2 admin) may upload a W2 logo', await wsAdmin(B), true);
+flag('E (member) may not', await wsAdmin(E), false);
+flag('A (not in W2) may not', await wsAdmin(A), false);
 await ok('B removes E from W2', B, `select public.remove_workspace_member('${W2}', '${E}')`);
 await ok('E sees nothing again (0)', E, `select count(*) from public.conversations`);
 await ok('D steps down; B is still admin', D, `select public.set_workspace_role('${W2}', '${D}', 'member')`);
@@ -252,7 +243,7 @@ await ok('E can see the reopened DM (1)', E, `select count(*) from public.conver
 const genW2 = (await as(B, `select id from public.conversations where workspace_id='${W2}' and name='general'`)).rows[0].id;
 const upload = async (who, name) => {
   const id = (await as(who, `select public.begin_upload('${genW2}', '${name}', 'application/pdf', 100) as id`)).rows[0].id;
-  await as(who, `insert into storage.objects (bucket_id, name, metadata) values ('files', '${genW2}/${id}', '{"size":100}')`);
+  await stored(id, 100);
   await as(who, `select public.finish_upload('${id}')`);
   await as(who, `select public.send_message('${genW2}', '', null, array['${id}']::uuid[])`);
   return id;
@@ -267,12 +258,12 @@ await expectFail('E (member) deletes B’s file', E, `select public.delete_file(
 const fE = await upload(E, 'plan.pdf');
 await ok('B (admin) deletes E’s file', B, `select public.delete_file('${fE}')`);
 await ok('nobody sees the deleted file (0)', E, `select count(*) from public.files where id='${fE}'`);
-await ok('its bytes can’t be read (0)', E, `select count(*) from storage.objects where name='${genW2}/${fE}'`);
+flag('its bytes can’t be read', await may(E, 'can_read_file', `${genW2}/${fE}`), false);
 await ok('E deletes own file', E, `select public.delete_file('${await upload(E, 'mine.pdf')}')`);
 const mE2 = (await as(E, `select public.send_message('${genW2}', 'oops', null, '{}'::uuid[]) as id`)).rows[0].id;
 await ok('E deletes own message', E, `select public.delete_message('${mE2}')`);
 
-// ---------- Direct calls: who may use a call's Realtime channel ----------
+// ---------- Direct calls: who may use a call's signalling room ----------
 const gcall = (await as(B, `select public.start_call('${genW2}') as id`)).rows[0].id;
 const canJoin = async (who, topic) => (await as(who, `select public.can_join_call_channel('${topic}') as ok`)).rows[0].ok;
 const check = (name, got, want) => { if (got !== want) { console.log(`FAIL  ${name}: got ${got}`); process.exitCode = 1; } else console.log(`ok    ${name}`); };
@@ -280,13 +271,6 @@ check('E (member) may join the call channel', await canJoin(E, `call:${gcall}`),
 check('C (not in the workspace) may not', await canJoin(C, `call:${gcall}`), false);
 check('a made-up topic is refused', await canJoin(E, 'call:not-a-call'), false);
 check('another topic is refused', await canJoin(E, `chat:${genW2}`), false);
-// The policy itself, as Realtime checks it.
-const viaPolicy = async (who, topic) => {
-  await db.exec(`set realtime.topic = '${topic}'`);
-  try { await as(who, `insert into realtime.messages (topic, extension) values ('${topic}', 'broadcast')`); return true; } catch (e) { console.log('      (' + e.message.split('\n')[0] + ')'); return false; } finally { await db.exec(`reset realtime.topic`); }
-};
-check('E can send on the channel', await viaPolicy(E, `call:${gcall}`), true);
-check('C cannot send on the channel', await viaPolicy(C, `call:${gcall}`), false);
 await ok('relay list is readable and empty', E, `select public.call_ice_servers()`);
 await expectFail('members cannot read relay passwords directly', E, `select * from public.call_ice_servers`);
 
@@ -305,14 +289,14 @@ await ok('C (not a member) hides nothing (0)', C, `select public.hide_calls(arra
 
 // ---------- #ea-meet-updates ----------
 await expectFail('members cannot post app updates', E, `select public.post_app_update('fake news', 'x1')`);
-await q(`set role service_role`);
+await q('reset role'); // the server itself, not a person
 const welcome = (await db.query(`select count(*)::int as n from public.messages m join public.conversations c on c.id = m.conversation_id where c.name = 'ea-meet-updates' and m.body like '%Welcome%'`)).rows[0].n;
 const n1 = (await db.query(`select public.post_app_update('New: calls fixed', 'abc123') as n`)).rows[0].n;
 const n2 = (await db.query(`select public.post_app_update('New: calls fixed', 'abc123') as n`)).rows[0].n;
 const nws = (await db.query(`select count(*)::int as n from public.workspaces`)).rows[0].n;
 await q('reset role');
 check('running the migration made the channel with a welcome post', welcome > 0, true);
-check('server key posts an update to every workspace', n1 === nws, true);
+check('the server posts an update to every workspace', n1 === nws, true);
 check('the same update is not posted twice', n2, 0);
 await ok('E sees the update in an admins-only channel', E, `select c.posting, m.body from public.messages m join public.conversations c on c.id = m.conversation_id where c.name = 'ea-meet-updates' and m.body = 'New: calls fixed'`);
 await expectFail('E (member) cannot post in it', E, `insert into public.messages (conversation_id, body) select c.id, 'hi' from public.conversations c join public.conversation_members cm on cm.conversation_id = c.id and cm.user_id = '${E}' where c.name = 'ea-meet-updates'`);

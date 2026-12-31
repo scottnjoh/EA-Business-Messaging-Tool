@@ -2,13 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { FileViewer } from './FileViewer';
 import { useAuth } from '../../lib/auth';
 import { useChat } from '../../lib/chat';
-import { conversationTitle, dayLabel, timeLabel } from '../../lib/chatRules';
+import { saveWithDialog } from '../../lib/desktop';
+import { conversationTitle, daysAgo, timeLabel } from '../../lib/chatRules';
 import {
-  MAX_FILES_PER_MESSAGE, STORAGE_QUOTA_BYTES, fileBadge, fileProblem, formatBytes, isImage, type FileGroup,
+  MAX_FILES_PER_MESSAGE, STORAGE_QUOTA_BYTES, fileBadge, fileProblem, formatBytes, isImage, noLimit, type FileGroup,
 } from '../../lib/files';
 import type { Conversation, FileMeta } from '../../lib/types';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
+import { locale } from '../../lib/i18n';
 
 // ---------------------------------------------------------------- shared pieces
 
@@ -51,6 +53,8 @@ export function useDownload() {
     async (f: FileMeta) => {
       try {
         const url = await chat.fileUrl(f.id, false);
+        // Desktop app: the Windows "Save as" dialog. Browsers download as usual.
+        if (await saveWithDialog(url, f.name)) return;
         const a = document.createElement('a');
         a.href = url;
         a.download = f.name;
@@ -68,10 +72,10 @@ export function useDownload() {
 
 /** "Today, 9:12" style. */
 export function fileWhen(iso: string): string {
-  const day = dayLabel(iso);
-  if (day === 'Today') return `Today, ${timeLabel(iso)}`;
-  if (day === 'Yesterday') return 'Yesterday';
-  return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+  const ago = daysAgo(iso);
+  if (ago === 0) return `Today, ${timeLabel(iso)}`;
+  if (ago === 1) return 'Yesterday';
+  return new Date(iso).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /** Where a file was shared, as the sidebar names it. */
@@ -288,7 +292,7 @@ export function SharedFiles({ c }: { c: Conversation }) {
 
 type Tab = 'all' | 'docs' | 'images' | 'audio' | 'shared' | 'starred';
 const TABS: [Tab, string][] = [['all', 'All files'], ['docs', 'Documents'], ['images', 'Images'], ['audio', 'Audio'], ['shared', 'Shared with me'], ['starred', 'Starred']];
-const GROUP_COLORS: Record<FileGroup, string> = { docs: '#F26B4A', images: '#FF9270', audio: '#E9A23B', other: '#FFEED0' };
+const GROUP_COLORS: Record<FileGroup, string> = { docs: '#D9594C', images: '#E8877C', audio: '#E9A23B', other: '#F5F3EF' };
 
 /** Starred files are a personal list kept on this device. */
 function useStars(userId: string) {
@@ -520,12 +524,15 @@ function Access({ f }: { f: FileMeta }) {
 
 function Storage({ used, byGroup, className, style, label }: { used: number; byGroup(g: FileGroup): FileMeta[]; className: string; style?: CSSProperties; label: string }) {
   const sum = (g: FileGroup) => byGroup(g).reduce((n, f) => n + f.size, 0);
-  const pct = (n: number) => `${Math.min(100, (n / STORAGE_QUOTA_BYTES) * 100).toFixed(2)}%`;
+  const { workspace } = useAuth();
+  const quota = workspace?.company?.storageGb ? workspace.company.storageGb * 1024 ** 3 : STORAGE_QUOTA_BYTES;
+  const free = noLimit(workspace?.company);
+  const pct = (n: number) => `${Math.min(100, (n / (free ? Math.max(used, 1) : quota)) * 100).toFixed(2)}%`; // no limit: the bar shows the kinds of files
   return (
     <div className={className} style={style}>
       <small>{label}</small>
-      <div><b>{formatBytes(used)}</b> <small>of {formatBytes(STORAGE_QUOTA_BYTES)}</small></div>
-      <div className="sbar" role="img" aria-label={`${formatBytes(used)} of ${formatBytes(STORAGE_QUOTA_BYTES)} used`}>
+      <div><b>{formatBytes(used)}</b> <small>{free ? 'no limit' : <>of {formatBytes(quota)}</>}</small></div>
+      <div className="sbar" role="img" aria-label={free ? `${formatBytes(used)} used, no limit` : `${formatBytes(used)} of ${formatBytes(quota)} used`}>
         {(['docs', 'images', 'audio', 'other'] as FileGroup[]).map((g) => {
           const n = sum(g);
           return n ? <i key={g} style={{ width: `max(${pct(n)}, 4px)`, background: GROUP_COLORS[g] }} /> : null;

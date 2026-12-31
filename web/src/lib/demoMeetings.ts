@@ -18,7 +18,7 @@ function seeded(): Meeting[] {
   day.setHours(0, 0, 0, 0);
   const at = (h: number, m: number, d = 0) => new Date(day.getTime() + d * 864e5 + (h * 60 + m) * 6e4).toISOString();
   const m = (id: string, conversationId: string, title: string, startsAt: string, durationMin: number, createdBy: string, agenda = ''): Meeting => ({
-    id, conversationId, title, agenda, startsAt, durationMin, createdBy, cancelledAt: null,
+    id, conversationId, title, agenda, startsAt, durationMin, createdBy, cancelledAt: null, seriesId: null,
   });
   return [
     m('mt-huddle', 'c-launch', 'Daily launch huddle', at(9, 30), 30, 'u-ao', 'Blockers, today’s assets, launch checklist.'),
@@ -62,7 +62,7 @@ export function createDemoMeetings(userId: string, chat: ChatApi): MeetingApi {
     if (!c) throw new Error('Not a member');
     return c;
   };
-  const check = (m: Omit<NewMeeting, 'conversationId'>) => {
+  const check = (m: Pick<NewMeeting, 'title' | 'durationMin' | 'agenda'>) => {
     if (!m.title.trim() || m.title.trim().length > 120) throw new Error('Give the meeting a title (up to 120 characters).');
     if (m.durationMin < 5 || m.durationMin > 480) throw new Error('Meetings last 5 minutes to 8 hours.');
     if (m.agenda.length > 2000) throw new Error('The agenda is too long.');
@@ -92,13 +92,17 @@ export function createDemoMeetings(userId: string, chat: ChatApi): MeetingApi {
       const c = await conv(m.conversationId);
       if (!c.allowCalls) throw new Error('Calls are turned off here');
       check(m);
-      if (new Date(m.startsAt).getTime() < Date.now() - 5 * 6e4) throw new Error('Pick a time in the future');
+      const { repeat, ...one } = m;
+      const starts = repeat?.starts ?? [m.startsAt];
+      if (starts.length < 1 || starts.length > 60) throw new Error('A meeting can repeat up to 60 times.');
+      if (starts.some((t) => new Date(t).getTime() < Date.now() - 5 * 6e4)) throw new Error('Pick a time in the future');
       const s = load();
-      const id = `mt-${uid()}`;
-      s.created.push({ ...m, title: m.title.trim(), id, createdBy: userId, cancelledAt: null });
+      const seriesId = starts.length > 1 ? `ms-${uid()}` : null;
+      const made = starts.map((startsAt) => ({ ...one, startsAt, title: m.title.trim(), id: `mt-${uid()}`, createdBy: userId, cancelledAt: null, seriesId }));
+      s.created.push(...made);
       save(s);
       emit();
-      return id;
+      return made[0].id;
     },
     async update(id, m) {
       const cur = await editable(id);
@@ -109,6 +113,12 @@ export function createDemoMeetings(userId: string, chat: ChatApi): MeetingApi {
     async cancel(id) {
       await editable(id);
       patch(id, { cancelledAt: new Date().toISOString() });
+    },
+    async cancelSeries(id) {
+      const m = await editable(id);
+      for (const x of all()) {
+        if (!x.cancelledAt && (x.id === id || (m.seriesId && x.seriesId === m.seriesId && x.startsAt >= m.startsAt))) patch(x.id, { cancelledAt: new Date().toISOString() });
+      }
     },
     subscribe(onChange) {
       subs.add(onChange);

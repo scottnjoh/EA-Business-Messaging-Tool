@@ -1,0 +1,11 @@
+# /etc/systemd/system/ea-meet-backup.timer
+# Every night at 02:17 (server time). If the machine was off then, it runs at the next start.
+[Unit]
+Description=EA Meet nightly backup
+
+[Timer]
+OnCalendar=*-*-* 02:17:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

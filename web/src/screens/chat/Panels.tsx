@@ -29,7 +29,7 @@ export function ThreadPanel({ c }: { c: Conversation }) {
         <div className="day"><span>{replies.length} {replies.length === 1 ? 'reply' : 'replies'}</span></div>
         {replies.map((r) => <MessageItem key={r.id} m={r} inThread />)}
       </div>
-      <Composer compact autoFocus placeholder="Reply in thread…" onSend={(t) => chat.send(t, parent.id)} onTyping={chat.notifyTyping} />
+      <Composer key={parent.id} draftOf={`${c.id}#${parent.id}`} compact autoFocus placeholder="Reply in thread…" onSend={(t) => chat.send(t, parent.id)} onTyping={chat.notifyTyping} />
     </aside>
   );
 }

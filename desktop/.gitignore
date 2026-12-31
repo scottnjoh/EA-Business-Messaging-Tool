@@ -1,3 +1,8 @@
 node_modules/
 src-tauri/target/
 src-tauri/gen/
+# Written by the build workflow (this build's version and update address).
+build.conf.json
+# The update signing key must never be committed. It lives in GitHub Secrets.
+*.key
+*.key.pub

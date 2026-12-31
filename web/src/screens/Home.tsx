@@ -10,6 +10,7 @@ import type { Conversation } from '../lib/types';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import { FileIcon } from './chat/Files';
+import { locale } from '../lib/i18n';
 
 function greeting(h: number) {
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -55,7 +56,7 @@ export function HomePage({ onOpenConversation, onTab, onNewGroup, onStartCall, o
         <div>
           <h2><Icon name="home" size={20} />{greeting(today.getHours())}, {me?.fullName.split(' ')[0]}</h2>
           <div className="sub">
-            {today.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} · {totalUnread ? `${plural(totalUnread, 'unread message')}` : 'All caught up'} · {upNext.length ? plural(upNext.length, 'meeting') + ' left today' : 'No more meetings today'}
+            {today.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })} · {totalUnread ? `${plural(totalUnread, 'unread message')}` : 'All caught up'} · {upNext.length ? plural(upNext.length, 'meeting') + ' left today' : 'No more meetings today'}
           </div>
         </div>
         <div className="sp" />
@@ -89,7 +90,7 @@ export function HomePage({ onOpenConversation, onTab, onNewGroup, onStartCall, o
             const cv = conv(m.conversationId);
             return (
               <div className={`hrow ${on ? 'on' : ''}`} key={m.id}>
-                <span className="htime">{new Date(m.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
+                <span className="htime">{new Date(m.startsAt).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}</span>
                 <span className="hmain"><b>{m.title}</b><small>{durationLabel(m.durationMin)}{cv ? ` · ${title(cv)}` : ''}</small></span>
                 {on ? <button type="button" className="btn btn-primary btn-sm" onClick={() => join(m.conversationId)}>Join</button> : null}
               </div>
@@ -143,7 +144,7 @@ export function HomePage({ onOpenConversation, onTab, onNewGroup, onStartCall, o
   );
 }
 
-const KIND_ICON = { mention: 'at', missed: 'phoneoff', meeting: 'cal' } as const;
+const KIND_ICON = { mention: 'at', missed: 'phoneoff', meeting: 'cal', reminder: 'bookmark' } as const;
 
 /** NEW: the rail's bell. Mentions, missed calls and meetings about to start. */
 export function NotificationsPopover({ onClose, onOpenConversation, onTab }: { onClose(): void; onOpenConversation(id: string, messageId?: string): void; onTab(t: 'meet'): void }) {
@@ -184,7 +185,7 @@ export function NotificationsPopover({ onClose, onOpenConversation, onTab }: { o
               <span className="np-t">{i.kind === 'meeting' ? <Icon name="cal" size={14} /> : listTime(i.at)}</span>
             </button>
           );
-        }) : <p className="hempty" style={{ padding: 16 }}>Nothing new. Mentions, missed calls and meetings about to start show here.</p>}
+        }) : <p className="hempty" style={{ padding: 16 }}>Nothing new. Mentions, missed calls, reminders and meetings about to start show here.</p>}
       </div>
     </div>
   );

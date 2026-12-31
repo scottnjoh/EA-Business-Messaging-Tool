@@ -1,0 +1,14 @@
+# /etc/systemd/system/ea-meet-update.service
+# Started by ea-meet-update.timer. Turn it on with: auto-update.sh on
+[Unit]
+Description=EA Meet automatic update
+After=network-online.target ea-meet.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ea-meet/server/deploy/auto-update.sh run
+TimeoutStartSec=30min
+# Building the web app gives way to people using EA Meet.
+Nice=15
+IOSchedulingClass=idle

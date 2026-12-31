@@ -1,0 +1,427 @@
+{
+ "chapters": [
+  {
+   "id": "around",
+   "icon": "home",
+   "title": "Find your way around",
+   "intro": "EA Meet has one place for your messages, calls, files and meetings. Everything starts from the menu on the left, or at the bottom of the screen on a phone.",
+   "parts": [
+    {
+     "title": "On a computer",
+     "pic": "around",
+     "alt": "The main screen of EA Meet with eight numbers",
+     "steps": [
+      "**Search** finds messages, people and files. You can also press Ctrl+K.",
+      "**The menu**: Home, Chat, Calls, Files and Meetings.",
+      "**Your chats**: channels, groups and direct messages. A red number shows how many messages you haven’t read.",
+      "**The conversation** you opened.",
+      "**Where you write.**",
+      "**The bell** shows what happened while you were away.",
+      "**This manual**, with the button **Report a problem**.",
+      "**Settings**: your profile, alerts, microphone, language and more."
+     ]
+    },
+    {
+     "title": "On a phone",
+     "pic": "phone-chats",
+     "phone": true,
+     "alt": "The list of chats on a phone",
+     "points": [
+      "**Chats** lists all your conversations, with the newest first.",
+      "The magnifying glass at the top searches everything.",
+      "The red pencil starts a new group or opens a channel.",
+      "**Profile**, at the bottom right, opens your status, the settings and this manual."
+     ]
+    }
+   ],
+   "tip": "To change the language of EA Meet, open **Settings → Appearance → Language**."
+  },
+  {
+   "id": "messages",
+   "icon": "msg",
+   "title": "Send messages",
+   "intro": "Click a person, a group or a channel, write at the bottom and press **Enter**. If you go to another chat before sending, what you typed waits there as a draft, and a small pen marks the chat.",
+   "parts": [
+    {
+     "title": "Where you write",
+     "pic": "write",
+     "alt": "The writing box with five numbers",
+     "steps": [
+      "Attach a file.",
+      "Mention someone with **@**. They get an alert.",
+      "Add an emoji.",
+      "Choose when the message goes out, for example tomorrow morning.",
+      "Send."
+     ]
+    },
+    {
+     "title": "Do something with a message",
+     "pic": "message",
+     "alt": "The menu of a message",
+     "steps": [
+      "React with an emoji.",
+      "Reply in a thread, so that the answers stay together.",
+      "Open the menu: copy, forward, save for later, set a reminder, edit or delete."
+     ]
+    },
+    {
+     "title": "On a phone",
+     "pic": "phone-chat",
+     "phone": true,
+     "alt": "A conversation on a phone",
+     "points": [
+      "Press and hold a message to open the same menu.",
+      "The arrow at the top left goes back to your chats."
+     ]
+    }
+   ],
+   "tip": "You can edit and delete your own messages. Workspace admins can delete any message."
+  },
+  {
+   "id": "groups",
+   "icon": "users",
+   "title": "Groups and channels",
+   "intro": "A **group** is for a few people working on something together. A **channel** is for a subject, such as invoices, and everyone in the workspace can find it unless it’s private.",
+   "parts": [
+    {
+     "title": "Create a group",
+     "pic": "group",
+     "alt": "The window that creates a group",
+     "steps": [
+      "Press **New group**.",
+      "Give it a name.",
+      "Choose **Private** or **Public**.",
+      "Tick the people to add.",
+      "Press **Create group**."
+     ]
+    },
+    {
+     "title": "Channels",
+     "points": [
+      "Press **+** next to **Channels** to see all channels, join one or create one.",
+      "The three dots at the top of a conversation open its details: members, files and the button to mute it."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "files",
+   "icon": "folder",
+   "title": "Share and find files",
+   "intro": "Every file you share stays in its conversation and also appears in **Files**. You only see files from conversations you belong to.",
+   "parts": [
+    {
+     "title": "Files",
+     "pic": "files",
+     "alt": "The Files page",
+     "points": [
+      "**To share**, drag a file into a conversation, or press the paper clip. A file can be up to 25 MB.",
+      "**To look at it**, click it. Pictures, PDF, Word and Excel files open inside EA Meet.",
+      "**To find one**, open **Files** and search by its name, or choose a type such as documents or images."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "calls",
+   "icon": "phone",
+   "title": "Make and answer calls",
+   "intro": "You can call one person, a group or a channel, with sound only or with video.",
+   "parts": [
+    {
+     "title": "Start a call",
+     "pic": "start",
+     "alt": "The window that starts a call",
+     "steps": [
+      "Press **Start call**.",
+      "Choose a person, a group or a channel. The call starts at once.",
+      "The first time, your browser asks to use your microphone. Press **Allow**."
+     ]
+    },
+    {
+     "title": "During the call",
+     "pic": "call",
+     "alt": "A call with its ten buttons numbered",
+     "steps": [
+      "Turn your microphone off or on.",
+      "Turn your camera on. Calls start without video.",
+      "Turn the sound of the call off or on.",
+      "Show your screen.",
+      "Raise your hand, to ask to speak.",
+      "Send a reaction.",
+      "Add someone, or invite a guest with a link.",
+      "Take notes that only you can see.",
+      "Open the chat of the call.",
+      "Leave the call."
+     ]
+    },
+    {
+     "title": "Record a call",
+     "pic": "record",
+     "alt": "A call that is being recorded",
+     "steps": [
+      "Press **Record**, then **Start recording**. To end it, press **Stop recording**.",
+      "Everyone in the call sees that it is being recorded, and by whom."
+     ],
+     "points": [
+      "EA Meet records the sound, not the video or a shared screen.",
+      "When you stop, or when you leave the call, the recording is saved in the chat of the call. Its members can listen to it there, or on the **Files** page.",
+      "Keep EA Meet open until it says that the recording is saved.",
+      "Guests can’t record. Before you record people from outside your company, tell them."
+     ]
+    },
+    {
+     "title": "Answer",
+     "pic": "phone-calls",
+     "phone": true,
+     "alt": "The Calls page on a phone",
+     "points": [
+      "When someone calls, press **Accept** or **Decline**.",
+      "**Calls** shows the calls going on and the ones you missed. The phone icon calls back.",
+      "On a computer, a small window keeps the call visible when you use another program.",
+      "On an Android phone, press the small-window button (the arrow leaving a square) before you switch to another app: the call stays in sight in a small picture. On an iPhone, open EA Meet in Safari for a call during which you need other apps: from the home screen, an iPhone turns your microphone off as soon as you leave EA Meet."
+     ]
+    }
+   ],
+   "tip": "If the sound breaks up, turn off the cameras. Sound needs very little internet, video needs much more."
+  },
+  {
+   "id": "guests",
+   "icon": "link",
+   "title": "Invite a client to a call",
+   "intro": "Someone without an EA Meet account can join a call from a link, on a phone or a computer. They have nothing to install, and they can’t see your chats or files.",
+   "parts": [
+    {
+     "title": "Send the link",
+     "pic": "guest",
+     "alt": "The window with the guest link",
+     "steps": [
+      "Start the call.",
+      "Press **Add people**, then **Copy guest link**.",
+      "Paste the link into WhatsApp or an email."
+     ]
+    },
+    {
+     "title": "Let the person in",
+     "pic": "letin",
+     "alt": "A guest asks to join the call",
+     "steps": [
+      "Your guest opens the link, types a name and presses **Ask to join**.",
+      "You see their name at the top right. Press **Let in**.",
+      "Only let in people you’re expecting."
+     ]
+    }
+   ],
+   "tip": "The link stops working when the call ends. For a planned meeting, copy the link from the meeting’s details instead."
+  },
+  {
+   "id": "share",
+   "icon": "share",
+   "title": "Show your screen",
+   "intro": "Everyone in the call sees what you show: a document, a spreadsheet or your whole screen.",
+   "parts": [
+    {
+     "pic": "share",
+     "alt": "A shared screen in a call",
+     "steps": [
+      "In a call, press **Share screen**.",
+      "Choose one window, or the whole screen.",
+      "Press **Stop sharing** when you’re done."
+     ],
+     "points": [
+      "**Include sound** lets the others hear a video you play. It’s off at first.",
+      "Phones can watch a shared screen, but can’t share their own."
+     ]
+    }
+   ],
+   "tip": "Share one window rather than the whole screen. The others then won’t see your messages or other documents."
+  },
+  {
+   "id": "meetings",
+   "icon": "cal",
+   "title": "Plan meetings",
+   "intro": "A meeting invites everyone in a conversation, and EA Meet reminds them before it starts.",
+   "parts": [
+    {
+     "title": "Schedule a meeting",
+     "pic": "schedule",
+     "alt": "The window that schedules a meeting",
+     "steps": [
+      "Open **Meetings** and press **Schedule**.",
+      "Write a title, and choose the conversation whose members you invite.",
+      "Choose the date, the time and the length. A meeting can repeat.",
+      "Press **Schedule**."
+     ]
+    },
+    {
+     "title": "Join",
+     "pic": "meetings",
+     "alt": "The Meetings page",
+     "points": [
+      "**Join now** appears when the meeting starts.",
+      "**Details** shows who is invited, the guest link and the button to change or cancel the meeting."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "alerts",
+   "icon": "bell",
+   "title": "Alerts and sounds",
+   "intro": "EA Meet can alert you about messages and calls while you do something else.",
+   "parts": [
+    {
+     "title": "Choose what alerts you",
+     "pic": "alerts",
+     "alt": "The notification settings",
+     "steps": [
+      "Open **Settings → Notifications**.",
+      "Choose every message, only direct messages and mentions, or nothing.",
+      "Turn the sounds on or off."
+     ]
+    },
+    {
+     "title": "On a phone",
+     "points": [
+      "First put EA Meet on your home screen (next chapter).",
+      "Open it from there, then **Settings → Notifications**, and turn on phone alerts. Messages and calls then show on the lock screen."
+     ]
+    }
+   ],
+   "tip": "Nothing arrives? Check that your browser or phone allows notifications from EA Meet, and that the chat isn’t muted."
+  },
+  {
+   "id": "install",
+   "icon": "download",
+   "title": "Install and update EA Meet",
+   "intro": "EA Meet works in any browser. Installed, it opens with one tap and rings more reliably.",
+   "parts": [
+    {
+     "title": "iPhone",
+     "steps": [
+      "Open EA Meet in **Safari**.",
+      "Tap the **Share** button, a square with an arrow.",
+      "Choose **Add to Home Screen**, then **Add**."
+     ]
+    },
+    {
+     "title": "Android",
+     "steps": [
+      "Open EA Meet in **Chrome**.",
+      "Tap the menu **⋮**.",
+      "Choose **Install app** or **Add to Home screen**."
+     ]
+    },
+    {
+     "title": "Windows",
+     "steps": [
+      "Open **Settings → Get the app** and download EA Meet.",
+      "Open the file. If Windows shows a blue warning, click **More info**, then **Run anyway**.",
+      "EA Meet stays next to the clock, so calls ring even when its window is closed."
+     ]
+    },
+    {
+     "title": "Updates",
+     "points": [
+      "When a new version is ready, a small card says what changed. Press **Update now**: it takes a few seconds, and you stay signed in.",
+      "To reload EA Meet yourself: press **F5** in a browser. On a phone, close the app and open it again. In the Windows app, open **Settings → Get the app**."
+     ]
+    }
+   ]
+  },
+  {
+   "id": "account",
+   "icon": "shield",
+   "title": "Your account and password",
+   "intro": "Your profile helps your colleagues to recognise you. A good password and two-step sign-in keep others out.",
+   "parts": [
+    {
+     "title": "Your profile",
+     "pic": "phone-profile",
+     "phone": true,
+     "alt": "The profile page on a phone",
+     "points": [
+      "On a computer, click your name at the bottom left. On a phone, tap **Profile**.",
+      "Press **Edit profile** to change your name, photo or job.",
+      "Your status can be **Active** or **Away**."
+     ]
+    },
+    {
+     "title": "Password and two-step sign-in",
+     "pic": "security",
+     "alt": "The privacy and security settings",
+     "steps": [
+      "Open **Settings → Privacy and security**.",
+      "Change your password there. A new one needs at least 8 characters, with a capital letter, a small letter and a number. The page shows how strong it is: longer is stronger.",
+      "Next to **Two-step sign-in**, press **Turn on**, and follow the steps with your phone. Keep the recovery codes somewhere safe.",
+      "Lost a phone or a laptop? Press **Sign out everywhere**."
+     ]
+    }
+   ],
+   "tip": "Forgot your password, or never chose one? On the sign-in page, press **Forgot password?** or **Set your password**, and EA Meet emails you a link to choose it."
+  },
+  {
+   "id": "admins",
+   "icon": "userplus",
+   "title": "For admins: add people",
+   "intro": "Workspace admins invite colleagues, choose who else is an admin and remove people who leave.",
+   "parts": [
+    {
+     "pic": "people",
+     "alt": "The workspace settings with the members",
+     "steps": [
+      "Open **Settings → Workspace**.",
+      "Under **Add people**, type a colleague’s email address and press **Add**. They get an email to choose their own password.",
+      "In the list of members, choose **Member** or **Admin** for each person.",
+      "Press the cross next to someone to remove them from the workspace."
+     ]
+    }
+   ],
+   "tip": "Plans, payments and invoices are under **Settings → Workspace → Company and billing**."
+  },
+  {
+   "id": "help",
+   "icon": "help",
+   "title": "When something doesn’t work",
+   "intro": "Try these first. If the problem stays, tell the technical team with **Report a problem**.",
+   "parts": [
+    {
+     "title": "Nobody hears you",
+     "points": [
+      "Check that your microphone isn’t off in the call.",
+      "Open **Settings → Calls and audio** and press **Test microphone**. The bar should move when you speak.",
+      "Allow EA Meet to use the microphone: in a browser, click the icon to the left of the address."
+     ]
+    },
+    {
+     "title": "You hear nothing",
+     "points": [
+      "Click or tap once on the page. Browsers sometimes wait for that before they play sound.",
+      "Turn up the volume, and check that **Speaker** is on in the call.",
+      "If you use earphones, unplug them and try again."
+     ]
+    },
+    {
+     "title": "The call doesn’t connect or breaks up",
+     "points": [
+      "Turn off the cameras.",
+      "Change from Wi-Fi to mobile data, or the other way round.",
+      "Leave the call and join it again.",
+      "Reload EA Meet: press **F5**, or close the app and open it again."
+     ]
+    },
+    {
+     "title": "Report a problem",
+     "pic": "report",
+     "alt": "The window that reports a problem",
+     "steps": [
+      "Press **Report a problem**. You find it here, on the Calls page, and in a call as a small triangle.",
+      "Choose what it is about, and write what happened.",
+      "Press **Send report**. The technical team answers by email."
+     ]
+    }
+   ],
+   "tip": "Report a bad call soon after it ended. EA Meet then adds the connection details of that call, which help to find the cause. They contain no messages or names."
+  }
+ ]
+}

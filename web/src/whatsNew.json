@@ -1,0 +1,66 @@
+[
+  {
+    "n": 5,
+    "date": "2026-12-29",
+    "en": [
+      "What you were typing stays as a draft when you go to another chat"
+    ],
+    "fr": [
+      "Ce que vous écriviez reste en brouillon quand vous changez de conversation"
+    ]
+  },
+  {
+    "n": 4,
+    "date": "2026-12-29",
+    "en": [
+      "The EA Meet logo moves while the app opens or loads",
+      "New passwords are stronger: 8 characters, and the form shows how strong yours is",
+      "Forgot your password, or never chose one? Set it yourself from the sign-in page"
+    ],
+    "fr": [
+      "Le logo EA Meet s’anime pendant l’ouverture et le chargement",
+      "Les nouveaux mots de passe sont plus solides : 8 caractères, et le formulaire indique leur solidité",
+      "Mot de passe oublié ou jamais choisi ? Choisissez-le vous-même depuis la page de connexion"
+    ]
+  },
+  {
+    "n": 3,
+    "date": "2026-12-29",
+    "en": [
+      "Android phones: a small picture keeps your call in sight when you use other apps",
+      "The screen stays on during a call"
+    ],
+    "fr": [
+      "Téléphones Android : une petite image garde votre appel visible quand vous utilisez d’autres applications",
+      "L’écran reste allumé pendant un appel"
+    ]
+  },
+  {
+    "n": 2,
+    "date": "2026-12-29",
+    "en": [
+      "Record a call: press “Record” in the call. Everyone is told",
+      "The recording (sound only) is saved in the chat of the call"
+    ],
+    "fr": [
+      "Enregistrez un appel : appuyez sur « Enregistrer » dans l’appel. Tout le monde est prévenu",
+      "L’enregistrement (son uniquement) est sauvegardé dans la discussion de l’appel"
+    ]
+  },
+  {
+    "n": 1,
+    "date": "2026-12-29",
+    "en": [
+      "A new logo",
+      "New sounds in calls, and a small window that keeps your call visible on a computer",
+      "A user manual with pictures: press the ? in the menu, or Profile on a phone",
+      "Something doesn’t work? Press “Report a problem” to tell the technical team"
+    ],
+    "fr": [
+      "Un nouveau logo",
+      "De nouveaux sons dans les appels, et une petite fenêtre qui garde votre appel visible sur ordinateur",
+      "Un manuel d’utilisation avec des images : appuyez sur le ? du menu, ou sur Profil sur un téléphone",
+      "Quelque chose ne marche pas ? Appuyez sur « Signaler un problème » pour prévenir l’équipe technique"
+    ]
+  }
+]

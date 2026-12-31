@@ -1,3 +1,5 @@
+import { useDraftChats } from '../lib/drafts';
+import { Loading } from '../ui/Loading';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { backend } from '../lib/backend';
 import { useAuth } from '../lib/auth';
@@ -11,21 +13,31 @@ import { MobileChat, MobileHome } from './chat/Mobile';
 import { BrowseModal, CreateGroupModal, MobileNewGroup } from './chat/Groups';
 import { FilesPage, MobileFiles } from './chat/Files';
 import { useCalls } from '../lib/calls';
-import { CallEndedNotes, CallStage, CallsPage, IncomingCall, LiveBar, MobileCall, MobileCalls, MobileReturnBar, StartCallModal } from './calls/Calls';
+import { CallEndedNotes, CallOnTop, CallSounds, CallStage, CallsPage, IncomingCall, LiveBar, MobileCall, MobileCalls, MobileReturnBar, StartCallModal } from './calls/Calls';
 import { Avatar } from '../ui/Avatar';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/iconPaths';
 import { ProfilePanel } from './ProfilePanel';
 import { GetAppCard } from './GetApp';
+import { WhatsNew } from './WhatsNew';
+import { BadCall, ReportProblem } from './ReportProblem';
+import { ManualPage } from './Manual';
+import { RecordingSaves } from './calls/RecordingSaves';
+import { reportProblem, useBadCall } from '../lib/problems';
+import { PlanNotice } from './Company';
+import { SavedRow } from './chat/Later';
 import { HomePage, NotificationsPopover } from './Home';
 import { MeetingsPage, MobileMeetings, ScheduleModal } from './Meetings';
 import { SettingsPage, type SettingsSection } from './Settings';
 import { WorkspaceButton } from './Workspaces';
 import { isPhoneLayout } from '../lib/phoneLayout';
 import { useMeetings } from '../lib/meetings';
+import { GuestRequests } from './calls/Guests';
 import { AlertsWatcher, useNotificationFeed } from '../lib/notify';
+import { setUnreadBadge } from '../lib/desktop';
+import { usePhoneAlerts } from '../lib/phoneAlerts';
 
-type Tab = 'home' | 'chat' | 'calls' | 'files' | 'meet' | 'settings' | 'me';
+type Tab = 'home' | 'chat' | 'calls' | 'files' | 'meet' | 'settings' | 'me' | 'help';
 
 
 /** Signed-in app: the design's desktop layout (rail + brown sidebar + main), and its mobile layout under 760px. */
@@ -45,6 +57,7 @@ export function AppShell() {
   const calls = useCalls();
   const [callPanel, setCallPanel] = useState<'chat' | 'notes' | null>(null);
   const [mobileNewGroup, setMobileNewGroup] = useState(false);
+  const badCall = useBadCall();
   const meId = me?.id ?? '';
 
   const statusOf = (p: Profile): PresenceStatus => (p.id === meId ? myStatus : (presence[p.id] ?? 'offline'));
@@ -62,6 +75,9 @@ export function AppShell() {
   const active = chat.conversations.find((c) => c.id === chat.activeId) ?? null;
   const profile = people.find((p) => p.id === profileId) ?? null;
   const totalUnread = chat.conversations.reduce((n, c) => n + unread(c), 0);
+  // Like the pen next to a chat in Teams: something typed there is waiting to be sent (lib/drafts.ts).
+  const drafts = useDraftChats(meId);
+  const draftMark = (id: string) => (drafts.has(id) && !(chat.activeId === id && tab === 'chat') ? <span className="ch-draft" title="Draft: you started a message here"><Icon name="edit" size={13} /><span className="sr-only">, draft</span></span> : null);
 
   // Open a channel by default on desktop once chat has loaded.
   useEffect(() => {
@@ -71,6 +87,17 @@ export function AppShell() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat.ready]);
+
+  // Phone alerts: a tapped one opens its chat.
+  usePhoneAlerts({
+    ready: chat.ready,
+    has: (id) => chat.conversations.some((c) => c.id === id),
+    open: (id) => {
+      setTab('chat');
+      setProfileId(null);
+      chat.open(id);
+    },
+  });
 
   // Starting or joining a call shows the call screen.
   useEffect(() => {
@@ -92,12 +119,13 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Unread count in the browser tab's title.
+  // Unread count in the browser tab's title; in the desktop app, on the tray icon and taskbar button.
   useEffect(() => {
     document.title = totalUnread ? `(${totalUnread}) EA Meet` : 'EA Meet';
+    setUnreadBadge(totalUnread);
   }, [totalUnread]);
 
-  if (!me) return <div className="boot" role="status">Loading your workspace…</div>;
+  if (!me) return <Loading>Loading your workspace…</Loading>;
 
   const openConversation = (id: string) => {
     setTab('chat');
@@ -139,6 +167,11 @@ export function AppShell() {
   return (
     <>
       {calls.incoming ? <IncomingCall call={calls.incoming} onOpenConversation={openConversation} /> : null}
+      <CallSounds />
+      {calls.recordings.length ? <RecordingSaves /> : calls.current || calls.incoming ? null : badCall ? <BadCall /> : <WhatsNew />}
+      <ReportProblem send={(r) => backend.reportProblem(r, workspace?.id)} />
+      <GuestRequests />
+      <CallOnTop onOpen={() => { setProfileId(null); setTab('calls'); }} />
       <CallEndedNotes onSeeCalls={() => setTab('calls')} />
       {calls.error ? (
         <div className="toast" role="alert">
@@ -146,7 +179,7 @@ export function AppShell() {
           <button type="button" className="icon-btn" onClick={calls.clearError} aria-label="Dismiss"><Icon name="x" size={16} /></button>
         </div>
       ) : null}
-      <AlertsWatcher onOpenConversation={openConversation} />
+      <AlertsWatcher onOpenConversation={openAt} />
       {modal === 'call' ? <StartCallModal onClose={() => setModal(null)} /> : null}
       {modal === 'schedule' ? <ScheduleModal meeting={null} onClose={() => setModal(null)} /> : null}
       {meetings.error && modal !== 'schedule' ? (
@@ -184,6 +217,7 @@ export function AppShell() {
             <button type="button" onClick={() => setModal('group')}><Icon name="plus" />New group</button>
             <button type="button" onClick={() => setModal('call')}><Icon name="phone" />Start call</button>
           </div>
+          <SavedRow onOpenMessage={openAt} />
           <LiveBar onOpen={() => { setProfileId(null); setTab('calls'); }} />
           <div className="scroll">
             <nav className="sec" aria-label="Channels">
@@ -192,7 +226,7 @@ export function AppShell() {
                 const n = unread(c);
                 return (
                   <button key={c.id} type="button" className={`ch ${chat.activeId === c.id && tab === 'chat' ? 'on' : ''} ${n ? 'unread' : ''}`} onClick={() => openConversation(c.id)} aria-label={`${c.name}${c.isPrivate ? ', private' : ''}${n ? `, ${n} unread` : ''}`}>
-                    <Icon name={c.isPrivate ? 'lock' : 'hash'} />{c.name}{n ? <span className="badge">{n}</span> : null}
+                    <Icon name={c.isPrivate ? 'lock' : 'hash'} />{c.name}{draftMark(c.id)}{n ? <span className="badge">{n}</span> : null}
                   </button>
                 );
               }) : <p className="side-empty">{chat.ready ? 'No channels yet.' : 'Loading…'}</p>}
@@ -203,7 +237,7 @@ export function AppShell() {
                 const n = unread(c);
                 return (
                   <button key={c.id} type="button" className={`ch ${chat.activeId === c.id && tab === 'chat' ? 'on' : ''} ${n ? 'unread' : ''}`} onClick={() => openConversation(c.id)} aria-label={`${c.name}, group${c.isPrivate ? ', private' : ''}${n ? `, ${n} unread` : ''}`}>
-                    <Icon name="users" />{c.name}{n ? <span className="badge">{n}</span> : null}
+                    <Icon name="users" />{c.name}{draftMark(c.id)}{n ? <span className="badge">{n}</span> : null}
                   </button>
                 );
               }) : <p className="side-empty">{chat.ready ? 'No groups yet. Make one with “New group”.' : 'Loading…'}</p>}
@@ -218,13 +252,14 @@ export function AppShell() {
                   <button key={p.id} type="button" className={`ch ${on ? 'on' : ''} ${n ? 'unread' : ''}`} onClick={() => openPerson(p.id)} aria-label={`${p.fullName}, ${statusLabel(statusOf(p))}${n ? `, ${n} unread` : ''}`}>
                     <Avatar person={p} size={22} status={statusOf(p)} />
                     {p.fullName}
+                    {c ? draftMark(c.id) : null}
                     {n ? <span className="badge">{n}</span> : null}
                   </button>
                 );
               })}
             </nav>
           </div>
-          {calls.current ? null : <GetAppCard />}
+          {calls.current ? null : <><PlanNotice /><GetAppCard /></>}
           <MeCard me={me} status={myStatus} onProfile={() => setProfileId(me.id)} onSettings={() => { setProfileId(null); setTab('settings'); }} />
         </aside>
         {tab === 'calls' && calls.current ? (
@@ -236,7 +271,9 @@ export function AppShell() {
         ) : tab === 'meet' ? (
           <MeetingsPage onStartInstant={() => setModal('call')} onOpenConversation={openConversation} />
         ) : tab === 'settings' ? (
-          <SettingsPage key={settingsAt.n} initial={settingsAt.section} />
+          <SettingsPage key={settingsAt.n} initial={settingsAt.section} onManual={() => setTab('help')} />
+        ) : tab === 'help' ? (
+          <ManualPage />
         ) : tab === 'home' ? (
           <HomePage onOpenConversation={openConversation} onTab={setTab} onNewGroup={() => setModal('group')} onStartCall={() => setModal('call')} onSchedule={() => setModal('schedule')} />
         ) : tab === 'chat' && active ? (
@@ -259,19 +296,21 @@ export function AppShell() {
       <div className="m mob-only">
         {tab === 'calls' && calls.current && !profile ? (
           <MobileCall onMinimise={() => { setTab('chat'); chat.open(calls.current!.conversationId); }} />
+        ) : tab === 'help' && !profile ? (
+          <ManualPage mobile onBack={() => setTab('me')} />
         ) : mobileNewGroup ? (
           <MobileNewGroup onCancel={() => setMobileNewGroup(false)} />
         ) : tab === 'me' && mobileSettings && !profile ? (
-          <SettingsPage key={settingsAt.n} mobile initial={settingsAt.n ? settingsAt.section : undefined} onBack={() => setMobileSettings(false)} />
+          <SettingsPage key={settingsAt.n} mobile initial={settingsAt.n ? settingsAt.section : undefined} onBack={() => setMobileSettings(false)} onManual={() => setTab('help')} />
         ) : profile || tab === 'me' ? (
           <div className="mob-profile">
             <ProfilePanel key={(profile ?? me).id} person={profile ?? me} onClose={() => { setProfileId(null); if (tab === 'me') setTab('chat'); }}
               onMessage={profile && profile.id !== meId ? () => openPerson(profile.id) : undefined}
               onCall={profile && profile.id !== meId ? () => void callPerson(profile.id) : undefined} />
-            {!profile ? <MobileStatus status={myStatus} onSettings={() => setMobileSettings(true)} /> : null}
+            {!profile ? <MobileStatus status={myStatus} onSettings={() => setMobileSettings(true)} onManual={() => setTab('help')} /> : null}
           </div>
         ) : tab === 'chat' && active ? (
-          <MobileChat c={active} onBack={() => chat.open(null)} onProfile={(uid) => setProfileId(uid)} />
+          <MobileChat key={active.id} c={active} onBack={() => chat.open(null)} onProfile={(uid) => setProfileId(uid)} />
         ) : tab === 'files' ? (
           <MobileFiles />
         ) : tab === 'calls' ? (
@@ -279,7 +318,7 @@ export function AppShell() {
         ) : tab === 'meet' ? (
           <MobileMeetings onStartInstant={() => setModal('call')} onOpenConversation={openConversation} />
         ) : tab === 'chat' ? (
-          <MobileHome onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} onSettings={() => { setSettingsAt((x) => ({ section: 'workspace', n: x.n + 1 })); setMobileSettings(true); setTab('me'); }} unread={unread} />
+          <MobileHome onOpenMessage={openAt} onNewGroup={() => setMobileNewGroup(true)} onBrowse={() => setModal('browse')} onOpen={openConversation} onPerson={openPerson} onProfile={() => setTab('me')} onSearch={() => setSearchOpen(true)} onSettings={() => { setSettingsAt((x) => ({ section: 'workspace', n: x.n + 1 })); setMobileSettings(true); setTab('me'); }} unread={unread} />
         ) : (
           <Empty name={me.fullName} />
         )}
@@ -314,6 +353,9 @@ function Rail({ tab, setTab, unread, bellOpen, setBellOpen, onWorkspaceSettings 
       <div className="sp" />
       <button type="button" className={`bell-btn ${bellOpen ? 'on' : ''}`} onClick={() => setBellOpen(!bellOpen)} aria-expanded={bellOpen} aria-label={`Notifications${feed.unseen ? `, ${feed.unseen} new` : ''}`}>
         <Icon name="bell" />{feed.unseen ? <span className="badge">{feed.unseen}</span> : null}
+      </button>
+      <button type="button" className={tab === 'help' ? 'on' : ''} onClick={() => setTab('help')} aria-current={tab === 'help' ? 'page' : undefined} aria-label="User manual and help" title="User manual and help">
+        <Icon name="help" />
       </button>
       <button type="button" className={tab === 'settings' ? 'on' : ''} onClick={() => setTab('settings')} aria-current={tab === 'settings' ? 'page' : undefined} aria-label="Settings" title="Settings">
         <Icon name="settings" />
@@ -367,7 +409,7 @@ function MeCard({ me, status, onProfile, onSettings }: { me: Profile; status: Pr
   );
 }
 
-function MobileStatus({ status, onSettings }: { status: PresenceStatus; onSettings(): void }) {
+function MobileStatus({ status, onSettings, onManual }: { status: PresenceStatus; onSettings(): void; onManual(): void }) {
   const { statusChoice, setStatusChoice } = useAuth();
   return (
     <div className="rsec mob-status">
@@ -377,6 +419,8 @@ function MobileStatus({ status, onSettings }: { status: PresenceStatus; onSettin
         <button type="button" className={statusChoice === 'away' ? 'on' : ''} onClick={() => setStatusChoice('away')}><i className="mdot away" />Away</button>
       </div>
       <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={onSettings}><Icon name="settings" size={16} />Settings</button>
+      <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={onManual}><Icon name="help" size={16} />User manual</button>
+      <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => reportProblem()}><Icon name="alert" size={16} />Report a problem</button>
       <button type="button" className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => void backend.signOut()}>Sign out</button>
     </div>
   );

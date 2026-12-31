@@ -1,0 +1,8 @@
+# /etc/systemd/system/ea-meet-backup.service
+[Unit]
+Description=EA Meet nightly backup
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ea-meet/server/deploy/backup.sh

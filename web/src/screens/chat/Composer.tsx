@@ -2,8 +2,11 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { MAX_MESSAGE_LENGTH, QUICK_EMOJI } from '../../lib/chatRules';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/iconPaths';
+import { SendLaterModal } from './Later';
 import { UploadList, useFileDrop, useUploads } from './Files';
 import { getPrefs } from '../../lib/prefs';
+import { useAuth } from '../../lib/auth';
+import { readDraft, writeDraft } from '../../lib/drafts';
 
 /**
  * The design's message composer (".composer" with ".tools" and ".inrow").
@@ -20,6 +23,8 @@ export function Composer({
   autoFocus = false,
   conversationId,
   allowFiles = false,
+  onDone,
+  draftOf,
 }: {
   placeholder: string;
   /** fileIds: uploaded files to attach (only when allowFiles). */
@@ -28,6 +33,10 @@ export function Composer({
   conversationId?: string;
   /** Show the paperclip and accept dropped or pasted files. */
   allowFiles?: boolean;
+  /** Where the unsent text is kept as a draft: the chat, or a thread in it (lib/drafts.ts). Not given when editing. */
+  draftOf?: string;
+  /** Given in a chat's own message box: offers "Send later", then says when. */
+  onDone?(msg: string): void;
   onTyping?(): void;
   initial?: string;
   /** Shown when editing: Esc or the Cancel button. */
@@ -36,10 +45,17 @@ export function Composer({
   compact?: boolean;
   autoFocus?: boolean;
 }) {
-  const [text, setText] = useState(initial);
+  const who = useAuth().session?.userId ?? '';
+  const [text, setTextNow] = useState(() => initial || (draftOf ? readDraft(who, draftOf) : ''));
+  /** Every change is kept as the draft; sending empties the box, and with it the draft. */
+  const setText = (t: string) => {
+    setTextNow(t);
+    if (draftOf) writeDraft(who, draftOf, t);
+  };
   const [focused, setFocused] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [timing, setTiming] = useState(false);
   const ta = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const up = useUploads(allowFiles ? (conversationId ?? null) : null);
@@ -173,11 +189,15 @@ export function Composer({
           ) : null}
         </span>
         {onCancel ? <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>Cancel</button> : null}
+        {onDone && conversationId ? (
+          <button type="button" className="icon-btn" onClick={() => setTiming(true)} disabled={!text.trim() || over || up.uploads.length > 0} aria-label="Send later" title={up.uploads.length ? 'Messages with files can’t be sent later' : 'Send later'}><Icon name="clock" /></button>
+        ) : null}
         <button type="button" className="send" onClick={() => void submit()} disabled={!canSend} aria-label={submitLabel} title={submitLabel}>
           <Icon name={onCancel ? 'check' : 'send'} />
         </button>
       </div>
       {over ? <p className="ferr composer-err">That’s {text.length - MAX_MESSAGE_LENGTH} characters over the {MAX_MESSAGE_LENGTH} limit.</p> : null}
+      {timing && conversationId ? <SendLaterModal conversationId={conversationId} body={text} onClose={() => setTiming(false)} onDone={(t) => { setTiming(false); setText(''); onDone?.(t); }} /> : null}
     </div>
   );
 }

@@ -74,11 +74,11 @@ async function tinyImage(title: string): Promise<Blob | null> {
   const g = c.getContext('2d');
   if (!g) return null;
   const grad = g.createLinearGradient(0, 0, 960, 540);
-  grad.addColorStop(0, '#FF9270');
-  grad.addColorStop(1, '#C2410C');
+  grad.addColorStop(0, '#E8877C');
+  grad.addColorStop(1, '#A33A2F');
   g.fillStyle = grad;
   g.fillRect(0, 0, 960, 540);
-  g.fillStyle = '#FFEED0';
+  g.fillStyle = '#F5F3EF';
   g.font = 'bold 64px sans-serif';
   g.fillText('Launch day · March 18', 70, 290);
   g.font = '28px sans-serif';
